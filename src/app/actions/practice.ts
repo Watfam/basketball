@@ -4,6 +4,11 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { cleanPracticeMeta, type PracticeMeta } from "@/lib/basketball/practice";
+
+function saveErrorMessage(message: string) {
+  return /\bmeta\b/.test(message) ? "Run the latest database update (0036_practice_plan_meta.sql) to save start time, focus lines and team splits." : message;
+}
 
 /**
  * Creates or updates a practice plan. One action handles both — a plan
@@ -14,7 +19,9 @@ import { createClient } from "@/lib/supabase/server";
 export async function savePracticePlan(
   teamId: string,
   planId: string | null,
-  input: { title: string; practiceDate: string | null; focusAreas: string[]; blocks: unknown }
+  // `meta` is left out (undefined) when the plan has none and never had any, so a coach who hasn't
+  // used the new fields can still save before the meta column exists.
+  input: { title: string; practiceDate: string | null; focusAreas: string[]; blocks: unknown; meta?: PracticeMeta }
 ) {
   if (!teamId) return { error: "Missing team." };
   const title = input.title.trim();
@@ -27,6 +34,7 @@ export async function savePracticePlan(
     practice_date: input.practiceDate || null,
     focus_areas: input.focusAreas,
     blocks: input.blocks,
+    ...(input.meta ? { meta: cleanPracticeMeta(input.meta) } : {}),
   };
 
   if (planId) {
@@ -35,7 +43,7 @@ export async function savePracticePlan(
       .from("practice_plans")
       .update(payload)
       .eq("id", planId);
-    if (error) return { error: error.message };
+    if (error) return { error: saveErrorMessage(error.message) };
     revalidatePath(`/teams/${teamId}/practice`);
     return { error: null, planId };
   }
@@ -46,7 +54,7 @@ export async function savePracticePlan(
     .insert(payload)
     .select("id")
     .single();
-  if (error) return { error: error.message };
+  if (error) return { error: saveErrorMessage(error.message) };
 
   revalidatePath(`/teams/${teamId}/practice`);
   return { error: null, planId: data.id as string };
@@ -66,7 +74,7 @@ export async function duplicatePracticePlan(planId: string, teamId: string) {
   const { data: original, error: fetchError } = await supabase
     .schema("hoops")
     .from("practice_plans")
-    .select("title, focus_areas, blocks")
+    .select("*")
     .eq("id", planId)
     .single();
 
@@ -80,6 +88,7 @@ export async function duplicatePracticePlan(planId: string, teamId: string) {
       title: `${original.title} (copy)`,
       focus_areas: original.focus_areas,
       blocks: original.blocks,
+      ...(original.meta && Object.keys(original.meta).length ? { meta: original.meta } : {}),
       practice_date: null,
     })
     .select("id")

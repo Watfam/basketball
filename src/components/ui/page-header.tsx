@@ -19,11 +19,14 @@ export function PageHeader({
   /** Right-hand links. */
   children?: ReactNode;
   /** The content column the header lines up with. */
-  width?: "md" | "lg";
+  width?: "md" | "lg" | "wide";
 }) {
   return (
     <header className="sticky top-0 z-10 border-b border-line bg-background/85 px-5 py-3 backdrop-blur">
-      <div className={cx("mx-auto flex w-full items-center justify-between gap-4", width === "md" ? "max-w-md" : "max-w-lg")}>
+      <div
+        className={cx("mx-auto flex w-full items-center justify-between gap-4", width === "md" || width === "wide" ? "max-w-md" : "max-w-lg")}
+        data-wide={width === "wide" ? "" : undefined}
+      >
         {back ? <BackLink href={back.href} label={back.label} /> : <span />}
         {children && <div className="flex items-center gap-4">{children}</div>}
       </div>

@@ -91,6 +91,11 @@
   color: var(--foreground);
 }
 
+/* iPad landscape and wider: where the sidebar plus two working columns fit. */
+@theme {
+  --breakpoint-wide: 68.75rem;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);
@@ -238,10 +243,14 @@ body {
  * in the middle of a big empty screen. Unlayered on purpose: it has to beat the utility classes.
  */
 @media (min-width: 768px) {
-  [data-team-shell] :is(main, header > div).max-w-lg {
+  [data-team-shell] :where(main, header > div).max-w-lg {
     max-width: 46rem;
   }
-  [data-team-shell] :is(main, header > div).max-w-md {
+  [data-team-shell] :where(main, header > div).max-w-md {
     max-width: 42rem;
+  }
+  /* Screens built for a wide canvas (the practice planner, the playbook) opt in with data-wide. */
+  [data-team-shell] :where(main, header > div)[data-wide] {
+    max-width: 72rem;
   }
 }

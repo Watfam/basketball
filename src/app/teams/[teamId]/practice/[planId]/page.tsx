@@ -2,8 +2,9 @@ import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { PracticePlanForm } from "@/components/practice-plan-form";
 import { RunPracticeLink } from "@/components/run-practice-link";
-import { frequentDrillNames, type PracticeBlock as PB } from "@/lib/basketball/practice";
+import { parsePracticeMeta, frequentDrillNames, type PracticeBlock as PB } from "@/lib/basketball/practice";
 import type { PracticeBlock } from "@/lib/basketball/practice";
+import { rosterPlayers } from "@/lib/basketball/roster-labels";
 import { PageHeader } from "@/components/ui/page-header";
 
 export default async function EditPracticePlanPage({
@@ -16,17 +17,23 @@ export default async function EditPracticePlanPage({
 
   // None of these four depend on each other — parallel instead of
   // sequential round trips.
-  const [{ data: { user } }, { data: plan }, { data: drills }, { data: pastPlans }] = await Promise.all([
+  const [{ data: { user } }, { data: plan }, { data: drills }, { data: pastPlans }, { data: members }] = await Promise.all([
     supabase.auth.getUser(),
     supabase
       .schema("hoops")
       .from("practice_plans")
-      .select("id, title, practice_date, focus_areas, blocks")
+      .select("*")
       .eq("id", planId)
       .eq("team_id", teamId)
       .maybeSingle(),
     supabase.schema("hoops").from("drills").select("id, name"),
     supabase.schema("hoops").from("practice_plans").select("blocks").eq("team_id", teamId),
+    supabase
+      .schema("hoops")
+      .from("team_members")
+      .select("jersey_number, roster_name, players!player_id(display_name)")
+      .eq("team_id", teamId)
+      .eq("role", "player"),
   ]);
 
   if (!user) redirect("/login");
@@ -36,7 +43,7 @@ export default async function EditPracticePlanPage({
 
   return (
     <div className="flex flex-1 flex-col">
-      <PageHeader back={{ href: `/teams/${teamId}/practice`, label: "Practice Plans" }} width="md">
+      <PageHeader back={{ href: `/teams/${teamId}/practice`, label: "Practice Plans" }} width="wide">
         {/* RunPracticeLink (not HeaderLink) so the tap also unlocks audio; same look and tap area as a HeaderLink. */}
         <RunPracticeLink
           href={`/teams/${teamId}/practice/${planId}/run`}
@@ -45,10 +52,18 @@ export default async function EditPracticePlanPage({
           Run practice →
         </RunPracticeLink>
       </PageHeader>
-      <main className="mx-auto w-full max-w-md flex-1 px-4 py-5 sm:py-8">
+      <main data-wide className="mx-auto w-full max-w-md flex-1 px-4 py-5 sm:py-8">
         <PracticePlanForm
           teamId={teamId}
-          existing={{ ...plan, blocks: (plan.blocks ?? []) as PracticeBlock[] }}
+          existing={{
+            id: plan.id,
+            title: plan.title,
+            practice_date: plan.practice_date,
+            focus_areas: plan.focus_areas,
+            blocks: (plan.blocks ?? []) as PracticeBlock[],
+            meta: parsePracticeMeta(plan.meta),
+          }}
+          roster={rosterPlayers(members)}
           availableDrills={drills ?? []}
           quickNames={quickNames}
         />

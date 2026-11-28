@@ -35,6 +35,10 @@ export type PracticeBlock = {
   // Shooting in 3:00. Optional and free-standing from minutes: a goal
   // without a time limit is still a real goal (makes out of 10 attempts).
   goal?: PracticeGoal;
+  // What kind of time this is — drives the colour bar and the PDF. On a
+  // group header it applies to every drill in the group, unless a drill
+  // sets its own.
+  category?: PracticeCategoryKey;
 };
 
 export function totalMinutes(blocks: PracticeBlock[]): number {
@@ -60,6 +64,7 @@ export function cleanBlocks(blocks: PracticeBlock[]): PracticeBlock[] {
       ...(b.notes?.trim() ? { notes: b.notes.trim() } : {}),
       ...(b.drillId ? { drillId: b.drillId } : {}),
       ...(b.isSection ? { isSection: true } : {}),
+      ...(b.category && CATEGORY_BY_KEY[b.category] ? { category: b.category } : {}),
       ...(b.goal?.target ? { goal: { target: b.goal.target, ...(b.goal.unit?.trim() ? { unit: b.goal.unit.trim() } : {}) } } : {}),
     }));
 }
@@ -130,51 +135,51 @@ export type PracticeShapeKey = "standard" | "install" | "gameprep" | "recovery";
  */
 export const PRACTICE_SHAPES: Record<
   PracticeShapeKey,
-  { label: string; description: string; groups: { name: string; pct: number }[] }
+  { label: string; description: string; groups: { name: string; pct: number; category: PracticeCategoryKey }[] }
 > = {
   standard: {
     label: "Standard",
     description: "Warmup, skill work, team concepts, scrimmage",
     groups: [
-      { name: "Warmup", pct: 0.1 },
-      { name: "Ballhandling & Finishing", pct: 0.2 },
-      { name: "Team Defense", pct: 0.25 },
-      { name: "Team Offense", pct: 0.2 },
-      { name: "Scrimmage", pct: 0.2 },
-      { name: "Free Throws", pct: 0.05 },
+      { name: "Warmup", pct: 0.1, category: "warmup" },
+      { name: "Ballhandling & Finishing", pct: 0.2, category: "skill" },
+      { name: "Team Defense", pct: 0.25, category: "defense" },
+      { name: "Team Offense", pct: 0.2, category: "offense" },
+      { name: "Scrimmage", pct: 0.2, category: "scrimmage" },
+      { name: "Free Throws", pct: 0.05, category: "skill" },
     ],
   },
   install: {
     label: "Install Day",
     description: "Heavy on teaching one new concept",
     groups: [
-      { name: "Warmup", pct: 0.1 },
-      { name: "New Concept Walkthrough", pct: 0.35 },
-      { name: "Team Defense Reps", pct: 0.25 },
-      { name: "Live Reps", pct: 0.2 },
-      { name: "Conditioning", pct: 0.1 },
+      { name: "Warmup", pct: 0.1, category: "warmup" },
+      { name: "New Concept Walkthrough", pct: 0.35, category: "offense" },
+      { name: "Team Defense Reps", pct: 0.25, category: "defense" },
+      { name: "Live Reps", pct: 0.2, category: "scrimmage" },
+      { name: "Conditioning", pct: 0.1, category: "conditioning" },
     ],
   },
   gameprep: {
     label: "Game Prep",
     description: "Scouting-driven, ends live",
     groups: [
-      { name: "Warmup", pct: 0.1 },
-      { name: "Scout Defense", pct: 0.25 },
-      { name: "Scout Offense", pct: 0.2 },
-      { name: "Scrimmage — Game Situations", pct: 0.35 },
-      { name: "Free Throws", pct: 0.1 },
+      { name: "Warmup", pct: 0.1, category: "warmup" },
+      { name: "Scout Defense", pct: 0.25, category: "defense" },
+      { name: "Scout Offense", pct: 0.2, category: "offense" },
+      { name: "Scrimmage — Game Situations", pct: 0.35, category: "situations" },
+      { name: "Free Throws", pct: 0.1, category: "skill" },
     ],
   },
   recovery: {
     label: "Recovery",
     description: "Lighter load, shooting-heavy",
     groups: [
-      { name: "Warmup", pct: 0.15 },
-      { name: "Shooting", pct: 0.3 },
-      { name: "Skill Stations", pct: 0.3 },
-      { name: "Free Throws", pct: 0.15 },
-      { name: "Cool-Down", pct: 0.1 },
+      { name: "Warmup", pct: 0.15, category: "warmup" },
+      { name: "Shooting", pct: 0.3, category: "skill" },
+      { name: "Skill Stations", pct: 0.3, category: "skill" },
+      { name: "Free Throws", pct: 0.15, category: "skill" },
+      { name: "Cool-Down", pct: 0.1, category: "conditioning" },
     ],
   },
 };
@@ -194,7 +199,7 @@ export function generateSkeleton(shape: PracticeShapeKey, totalMinutes: number):
         i === groups.length - 1 ? totalMinutes - acc.allocated : Math.round(group.pct * totalMinutes);
       return {
         allocated: acc.allocated + minutes,
-        blocks: [...acc.blocks, { label: group.name, isSection: true }, { label: "", minutes }],
+        blocks: [...acc.blocks, { label: group.name, isSection: true, category: group.category }, { label: "", minutes }],
       };
     },
     { allocated: 0, blocks: [] as PracticeBlock[] }
@@ -287,4 +292,160 @@ export function matchDrillName(
   const q = query.trim().toLowerCase();
   if (q.length < 3) return null;
   return drills.find((d) => d.name.toLowerCase().includes(q) || q.includes(d.name.toLowerCase())) ?? null;
+}
+
+
+export type PracticeCategoryKey =
+  | "warmup"
+  | "skill"
+  | "offense"
+  | "defense"
+  | "transition"
+  | "scrimmage"
+  | "conditioning"
+  | "situations"
+  | "other";
+
+/** The kinds of time a practice is made of. The colours are shared by the app and the PDF. */
+export const PRACTICE_CATEGORIES: { key: PracticeCategoryKey; label: string; color: string }[] = [
+  { key: "warmup", label: "Warmup", color: "#7a8aa3" },
+  { key: "skill", label: "Skill work", color: "#2f7d57" },
+  { key: "offense", label: "Offense", color: "#2b5fb3" },
+  { key: "defense", label: "Defense", color: "#c0482f" },
+  { key: "transition", label: "Transition", color: "#d19a2a" },
+  { key: "scrimmage", label: "Scrimmage", color: "#6b4aa0" },
+  { key: "conditioning", label: "Conditioning", color: "#3d8f94" },
+  { key: "situations", label: "Situations", color: "#b8527a" },
+  { key: "other", label: "Other", color: "#8b93a3" },
+];
+
+export const CATEGORY_BY_KEY = Object.fromEntries(PRACTICE_CATEGORIES.map((c) => [c.key, c])) as Record<
+  PracticeCategoryKey,
+  (typeof PRACTICE_CATEGORIES)[number]
+>;
+
+/** The category a drill counts under: its own, else the one on the group header above it. */
+export function effectiveCategory(blocks: PracticeBlock[], index: number): PracticeCategoryKey | undefined {
+  const block = blocks[index];
+  if (block.isSection) return block.category;
+  if (block.category) return block.category;
+  for (let i = index - 1; i >= 0; i--) if (blocks[i].isSection) return blocks[i].category;
+  return undefined;
+}
+
+export type ShapeSegment = { category: PracticeCategoryKey | null; minutes: number };
+
+/** The practice as a left-to-right run of coloured time — adjacent drills of one category merge into one segment. */
+export function shapeSegments(blocks: PracticeBlock[]): ShapeSegment[] {
+  const out: ShapeSegment[] = [];
+  blocks.forEach((b, i) => {
+    if (b.isSection || !b.minutes) return;
+    const category = effectiveCategory(blocks, i) ?? null;
+    const last = out[out.length - 1];
+    if (last && last.category === category) last.minutes += b.minutes;
+    else out.push({ category, minutes: b.minutes });
+  });
+  return out;
+}
+
+/** Minutes per category, largest first, for the legend under the bar. Time with no category is reported as null. */
+export function categoryTotals(blocks: PracticeBlock[]): ShapeSegment[] {
+  const totals = new Map<PracticeCategoryKey | null, number>();
+  shapeSegments(blocks).forEach((s) => totals.set(s.category, (totals.get(s.category) ?? 0) + s.minutes));
+  return [...totals.entries()].map(([category, minutes]) => ({ category, minutes })).sort((a, b) => b.minutes - a.minutes);
+}
+
+/** "19:00" -> minutes after midnight, or null when it isn't a time. */
+export function parseClock(value: string | undefined): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec((value ?? "").trim());
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  return h < 24 && min < 60 ? h * 60 + min : null;
+}
+
+/** Minutes after midnight -> "7:10 PM" (wraps past midnight). */
+export function formatClock(total: number): string {
+  const t = ((Math.round(total) % 1440) + 1440) % 1440;
+  const h24 = Math.floor(t / 60);
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${String(t % 60).padStart(2, "0")} ${h24 < 12 ? "AM" : "PM"}`;
+}
+
+/** The wall-clock time each block starts at, given a start time; null for group headers and when no start time is set. */
+export function clockStarts(blocks: PracticeBlock[], startTime: string | undefined): (string | null)[] {
+  const start = parseClock(startTime);
+  let elapsed = 0;
+  return blocks.map((b) => {
+    if (b.isSection || start === null) return null;
+    const at = formatClock(start + elapsed);
+    elapsed += b.minutes ?? 0;
+    return at;
+  });
+}
+
+export function endClock(blocks: PracticeBlock[], startTime: string | undefined): string | null {
+  const start = parseClock(startTime);
+  const total = totalMinutes(blocks);
+  return start === null || total === 0 ? null : formatClock(start + total);
+}
+
+/** One scrimmage split: who is on each of the two teams. */
+export type PracticeSplit = { id: string; teamA: string[]; teamB: string[] };
+
+/** Plan-level details that sit beside the drill list. Stored in hoops.practice_plans.meta. */
+export type PracticeMeta = {
+  startTime?: string;
+  offenseFocus?: string;
+  defenseFocus?: string;
+  teamNames?: [string, string];
+  splits?: PracticeSplit[];
+};
+
+export const DEFAULT_TEAM_NAMES: [string, string] = ["Black", "White"];
+
+const strOf = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const namesOf = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.trim() !== "") : []);
+
+/** Reads whatever is in the meta column — nothing, an older plan, junk — into a clean object. Never throws. */
+export function parsePracticeMeta(raw: unknown): PracticeMeta {
+  const r = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const meta: PracticeMeta = {};
+  if (parseClock(strOf(r.startTime)) !== null) meta.startTime = strOf(r.startTime);
+  if (strOf(r.offenseFocus)) meta.offenseFocus = strOf(r.offenseFocus);
+  if (strOf(r.defenseFocus)) meta.defenseFocus = strOf(r.defenseFocus);
+  if (Array.isArray(r.teamNames) && r.teamNames.length === 2 && r.teamNames.every((n) => typeof n === "string" && n.trim())) {
+    meta.teamNames = [String(r.teamNames[0]).trim(), String(r.teamNames[1]).trim()];
+  }
+  if (Array.isArray(r.splits)) {
+    const splits = r.splits.flatMap((s, i) => {
+      if (!s || typeof s !== "object") return [];
+      const o = s as Record<string, unknown>;
+      const teamA = namesOf(o.teamA);
+      const teamB = namesOf(o.teamB);
+      return teamA.length || teamB.length ? [{ id: strOf(o.id) || `s${i}`, teamA, teamB }] : [];
+    });
+    if (splits.length) meta.splits = splits;
+  }
+  return meta;
+}
+
+/** The meta that gets saved — empty splits and blank fields dropped, so an untouched plan stores nothing. */
+export function cleanPracticeMeta(meta: PracticeMeta): PracticeMeta {
+  return parsePracticeMeta(meta);
+}
+
+export function isEmptyMeta(meta: PracticeMeta): boolean {
+  return Object.keys(cleanPracticeMeta(meta)).length === 0;
+}
+
+/** Deals everyone onto two teams, as even as it can be, in random order. `random` is injectable for tests. */
+export function shuffleSplit(players: string[], random: () => number = Math.random): { teamA: string[]; teamB: string[] } {
+  const deck = [...players];
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  const half = Math.ceil(deck.length / 2);
+  return { teamA: deck.slice(0, half), teamB: deck.slice(half) };
 }
