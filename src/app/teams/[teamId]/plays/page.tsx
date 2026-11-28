@@ -45,7 +45,7 @@ export default async function PlaybookPage({ params }: { params: Promise<{ teamI
 
   return (
     <div className="flex flex-1 flex-col">
-      <PageHeader back={{ href: `/teams/${teamId}`, label: team.name }}>
+      <PageHeader back={{ href: `/teams/${teamId}`, label: team.name }} width="wide">
         {canExport && (
           <ButtonLink href={`/teams/${teamId}/plays/philosophy`} variant="secondary" size="sm">
             Philosophy
@@ -58,7 +58,7 @@ export default async function PlaybookPage({ params }: { params: Promise<{ teamI
         )}
       </PageHeader>
 
-      <main className="mx-auto w-full max-w-lg flex-1 space-y-4 px-4 py-5 sm:py-8">
+      <main data-wide className="mx-auto w-full max-w-md flex-1 space-y-4 px-4 py-5 sm:py-8">
         <h1 className="font-display text-3xl uppercase leading-none tracking-wide text-foreground">Playbook</h1>
         <Suspense fallback={null}>
           <PlaybookBrowser teamId={teamId} plays={plays} canReorder={canExport} initialStarred={starred} hiddenPlays={hiddenPlays} />

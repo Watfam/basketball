@@ -644,6 +644,9 @@ export function PlayDesigner({
         </Sheet>
       )}
 
+      {/* Phone: court on top, steps and tools stacked under it. iPad landscape (wide): court takes the left, steps and tools live in a rail on the right so the court gets the full height. */}
+      <div className="flex min-h-0 flex-1 flex-col wide:flex-row">
+      <div className="flex min-h-0 flex-1 flex-col">
       <div className="relative min-h-0 flex-1">
         <PlayCourt
           frame={frame}
@@ -699,6 +702,9 @@ export function PlayDesigner({
         </div>
       )}
 
+      </div>
+
+      <div className="flex shrink-0 flex-col wide:w-80 wide:overflow-y-auto wide:border-l wide:border-line wide:[&>nav]:-order-1 wide:[&>nav]:border-t-0 wide:[&>nav]:pb-2 wide:[&>nav]:pt-2">
       <FrameStrip
         frames={frames}
         activeIndex={activeIndex}
@@ -714,6 +720,8 @@ export function PlayDesigner({
         onNoteChange={setNote}
       />
       <Toolbar tool={tool} onSelect={setTool} />
+      </div>
+      </div>
 
       {selected && (
         <PlayerSheet

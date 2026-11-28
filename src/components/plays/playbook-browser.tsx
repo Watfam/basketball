@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Card, Eyebrow } from "@/components/ui/card";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { haptic } from "@/lib/haptics";
 import { importStarredAction, setStarredAction } from "@/app/actions/starred";
 import { hidePlaysAction, restorePlaysAction } from "@/app/actions/hidden-plays";
 import { PlayThumbnail } from "@/components/plays/play-thumbnail";
+import { PlayViewer } from "@/components/plays/play-viewer";
 import { PLAY_CATEGORY_LABEL, type LibraryPlay, type PlayCategory } from "@/lib/plays/library";
 import { applyPlayOrder, swapInOrder } from "@/lib/plays/play-order";
 import { saveTeamPlayOrderAction } from "@/app/actions/play-order";
@@ -47,6 +48,21 @@ function groupedCategoryLabel(cat: PlayCategory): string {
   const groupLabel = group?.label ?? "";
   const catLabel = PLAY_CATEGORY_LABEL[cat];
   return groupLabel && groupLabel !== catLabel ? `${groupLabel} · ${catLabel}` : catLabel;
+}
+
+const WIDE_QUERY = "(min-width: 1100px)";
+
+/** True on iPad landscape and wider — where the list and a live play preview sit side by side. Matches the `wide:` Tailwind breakpoint. */
+function useIsWide(): boolean {
+  return useSyncExternalStore(
+    (notify) => {
+      const mql = window.matchMedia(WIDE_QUERY);
+      mql.addEventListener("change", notify);
+      return () => mql.removeEventListener("change", notify);
+    },
+    () => window.matchMedia(WIDE_QUERY).matches,
+    () => false
+  );
 }
 
 function starKey(teamId: string) {
@@ -162,6 +178,8 @@ export function PlaybookBrowser({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const isWide = useIsWide();
+  const [focusedId, setFocusedId] = useState<string | null>(null);
 
   const [tab, setTab] = useState<TabKey>(() => tabFromParam(searchParams.get("tab")));
   const [chip, setChip] = useState<"all" | PlayCategory>(() => chipFromParam(searchParams.get("chip"), tabFromParam(searchParams.get("tab"))));
@@ -349,7 +367,13 @@ export function PlaybookBrowser({
       .filter((g) => g.plays.length > 0);
   }, [q, tab, chip, starred, activeTab, allPlays, hiddenPlays]);
 
+  // The play shown in the split pane: the one last tapped if it is still in this list, else the first.
+  const visiblePlays = groups.flatMap((g) => g.plays);
+  const focusedPlay = visiblePlays.find((p) => p.id === focusedId) ?? visiblePlays[0] ?? null;
+  const showPane = isWide && focusedPlay !== null;
+
   return (
+    <div className={showPane ? "grid grid-cols-[minmax(0,24rem)_minmax(0,1fr)] items-start gap-6" : ""}>
     <div className="space-y-4">
       <ButtonLink href={`/teams/${teamId}/plays/designer`} size="md" block onClick={() => haptic("tap")}>
         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
@@ -492,7 +516,7 @@ export function PlaybookBrowser({
               return (
                 <Card
                   key={p.id}
-                  className={`overflow-hidden p-0 ${selecting ? `cursor-pointer ${isPicked ? "ring-2 ring-accent" : ""}` : ""}`}
+                  className={`overflow-hidden p-0 ${selecting ? `cursor-pointer ${isPicked ? "ring-2 ring-accent" : ""}` : showPane ? `cursor-pointer ${focusedPlay?.id === p.id ? "ring-2 ring-accent" : ""}` : ""}`}
                   {...(selecting
                     ? {
                         role: "checkbox",
@@ -507,7 +531,15 @@ export function PlaybookBrowser({
                           }
                         },
                       }
-                    : {})}
+                    : showPane
+                      ? {
+                          onClick: (e: MouseEvent<HTMLDivElement>) => {
+                            if ((e.target as HTMLElement).closest("a,button")) return;
+                            haptic("tap");
+                            setFocusedId(p.id);
+                          },
+                        }
+                      : {})}
                 >
                   {reordering && (
                     <div className="flex items-center gap-2 border-b border-line bg-raised px-3 py-2">
@@ -665,6 +697,12 @@ export function PlaybookBrowser({
           </div>
         </div>
       )}
+    </div>
+    {showPane && focusedPlay && (
+      <aside aria-label="Play preview" className="sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-2xl border border-line bg-background p-4">
+        <PlayViewer key={focusedPlay.id} play={focusedPlay} teamId={teamId} canEdit={canReorder} embedded />
+      </aside>
+    )}
     </div>
   );
 }

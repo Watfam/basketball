@@ -17,8 +17,9 @@ import { useGoBack } from "@/lib/use-go-back";
  * designer. Clicking a step animates straight into it — the same "click the words, the play jumps
  * there" interaction as the step list a coach is already used to — and Full screen hands off to the
  * same immersive player the designer uses, rather than a second, different-feeling playback engine.
+ * `embedded` is the iPad split-pane use: the playbook list stays on the left, so no back link.
  */
-export function PlayViewer({ play, teamId, canEdit }: { play: LibraryPlay; teamId: string; canEdit: boolean }) {
+export function PlayViewer({ play, teamId, canEdit, embedded = false }: { play: LibraryPlay; teamId: string; canEdit: boolean; embedded?: boolean }) {
   const [frames, setFrames] = useState(play.frames);
   const [fullscreen, setFullscreen] = useState(false);
   const [highlight, setHighlight] = useState<ComponentProps<typeof PlayCourt>["highlightId"]>(null);
@@ -42,10 +43,12 @@ export function PlayViewer({ play, teamId, canEdit }: { play: LibraryPlay; teamI
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <button type="button" onClick={goToPlaybook} className="text-sm font-bold text-foreground-dim hover:text-foreground">
-          ← Playbook
-        </button>
+      <div className={`flex items-center gap-3 ${embedded ? "justify-end" : "justify-between"}`}>
+        {!embedded && (
+          <button type="button" onClick={goToPlaybook} className="text-sm font-bold text-foreground-dim hover:text-foreground">
+            ← Playbook
+          </button>
+        )}
         <div className="flex items-center gap-1.5">
           {canEdit && (
             <Link

@@ -64,7 +64,7 @@ export function Toolbar({ tool, onSelect }: { tool: Tool; onSelect: (t: Tool) =>
       aria-label="Drawing tool"
       className="shrink-0 border-t border-line bg-background/95 pb-[max(0.4rem,env(safe-area-inset-bottom))] backdrop-blur"
     >
-      <div className="mx-auto grid w-full max-w-lg grid-cols-6 gap-1 px-1.5">
+      <div className="mx-auto grid w-full max-w-lg grid-cols-6 gap-1 px-1.5 wide:grid-cols-3 wide:gap-1.5 wide:px-3">
         {TOOLS.map((t) => {
           const active = tool === t.key;
           return (
@@ -76,7 +76,7 @@ export function Toolbar({ tool, onSelect }: { tool: Tool; onSelect: (t: Tool) =>
                 onSelect(t.key);
               }}
               aria-pressed={active}
-              className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-extrabold uppercase tracking-[0.04em] transition-colors ${
+              className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 wide:py-3 text-[10px] font-extrabold uppercase tracking-[0.04em] transition-colors ${
                 active
                   ? t.key === "erase"
                     ? "bg-danger/10 text-danger"
