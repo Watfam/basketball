@@ -43,6 +43,7 @@ export function computeContentBounds(frames: Frame[]): Region {
     for (const l of f.lines) for (const p of l.points) consider(p.x, p.y);
     for (const path of Object.values(f.arrivals ?? {})) for (const p of path ?? []) consider(p.x, p.y);
     for (const p of f.ballArrival ?? []) consider(p.x, p.y);
+    for (const l of f.labels ?? []) consider(l.pos.x, l.pos.y);
   }
 
   if (!isFinite(minX)) return { x: -PAD, y: -PAD, width: FULL_WIDTH, height: COURT_LENGTH + PAD * 2 };

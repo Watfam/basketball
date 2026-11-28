@@ -1,4 +1,5 @@
 import { distance, type Point } from "./geometry";
+import { BALL_LINE_TYPES, MOVE_LINE_TYPES } from "./marks";
 import { resolveDefense } from "./resolve";
 import type { DefenseId, DrawnLine, Frame, OffenseId } from "./types";
 
@@ -11,7 +12,7 @@ function linesOfType(lines: DrawnLine[], types: DrawnLine["type"][]): DrawnLine[
 
 /** The frame's movement lines (cut/dribble/screen) that start near `pos`, closest first. */
 function movementLinesNear(lines: DrawnLine[], pos: Point): DrawnLine[] {
-  return linesOfType(lines, ["cut", "dribble", "screen"])
+  return linesOfType(lines, MOVE_LINE_TYPES)
     .filter((l) => distance(l.points[0], pos) <= NEAR)
     .sort((a, b) => distance(a.points[0], pos) - distance(b.points[0], pos));
 }
@@ -162,7 +163,7 @@ export function movePlayerAndFollow(frames: Frame[], index: number, id: OffenseI
 /**
  * Copies the current frame and moves each player to the end of any cut, dribble or screen line that
  * starts within about 3 ft of him — including a formula-driven defender, checked against wherever his
- * coverage currently has him standing, not just a Manual one. A pass line starting at the ball handler
+ * coverage currently has him standing, not just a Manual one. A pass or handoff line starting at the ball handler
  * hands the ball to whichever offensive player ends up nearest its end. The new frame starts with no
  * lines and an empty note, ready for the next thing to be drawn.
  */
@@ -189,7 +190,7 @@ export function nextFrame(current: Frame): Frame {
   let ballArrival: Point[] | undefined;
   const ballPos = current.offense.find((o) => o.id === current.ballHolder)?.pos;
   if (ballPos) {
-    const passLine = linesOfType(current.lines, ["pass"]).find((l) => distance(l.points[0], ballPos) <= NEAR);
+    const passLine = linesOfType(current.lines, BALL_LINE_TYPES).find((l) => distance(l.points[0], ballPos) <= NEAR);
     if (passLine) {
       const end = passLine.points[passLine.points.length - 1];
       let nearest: { id: OffenseId; d: number } | null = null;
@@ -215,7 +216,7 @@ export function nextFrame(current: Frame): Frame {
 export function duplicateFrameAt(frames: Frame[], index: number): Frame[] {
   const source = frames[index];
   if (!source) return frames;
-  const copy: Frame = { ...source, lines: source.lines.map((l) => ({ ...l, points: [...l.points] })), arrivals: undefined, ballArrival: undefined };
+  const copy: Frame = { ...source, lines: source.lines.map((l) => ({ ...l, points: [...l.points] })), labels: source.labels?.map((l) => ({ ...l, pos: { ...l.pos } })), arrivals: undefined, ballArrival: undefined };
   const next = [...frames];
   next.splice(index + 1, 0, copy);
   return next;

@@ -1,7 +1,8 @@
 import { findMovementLine } from "./frames";
 import { lerp, pointAlongPath, type Point } from "./geometry";
+import { BALL_LINE_TYPES, MOVE_LINE_TYPES } from "./marks";
 import { resolveDefense } from "./resolve";
-import type { DrawnLine, Frame } from "./types";
+import type { Frame } from "./types";
 
 /** Nominal (unscaled by speed) durations from the spec. */
 export const HOLD_MS = 1300;
@@ -96,7 +97,7 @@ function beatWindow(beat: number, allBeats: number[]): [number, number] {
  * defaults to beat 1 (the front of the step) except an untagged pass, which still defaults to right
  * after whatever's moving, matching the plain two-slot behavior when nothing is tagged at all.
  */
-const MOVE_TYPES: DrawnLine["type"][] = ["cut", "dribble", "screen"];
+const MOVE_TYPES = MOVE_LINE_TYPES;
 
 export function interpolateFrame(from: Frame, to: Frame, rawT: number): { frame: Frame; ballOverride?: Point } {
   // `arrivals`/`ballArrival` are the fast path — set automatically by nextFrame() for anything built
@@ -137,7 +138,7 @@ export function interpolateFrame(from: Frame, to: Frame, rawT: number): { frame:
   const fromBallPos = from.offense.find((o) => o.id === from.ballHolder)?.pos;
   const toBallPos = to.offense.find((o) => o.id === to.ballHolder)?.pos;
   const ballLine =
-    from.ballHolder !== to.ballHolder && fromBallPos && toBallPos ? findMovementLine(from.lines, to.lines, ["pass"], fromBallPos, toBallPos) : undefined;
+    from.ballHolder !== to.ballHolder && fromBallPos && toBallPos ? findMovementLine(from.lines, to.lines, BALL_LINE_TYPES, fromBallPos, toBallPos) : undefined;
   const ballPath = ballLine?.points ?? to.ballArrival;
 
   const hasBallMove = !!ballPath;
@@ -193,7 +194,7 @@ export function interpolateFrame(from: Frame, to: Frame, rawT: number): { frame:
   // Same reasoning as defense: who "has the ball" for coverage purposes (e.g. Auto's on-ball check)
   // stays the old holder until the catch actually happens, at arrival — not the instant the pass is
   // thrown.
-  const frame: Frame = { ...to, offense, defense, ballHolder: from.ballHolder };
+  const frame: Frame = { ...to, offense, defense, ballHolder: from.ballHolder, labels: from.labels };
   const ballOverride = ballPath ? pointAlongPath(ballPath, ballT) : undefined;
   return { frame, ballOverride };
 }

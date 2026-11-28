@@ -10,6 +10,7 @@ import { FilmPlayer } from "@/components/plays/film-player";
 import { FrameStrip } from "@/components/plays/frame-strip";
 import { PlayCourt, type Tool } from "@/components/plays/play-court";
 import { PlayerSheet } from "@/components/plays/player-sheet";
+import { LabelSheet, type LabelDraft } from "@/components/plays/label-sheet";
 import { Toolbar } from "@/components/plays/toolbar";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
@@ -19,10 +20,11 @@ import type { Coverage } from "@/lib/plays/coverage";
 import type { Point } from "@/lib/plays/geometry";
 import { duplicateFrameAt, movePlayerAcrossFrames, movePlayerAndFollow, nextFrame, removeFrameAt } from "@/lib/plays/frames";
 import { formationFrame, type Formation } from "@/lib/plays/formations";
+import { addLabel, removeLabel, updateLabel } from "@/lib/plays/marks";
 import { mirrorFrames } from "@/lib/plays/mirror";
 import { resolveDefense } from "@/lib/plays/resolve";
 import { addDefense, addOffense, removeDefense, removeOffense } from "@/lib/plays/roster";
-import { DEFENSE_IDS, EXAMPLE_PLAY, OFFENSE_IDS, type DefenseId, type DrawnLine, type Frame, type LineColor, type OffenseId } from "@/lib/plays/types";
+import { DEFENSE_IDS, EXAMPLE_PLAY, OFFENSE_IDS, type DefenseId, type DrawnLine, type Frame, type FrameLabel, type LineColor, type OffenseId } from "@/lib/plays/types";
 import { haptic } from "@/lib/haptics";
 
 const HISTORY_LIMIT = 20;
@@ -31,6 +33,12 @@ let lineSeq = 0;
 function nextLineId() {
   lineSeq += 1;
   return `line-${lineSeq}`;
+}
+
+let labelSeq = 0;
+function nextLabelId() {
+  labelSeq += 1;
+  return `label-${Date.now().toString(36)}-${labelSeq}`;
 }
 
 export function PlayDesigner({
@@ -62,6 +70,8 @@ export function PlayDesigner({
   const [tool, setTool] = useState<Tool>("move");
   const [selected, setSelected] = useState<OffenseId | DefenseId | null>(null);
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
+  // A label being placed (pos only) or edited (id). Nothing lands on the court until the sheet saves.
+  const [labelSheet, setLabelSheet] = useState<{ kind: FrameLabel["kind"]; pos?: Point; id?: string } | null>(null);
   const [dragging, setDragging] = useState<{ kind: "offense" | "defense"; id: string } | null>(null);
   const [name, setName] = useState(initialPlayName ?? "New Play");
   const [vs, setVs] = useState(initialVs ?? "");
@@ -208,6 +218,24 @@ export function PlayDesigner({
       const moved = movePlayerAcrossFrames(fs, activeIndex, id, finalPos);
       return moved.map((f, i) => (i === activeIndex ? { ...f, lines: [...f.lines, { ...line, id: nextLineId() }] } : f));
     });
+  }
+
+  function saveLabel(d: LabelDraft) {
+    const target = labelSheet;
+    if (!target) return;
+    recordHistory();
+    if (target.id) updateActive((f) => updateLabel(f, target.id!, { text: d.text, forId: d.forId }));
+    else if (target.pos) updateActive((f) => addLabel(f, { id: nextLabelId(), kind: d.kind, text: d.text, forId: d.forId, pos: target.pos! }));
+  }
+
+  function moveLabel(id: string, pos: Point) {
+    recordHistory();
+    updateActive((f) => updateLabel(f, id, { pos }));
+  }
+
+  function eraseLabel(id: string) {
+    recordHistory();
+    updateActive((f) => removeLabel(f, id));
   }
 
   function setLineBeat(lineId: string, beat: number) {
@@ -533,7 +561,7 @@ export function PlayDesigner({
             {scouting && (
               <div className="rounded-xl border border-line bg-surface px-3 py-2.5 text-xs leading-relaxed text-foreground-dim">
                 <p className="font-bold text-foreground">Drawing their play</p>
-                <p className="mt-1">Drag a player to place him. Pick Pass, Cut, Dribble or Screen, then drag to draw it. Add a step with the + in the step strip. Moving a defender also moves his later steps with him. Tap Save diagram when you are done.</p>
+                <p className="mt-1">Drag a player to place him. Pick Pass, Handoff, Cut, Dribble, Screen or Shot, then drag to draw it. Label puts words on the court, and Sub in shows who comes in for whom. Add a step with the + in the step strip. Moving a defender also moves his later steps with him. Tap Save diagram when you are done.</p>
               </div>
             )}
             <div className="space-y-1">
@@ -662,6 +690,13 @@ export function PlayDesigner({
           onEditLineEndpoint={editLineEndpoint}
           onDragDrawPlayer={dragDrawPlayer}
           onEditLineMidpoint={editLineMidpoint}
+          onPlaceLabel={(kind, pos) => setLabelSheet({ kind, pos })}
+          onTapLabel={(id) => {
+            const l = frame.labels?.find((x) => x.id === id);
+            if (l) setLabelSheet({ kind: l.kind, id });
+          }}
+          onMoveLabel={moveLabel}
+          onEraseLabel={eraseLabel}
           region={region}
         />
       </div>
@@ -722,6 +757,16 @@ export function PlayDesigner({
       <Toolbar tool={tool} onSelect={setTool} />
       </div>
       </div>
+
+      {labelSheet && (
+        <LabelSheet
+          kind={labelSheet.kind}
+          initial={labelSheet.id ? frame.labels?.find((l) => l.id === labelSheet.id) : undefined}
+          onSave={saveLabel}
+          onDelete={labelSheet.id ? () => eraseLabel(labelSheet.id!) : undefined}
+          onClose={() => setLabelSheet(null)}
+        />
+      )}
 
       {selected && (
         <PlayerSheet

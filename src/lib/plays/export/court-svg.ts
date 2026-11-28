@@ -4,7 +4,8 @@
  * HTML file with no framework. Keep in sync with play-court.tsx if the court markings ever change.
  */
 import { smoothPath, trimEnd, unit, sub, zigzagAlongPath, type Point } from "../geometry";
-import { COURT_LENGTH, COURT_WIDTH, DEFENDED_HOOP, type DrawnLine, type Frame } from "../types";
+import { COURT_LENGTH, COURT_WIDTH, DEFENDED_HOOP, type DrawnLine, type Frame, type FrameLabel } from "../types";
+import { LABEL_FONT, labelBox, labelCaption, lineTag, lineTrimFor } from "../marks";
 import type { Region } from "../bounds";
 import type { ResolvedDefender } from "../resolve";
 
@@ -16,8 +17,6 @@ const LANE_HALF = 6;
 const LANE_LEN = 19;
 const FT_RADIUS = 6;
 const THREE_PT_R = 19.75;
-const ARROW_TRIM = 2;
-const SCREEN_TRIM = 1.7;
 
 const LINE_COLOR_HEX: Record<DrawnLine["color"], string> = { offense: "#dc2626", defense: "#1e3a8a", black: "#111827" };
 export const OFFENSE_FILL = "#dc2626";
@@ -91,15 +90,22 @@ function arrowDefsSvg(): string {
 
 export function lineSvg(line: DrawnLine): string {
   const color = LINE_COLOR_HEX[line.color];
-  const trimmed = trimEnd(line.points, line.type === "screen" ? SCREEN_TRIM : ARROW_TRIM);
+  const trimmed = trimEnd(line.points, lineTrimFor(line.type));
 
   if (line.type === "dribble") {
     return `<path d="${zigzagAlongPath(trimmed)}" fill="none" stroke="${color}" stroke-width="0.35" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow-${line.color})" />`;
   }
 
   const d = smoothPath(trimmed);
-  const dash = line.type === "pass" ? ' stroke-dasharray="1.4 1.1"' : "";
-  const marker = line.type === "pass" || line.type === "cut" ? ` marker-end="url(#arrow-${line.color})"` : "";
+  const dash = line.type === "pass" ? ' stroke-dasharray="1.4 1.1"' : line.type === "shot" ? ' stroke-dasharray="0.05 0.95"' : "";
+  const marker = line.type === "pass" || line.type === "cut" || line.type === "handoff" || line.type === "shot" ? ` marker-end="url(#arrow-${line.color})"` : "";
+  const width = line.type === "shot" ? 0.6 : line.type === "handoff" ? 0.5 : 0.35;
+  const tag = lineTag(line);
+  const tagSvg = !tag
+    ? ""
+    : tag.text === "H"
+      ? `<circle cx="${tag.pos.x}" cy="${tag.pos.y}" r="1.25" fill="#fff" stroke="${color}" stroke-width="0.35" /><text x="${tag.pos.x}" y="${tag.pos.y}" text-anchor="middle" dominant-baseline="central" font-size="1.6" font-weight="900" fill="${color}">H</text>`
+      : `<text x="${tag.pos.x}" y="${tag.pos.y}" text-anchor="middle" dominant-baseline="central" font-size="1.45" font-weight="900" fill="#fff" stroke="#3b2412" stroke-width="0.35" paint-order="stroke" letter-spacing="0.1">${tag.text}</text>`;
 
   let screenCap = "";
   if (line.type === "screen") {
@@ -112,7 +118,15 @@ export function lineSvg(line: DrawnLine): string {
     screenCap = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${color}" stroke-width="0.4" stroke-linecap="round" />`;
   }
 
-  return `<path d="${d}" fill="none" stroke="${color}" stroke-width="0.35"${dash} stroke-linecap="round"${marker} /> ${screenCap}`;
+  return `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}"${dash} stroke-linecap="round"${marker} /> ${screenCap}${tagSvg}`;
+}
+
+const escapeText = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+export function labelSvg(l: FrameLabel): string {
+  const { w, h } = labelBox(l);
+  const sub = l.kind === "sub";
+  return `<g><rect x="${r3(l.pos.x - w / 2)}" y="${r3(l.pos.y - h / 2)}" width="${r3(w)}" height="${h}" rx="${h / 2}" fill="${sub ? "#F2B705" : "#111827"}" fill-opacity="${sub ? 1 : 0.82}" stroke="${sub ? "#7c5b00" : "#ffffff55"}" stroke-width="0.2" /><text x="${l.pos.x}" y="${l.pos.y}" text-anchor="middle" dominant-baseline="central" font-size="${LABEL_FONT}" font-weight="800" fill="${sub ? "#1f1500" : "#fff"}">${escapeText(labelCaption(l))}</text></g>`;
 }
 
 /**
@@ -135,6 +149,7 @@ export function computeExportRegion(frames: Frame[]): Region {
     for (const l of f.lines) for (const p of l.points) consider(p.y);
     for (const path of Object.values(f.arrivals ?? {})) for (const p of path ?? []) consider(p.y);
     for (const p of f.ballArrival ?? []) consider(p.y);
+    for (const l of f.labels ?? []) consider(l.pos.y);
   }
   if (!isFinite(minY)) {
     minY = -REGION_PAD;
@@ -173,5 +188,6 @@ export function dynamicLayerSvg(frame: Frame, resolvedDefense: ResolvedDefender[
   const offense = frame.offense.map((o) => playerCircleSvg(o.id, o.pos, OFFENSE_FILL, "#450a0a", "#ffffff")).join("");
   const defense = resolvedDefense.map((d) => playerCircleSvg(d.id, d.pos, DEFENSE_FILL, "#0a1120", DEFENSE_NUMBER)).join("");
   const ball = `<circle cx="${ballPos.x}" cy="${ballPos.y}" r="${BALL_R}" fill="${BALL_FILL}" stroke="#7c2d12" stroke-width="0.15" />`;
-  return lines + offense + defense + ball;
+  const labels = (frame.labels ?? []).map(labelSvg).join("");
+  return lines + offense + defense + ball + labels;
 }

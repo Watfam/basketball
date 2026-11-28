@@ -4,9 +4,13 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import type { Region } from "@/lib/plays/bounds";
 import { distance, length, simplifyPath, smoothPath, sub, trimEnd, unit, zigzagAlongPath, type Point } from "@/lib/plays/geometry";
 import { resolveDefense } from "@/lib/plays/resolve";
-import { COURT_LENGTH, COURT_WIDTH, DEFENDED_HOOP, type DefenseId, type DrawnLine, type Frame, type LineType, type OffenseId } from "@/lib/plays/types";
+import { LABEL_FONT, labelAt, labelBox, labelCaption, lineTag, lineTrimFor, snapToHoop } from "@/lib/plays/marks";
+import { COURT_LENGTH, COURT_WIDTH, DEFENDED_HOOP, type DefenseId, type DrawnLine, type Frame, type FrameLabel, type LineType, type OffenseId } from "@/lib/plays/types";
 
-export type Tool = "move" | "pass" | "cut" | "dribble" | "screen" | "erase";
+export type Tool = "move" | "pass" | "handoff" | "cut" | "dribble" | "screen" | "shot" | "label" | "sub" | "erase";
+
+/** Pressing one of these on a player drags him along; the rest (ball and shot lines) leave him standing. */
+const DRAG_PLAYER_TOOLS: Tool[] = ["cut", "dribble", "screen"];
 
 const LINE_COLOR_HEX = { offense: "#dc2626", defense: "#1e3a8a", black: "#111827" } as const;
 const OFFENSE_FILL = "#dc2626";
@@ -144,12 +148,10 @@ function ArrowDefs() {
 // the line layer — an arrowhead placed right at the destination is really there, just invisible
 // under an opaque circle. Trimming the path back first is what makes the arrow (or the screen's
 // T-bar) actually show up next to the token instead of vanishing underneath it.
-const ARROW_TRIM = 2;
-const SCREEN_TRIM = 1.7;
-
 function LinePath({ line, selected }: { line: DrawnLine; selected?: boolean }) {
   const color = LINE_COLOR_HEX[line.color];
-  const trimmed = trimEnd(line.points, line.type === "screen" ? SCREEN_TRIM : ARROW_TRIM);
+  const trimmed = trimEnd(line.points, lineTrimFor(line.type));
+  const tag = lineTag(line);
   const start = trimmed[0];
   const end = trimmed[trimmed.length - 1];
 
@@ -167,8 +169,8 @@ function LinePath({ line, selected }: { line: DrawnLine; selected?: boolean }) {
   }
 
   const d = smoothPath(trimmed);
-  const dash = line.type === "pass" ? "1.4 1.1" : undefined;
-  const marker = line.type === "pass" || line.type === "cut" ? `url(#arrow-${line.color})` : undefined;
+  const dash = line.type === "pass" ? "1.4 1.1" : line.type === "shot" ? "0.05 0.95" : undefined;
+  const marker = line.type === "pass" || line.type === "cut" || line.type === "handoff" || line.type === "shot" ? `url(#arrow-${line.color})` : undefined;
 
   let screenCap: React.ReactNode = null;
   if (line.type === "screen") {
@@ -183,8 +185,52 @@ function LinePath({ line, selected }: { line: DrawnLine; selected?: boolean }) {
   return (
     <g>
       {halo}
-      <path d={d} fill="none" stroke={color} strokeWidth={0.35} strokeDasharray={dash} strokeLinecap="round" markerEnd={marker} />
+      <path d={d} fill="none" stroke={color} strokeWidth={line.type === "shot" ? 0.6 : line.type === "handoff" ? 0.5 : 0.35} strokeDasharray={dash} strokeLinecap="round" markerEnd={marker} />
       {screenCap}
+      {tag && <LineTag text={tag.text} pos={tag.pos} color={color} />}
+    </g>
+  );
+}
+
+/** The "H" or "SHOT" a handoff or shot line wears. */
+function LineTag({ text, pos, color }: { text: string; pos: Point; color: string }) {
+  if (text === "H") {
+    return (
+      <g>
+        <circle cx={pos.x} cy={pos.y} r={1.25} fill="#fff" stroke={color} strokeWidth={0.35} />
+        <text x={pos.x} y={pos.y} textAnchor="middle" dominantBaseline="central" fontSize={1.6} fontWeight={900} fill={color}>
+          H
+        </text>
+      </g>
+    );
+  }
+  return (
+    <text x={pos.x} y={pos.y} textAnchor="middle" dominantBaseline="central" fontSize={1.45} fontWeight={900} fill="#fff" stroke="#3b2412" strokeWidth={0.35} paintOrder="stroke" letterSpacing={0.1}>
+      {text}
+    </text>
+  );
+}
+
+/** Writing on the court: a dark text note, or an amber "12 in for 3" substitution pill. */
+function LabelTag({ label, pos, active }: { label: FrameLabel; pos: Point; active?: boolean }) {
+  const { w, h } = labelBox(label);
+  const sub = label.kind === "sub";
+  return (
+    <g>
+      <rect
+        x={pos.x - w / 2}
+        y={pos.y - h / 2}
+        width={w}
+        height={h}
+        rx={h / 2}
+        fill={sub ? "#F2B705" : "#111827"}
+        fillOpacity={sub ? 1 : 0.82}
+        stroke={active ? "#fff" : sub ? "#7c5b00" : "#ffffff55"}
+        strokeWidth={active ? 0.4 : 0.2}
+      />
+      <text x={pos.x} y={pos.y} textAnchor="middle" dominantBaseline="central" fontSize={LABEL_FONT} fontWeight={800} fill={sub ? "#1f1500" : "#fff"}>
+        {labelCaption(label)}
+      </text>
     </g>
   );
 }
@@ -222,6 +268,10 @@ export function PlayCourt({
   onEditLineEndpoint,
   onDragDrawPlayer,
   onEditLineMidpoint,
+  onPlaceLabel,
+  onTapLabel,
+  onMoveLabel,
+  onEraseLabel,
   ballOverride,
   interactive = true,
   region,
@@ -243,6 +293,13 @@ export function PlayCourt({
   onDragDrawPlayer?: (id: OffenseId | DefenseId, finalPos: Point, line: Omit<DrawnLine, "id">) => void;
   /** Dragging an existing interior point (moves it) or the dashed synthetic midpoint of a still-straight 2-point line (inserts a real point there first). */
   onEditLineMidpoint?: (lineId: string, index: number, point: Point, insert: boolean) => void;
+  /** Label / Sub in tool: a tap on empty court drops a new one there. */
+  onPlaceLabel?: (kind: FrameLabel["kind"], pos: Point) => void;
+  /** Tapping an existing label (Move, Label or Sub in tool) opens it for editing. */
+  onTapLabel?: (id: string) => void;
+  /** Dragging a label with the Move tool. */
+  onMoveLabel?: (id: string, pos: Point) => void;
+  onEraseLabel?: (id: string) => void;
   /** The ball's actual position mid-flight along a pass during playback — overrides deriving it from the holder. */
   ballOverride?: Point;
   /** False during film playback: no drag, draw, or tap-to-open-sheet. */
@@ -262,6 +319,9 @@ export function PlayCourt({
   } | null>(null);
   const lineGesture = useRef<{ lineId: string; which: "start" | "end" | "mid"; index: number; insert: boolean } | null>(null);
   const dragDrawGesture = useRef<{ kind: "offense" | "defense"; id: string; points: Point[] } | null>(null);
+  const labelGesture = useRef<{ id: string; startClient: Point; startPos: Point; moved: boolean; drag: boolean } | null>(null);
+  const placeGesture = useRef<Point | null>(null);
+  const [labelDrag, setLabelDrag] = useState<{ id: string; pos: Point } | null>(null);
   const [drawing, setDrawing] = useState<{ points: Point[] } | null>(null);
   const [dragEndpoint, setDragEndpoint] = useState<{ lineId: string; which: "start" | "end" | "mid"; index: number; insert: boolean; point: Point } | null>(null);
   const [dragDrawPreview, setDragDrawPreview] = useState<{ kind: "offense" | "defense"; id: string; points: Point[] } | null>(null);
@@ -315,8 +375,21 @@ export function PlayCourt({
     const p = clientToCourt(svg, e.clientX, e.clientY);
 
     if (tool === "erase") {
+      const lab = labelAt(frame.labels, p);
+      if (lab) {
+        onEraseLabel?.(lab.id);
+        return;
+      }
       const line = nearestLine(p);
       if (line) onEraseLine(line.id);
+      return;
+    }
+
+    if (tool === "label" || tool === "sub") {
+      const lab = labelAt(frame.labels, p);
+      if (lab) labelGesture.current = { id: lab.id, startClient: { x: e.clientX, y: e.clientY }, startPos: lab.pos, moved: false, drag: false };
+      else placeGesture.current = p;
+      tryCapture(svg, e.pointerId, false);
       return;
     }
 
@@ -327,7 +400,7 @@ export function PlayCourt({
       // the passer (it's the ball that travels), so it keeps the old draw-only behavior; so does
       // starting anywhere that isn't snapped tight onto a specific player — that's still the right way
       // to hand-annotate a move after the fact without relocating anyone (see reattachLines/frames.ts).
-      if (snap && tool !== "pass" && onDragDrawPlayer) {
+      if (snap && DRAG_PLAYER_TOOLS.includes(tool) && onDragDrawPlayer) {
         dragDrawGesture.current = { kind: snap.kind, id: snap.id, points: [snap.pos] };
         setDragDrawPreview({ kind: snap.kind, id: snap.id, points: [snap.pos] });
         tryCapture(svg, e.pointerId, false);
@@ -377,6 +450,14 @@ export function PlayCourt({
       }
     }
 
+    const lab = labelAt(frame.labels, p);
+    if (lab) {
+      onSelectLine?.(null);
+      labelGesture.current = { id: lab.id, startClient: { x: e.clientX, y: e.clientY }, startPos: lab.pos, moved: false, drag: true };
+      tryCapture(svg, e.pointerId, false);
+      return;
+    }
+
     const hit = nearestPlayer(p);
     if (hit) {
       onSelectLine?.(null);
@@ -419,6 +500,14 @@ export function PlayCourt({
       return;
     }
 
+    const lg2 = labelGesture.current;
+    if (lg2) {
+      const moved = Math.hypot(e.clientX - lg2.startClient.x, e.clientY - lg2.startClient.y) / pxPerFoot(svg) > TAP_SLOP;
+      if (moved) lg2.moved = true;
+      if (lg2.moved && lg2.drag) setLabelDrag({ id: lg2.id, pos: clientToCourt(svg, e.clientX, e.clientY) });
+      return;
+    }
+
     const g = gesture.current;
     if (!g) return;
     const scale = pxPerFoot(svg);
@@ -436,8 +525,9 @@ export function PlayCourt({
   function endLine(d: { points: Point[] }) {
     if (d.points.length < 2) return;
     const end = d.points[d.points.length - 1];
-    const snapEnd = nearestPlayer(end);
-    const finalEnd = snapEnd ? snapEnd.pos : end;
+    // A shot ends on the rim, not on a player; everything else snaps to whoever it lands on.
+    const snapEnd = tool === "shot" ? null : nearestPlayer(end);
+    const finalEnd = tool === "shot" ? snapToHoop(end) : snapEnd ? snapEnd.pos : end;
     // simplifyPath collapses a dead-straight (if slightly jittery) drag all the way to its own two
     // endpoints, and a genuinely curved one down to just its real bends — not one stored, individually
     // draggable point per ~0.6 ft sample, which is what made a real drag render jagged and left a
@@ -471,6 +561,22 @@ export function PlayCourt({
         const color: DrawnLine["color"] = dd.kind === "offense" ? "offense" : "defense";
         onDragDrawPlayer?.(dd.id as OffenseId | DefenseId, finalEnd, { type: tool as LineType, color, points });
       }
+      return;
+    }
+
+    const lab = labelGesture.current;
+    if (lab) {
+      labelGesture.current = null;
+      setLabelDrag(null);
+      if (lab.moved && lab.drag && svg) onMoveLabel?.(lab.id, clientToCourt(svg, e.clientX, e.clientY));
+      else if (!lab.moved) onTapLabel?.(lab.id);
+      return;
+    }
+
+    const place = placeGesture.current;
+    if (place) {
+      placeGesture.current = null;
+      if (e.type === "pointerup") onPlaceLabel?.(tool === "sub" ? "sub" : "text", place);
       return;
     }
 
@@ -628,6 +734,9 @@ export function PlayCourt({
           />
         );
       })()}
+      {(frame.labels ?? []).map((l) => (
+        <LabelTag key={l.id} label={l} pos={labelDrag?.id === l.id ? labelDrag.pos : l.pos} active={labelDrag?.id === l.id} />
+      ))}
     </svg>
   );
 }

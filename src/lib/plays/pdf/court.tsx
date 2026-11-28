@@ -9,7 +9,8 @@
  */
 import { Circle, Defs, G, Line, Marker, Path, Rect, Svg, Text } from "@react-pdf/renderer";
 import { smoothPath, sub, trimEnd, unit, zigzagAlongPath, type Point } from "../geometry";
-import { COURT_LENGTH, COURT_WIDTH, DEFENDED_HOOP, type DrawnLine, type Frame } from "../types";
+import { LABEL_FONT, labelBox, labelCaption, lineTag, lineTrimFor } from "../marks";
+import { COURT_LENGTH, COURT_WIDTH, DEFENDED_HOOP, type DrawnLine, type Frame, type FrameLabel } from "../types";
 import { resolveDefense, type ResolvedDefender } from "../resolve";
 import type { Region } from "../bounds";
 import { BALL_COLOR, DEFENSE_COLOR, DEFENSE_TEXT, playerColor } from "./colors";
@@ -21,8 +22,6 @@ const LANE_HALF = 6;
 const LANE_LEN = 19;
 const FT_RADIUS = 6;
 const THREE_PT_R = 19.75;
-const ARROW_TRIM = 2;
-const SCREEN_TRIM = 1.7;
 
 const LINE_COLOR: Record<DrawnLine["color"], string> = { offense: "#111827", defense: "#111827", black: "#111827" };
 
@@ -40,6 +39,7 @@ export function computeExportRegion(frames: Frame[]): Region {
     for (const l of f.lines) for (const p of l.points) consider(p.y);
     for (const path of Object.values(f.arrivals ?? {})) for (const p of path ?? []) consider(p.y);
     for (const p of f.ballArrival ?? []) consider(p.y);
+    for (const l of f.labels ?? []) consider(l.pos.y);
   }
   if (!isFinite(minY)) {
     minY = -REGION_PAD;
@@ -116,15 +116,16 @@ function ArrowMarkers() {
 
 function LineShape({ line }: { line: DrawnLine }) {
   const color = LINE_COLOR[line.color];
-  const trimmed = trimEnd(line.points, line.type === "screen" ? SCREEN_TRIM : ARROW_TRIM);
+  const trimmed = trimEnd(line.points, lineTrimFor(line.type));
 
   if (line.type === "dribble") {
     return <Path d={zigzagAlongPath(trimmed)} fill="none" stroke={color} strokeWidth={0.4} strokeLinejoin="round" strokeLinecap="round" markerEnd={`url(#arrow-${line.color})`} />;
   }
 
   const d = smoothPath(trimmed);
-  const dash = line.type === "pass" ? "1.6 1.3" : undefined;
-  const marker = line.type === "pass" || line.type === "cut" ? `url(#arrow-${line.color})` : undefined;
+  const dash = line.type === "pass" ? "1.6 1.3" : line.type === "shot" ? "0.05 1" : undefined;
+  const marker = line.type === "pass" || line.type === "cut" || line.type === "handoff" || line.type === "shot" ? `url(#arrow-${line.color})` : undefined;
+  const tag = lineTag(line);
 
   let screenCap = null;
   if (line.type === "screen") {
@@ -139,8 +140,46 @@ function LineShape({ line }: { line: DrawnLine }) {
 
   return (
     <G>
-      <Path d={d} fill="none" stroke={color} strokeWidth={0.4} strokeDasharray={dash} strokeLinecap="round" markerEnd={marker} />
+      <Path d={d} fill="none" stroke={color} strokeWidth={line.type === "shot" ? 0.7 : line.type === "handoff" ? 0.55 : 0.4} strokeDasharray={dash} strokeLinecap="round" markerEnd={marker} />
       {screenCap}
+      {tag && <LineTag text={tag.text} pos={tag.pos} />}
+    </G>
+  );
+}
+
+/** Helvetica in a PDF covers Latin-1; anything past it would print as junk. */
+function pdfLabelText(t: string): string {
+  return t.replace(/[^\x20-\x7e\xa0-\xff]/g, "");
+}
+
+function LineTag({ text, pos }: { text: string; pos: Point }) {
+  const fs = text === "H" ? 1.7 : 1.5;
+  const w = text === "H" ? 2.6 : text.length * fs * 0.62 + 1.2;
+  return (
+    <G>
+      {text === "H" ? (
+        <Circle cx={pos.x} cy={pos.y} r={1.35} fill="#ffffff" stroke="#111827" strokeWidth={0.35} />
+      ) : (
+        <Rect x={pos.x - w / 2} y={pos.y - 1.1} width={w} height={2.2} rx={1.1} fill="#ffffff" stroke="#111827" strokeWidth={0.2} />
+      )}
+      {/* eslint-disable-next-line @typescript-eslint/no-explicit-any -- react-pdf's SVGTextProps omits fontSize/fontFamily */}
+      <Text x={pos.x} y={pos.y + fs * 0.37} textAnchor="middle" fill="#111827" style={{ fontFamily: "Helvetica-Bold", fontSize: fs } as any}>
+        {text}
+      </Text>
+    </G>
+  );
+}
+
+function LabelShape({ label }: { label: FrameLabel }) {
+  const { w, h } = labelBox(label);
+  const sub = label.kind === "sub";
+  return (
+    <G>
+      <Rect x={label.pos.x - w / 2} y={label.pos.y - h / 2} width={w} height={h} rx={h / 2} fill={sub ? "#F2B705" : "#111827"} stroke={sub ? "#111827" : "#111827"} strokeWidth={0.2} />
+      {/* eslint-disable-next-line @typescript-eslint/no-explicit-any -- react-pdf's SVGTextProps omits fontSize/fontFamily */}
+      <Text x={label.pos.x} y={label.pos.y + LABEL_FONT * 0.37} textAnchor="middle" fill={sub ? "#111827" : "#ffffff"} style={{ fontFamily: "Helvetica-Bold", fontSize: LABEL_FONT } as any}>
+        {pdfLabelText(labelCaption(label))}
+      </Text>
     </G>
   );
 }
@@ -190,6 +229,9 @@ export function PlayDiagram({ frame, region, height }: { frame: Frame; region: R
         <PlayerToken key={d.id} id={d.id} pos={d.pos} fill={DEFENSE_COLOR} numberFill={DEFENSE_TEXT} />
       ))}
       <Circle cx={ballPos.x} cy={ballPos.y} r={BALL_R} fill={BALL_COLOR} stroke="#00000055" strokeWidth={0.12} />
+      {(frame.labels ?? []).map((l) => (
+        <LabelShape key={l.id} label={l} />
+      ))}
     </Svg>
   );
 }

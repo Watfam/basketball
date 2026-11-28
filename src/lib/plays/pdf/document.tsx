@@ -70,7 +70,7 @@ function Legend() {
         <View style={[styles.legendSwatch, { backgroundColor: BALL_COLOR, borderRadius: 8 }]} />
         <Text style={styles.legendLabel}>Ball</Text>
       </View>
-      <Text style={styles.legendLabel}>— Cut/move    - - Pass    + Screen</Text>
+      <Text style={styles.legendLabel}>— Cut/move    - - Pass    + Screen    H Handoff    ... Shot</Text>
     </View>
   );
 }

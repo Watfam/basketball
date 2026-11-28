@@ -8,6 +8,9 @@ import { PlayThumbnail } from "@/components/plays/play-thumbnail";
 import { PLAY_CATEGORY_LABEL, type LibraryPlay } from "@/lib/plays/library";
 import { createPlaybookExportLinkAction } from "@/app/actions/export-playbook";
 import { EXPORT_GROUPS } from "@/lib/plays/export/groups";
+import { GAMEDAY_MAX_PLAYS } from "@/lib/gameday/sheet";
+
+export type ScoutNoteOption = { id: string; opponent: string };
 
 /** A hung request (flaky connection, a stuck server call) should never leave the button reading "Building…" forever with no way out. */
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -49,7 +52,7 @@ function XIcon({ className }: { className?: string }) {
   );
 }
 
-export function PlaybookExportPicker({ teamId, plays, starred: starredIds }: { teamId: string; plays: LibraryPlay[]; starred: string[] }) {
+export function PlaybookExportPicker({ teamId, plays, starred: starredIds, scoutNotes = [] }: { teamId: string; plays: LibraryPlay[]; starred: string[]; scoutNotes?: ScoutNoteOption[] }) {
   const playsById = useMemo(() => new Map(plays.map((p) => [p.id, p])), [plays]);
 
   const starred = useMemo(() => new Set(starredIds), [starredIds]);
@@ -69,6 +72,7 @@ export function PlaybookExportPicker({ teamId, plays, starred: starredIds }: { t
   const [pdfStatus, setPdfStatus] = useState<"idle" | "preparing" | "error">("idle");
   const [pdfErrorMsg, setPdfErrorMsg] = useState("");
   const [includePhilosophy, setIncludePhilosophy] = useState(true);
+  const [gamedayNoteId, setGamedayNoteId] = useState("");
 
   // Plays actually selected that have defense to show/hide at all — the toggle only matters for these.
   const selectedWithDefense = useMemo(() => order.filter((id) => hasDefense(playsById.get(id)!)), [order, playsById]);
@@ -216,12 +220,21 @@ export function PlaybookExportPicker({ teamId, plays, starred: starredIds }: { t
    * wait on the button itself, and the new tab only appears once there's something to show it.
    */
   async function handleViewPdf() {
+    return viewPdf(pdfUrl());
+  }
+
+  function gamedayUrl() {
+    const noteParam = gamedayNoteId ? `&noteId=${encodeURIComponent(gamedayNoteId)}` : "";
+    return `/api/gameday-pdf?teamId=${encodeURIComponent(teamId)}&ids=${encodeURIComponent(order.slice(0, GAMEDAY_MAX_PLAYS).join(","))}&hideDefense=${encodeURIComponent([...hiddenDefenseIds].join(","))}${noteParam}`;
+  }
+
+  async function viewPdf(url: string) {
     haptic("tap");
     setPdfStatus("preparing");
     setPdfErrorMsg("");
     const newTab = window.open("", "_blank");
     try {
-      const res = await withTimeout(fetch(pdfUrl()), 30_000);
+      const res = await withTimeout(fetch(url), 30_000);
       if (!res.ok) throw new Error("Couldn't build the PDF — try again.");
       const blob = await res.blob();
       const blobUrl = URL.createObjectURL(blob);
@@ -245,17 +258,20 @@ export function PlaybookExportPicker({ teamId, plays, starred: starredIds }: { t
    * standalone or not, so it's used whenever the browser supports it.
    */
   async function handleSharePdf() {
+    return sharePdf(pdfUrl(), "playbook.pdf");
+  }
+
+  async function sharePdf(url: string, filename: string) {
     haptic("tap");
     setPdfStatus("preparing");
     setPdfErrorMsg("");
-    const url = pdfUrl();
     const nav = navigator as Navigator & { canShare?: (data?: ShareData) => boolean };
     try {
       if (nav.share && nav.canShare) {
         const res = await withTimeout(fetch(url), 30_000);
         if (!res.ok) throw new Error("Couldn't build the PDF — try again.");
         const blob = await res.blob();
-        const file = new File([blob], "playbook.pdf", { type: "application/pdf" });
+        const file = new File([blob], filename, { type: "application/pdf" });
         if (nav.canShare({ files: [file] })) {
           await nav.share({ files: [file] });
           setPdfStatus("idle");
@@ -307,6 +323,39 @@ export function PlaybookExportPicker({ teamId, plays, starred: starredIds }: { t
           className="h-5 w-5 shrink-0 rounded border-line-strong accent-accent"
         />
       </label>
+
+      <section className="space-y-2 rounded-xl border border-line bg-surface p-3">
+        <div>
+          <Eyebrow>Game-day sheet</Eyebrow>
+          <p className="mt-1 text-xs text-foreground-dim">
+            One page for the bench: the first {GAMEDAY_MAX_PLAYS} plays you picked below, plus the opponent&apos;s keys from a scouting note.
+          </p>
+        </div>
+        {scoutNotes.length > 0 && (
+          <select
+            value={gamedayNoteId}
+            onChange={(e) => { haptic("tap"); setGamedayNoteId(e.target.value); }}
+            aria-label="Opponent scouting note"
+            className="w-full rounded-lg border border-line-strong bg-background px-3 py-2 text-sm text-foreground"
+          >
+            <option value="">No opponent — plays only</option>
+            {scoutNotes.map((n) => (
+              <option key={n.id} value={n.id}>vs. {n.opponent}</option>
+            ))}
+          </select>
+        )}
+        {order.length > GAMEDAY_MAX_PLAYS && (
+          <p className="text-xs font-bold text-accent">{order.length} picked — only the first {GAMEDAY_MAX_PLAYS} fit on the page.</p>
+        )}
+        <div className="flex gap-2">
+          <Button variant="secondary" size="sm" onClick={() => viewPdf(gamedayUrl())} disabled={pdfStatus === "preparing" || selected.size === 0}>
+            {pdfStatus === "preparing" ? "…" : "View"}
+          </Button>
+          <Button size="sm" onClick={() => sharePdf(gamedayUrl(), "game-day-sheet.pdf")} disabled={pdfStatus === "preparing" || selected.size === 0}>
+            Share
+          </Button>
+        </div>
+      </section>
 
       <div className="flex gap-2">
         <Button variant="secondary" size="sm" onClick={selectAllStarred}>

@@ -16,7 +16,8 @@ export const DEFENSE_IDS: DefenseId[] = ["X1", "X2", "X3", "X4", "X5"];
 export type OffensePlayer = { id: OffenseId; pos: Point };
 export type DefensePlayer = { id: DefenseId; man: OffenseId; coverage: Coverage; manualPos?: Point };
 
-export type LineType = "pass" | "cut" | "dribble" | "screen";
+/** "handoff" moves the ball like a pass but over a few feet; "shot" is the ball going up at the rim and moves nobody. */
+export type LineType = "pass" | "cut" | "dribble" | "screen" | "handoff" | "shot";
 export type LineColor = "offense" | "defense" | "black";
 
 export type DrawnLine = {
@@ -29,6 +30,18 @@ export type DrawnLine = {
   beat?: number;
 };
 
+/** Writing on the court for one step: a plain text note, or a substitution ("12 in for 3"). Per step, never carried into the next one. */
+export type FrameLabel = {
+  id: string;
+  kind: "text" | "sub";
+  /** The words for a text label; the jersey number coming in for a sub. */
+  text: string;
+  /** Sub only: the on-court spot he replaces. */
+  forId?: OffenseId;
+  /** Center of the label, in court feet. */
+  pos: Point;
+};
+
 export type Frame = {
   offense: OffensePlayer[];
   defense: DefensePlayer[];
@@ -39,6 +52,8 @@ export type Frame = {
   arrivals?: Partial<Record<OffenseId | DefenseId, Point[]>>;
   /** Set by nextFrame() when a pass decided the new ball holder — the path the ball itself travels during playback. */
   ballArrival?: Point[];
+  /** Text and substitution tags placed on this step's court. */
+  labels?: FrameLabel[];
 };
 
 function offense(id: OffenseId, x: number, y: number): OffensePlayer {
