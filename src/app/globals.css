@@ -231,3 +231,17 @@ body {
     animation: grow-up 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 }
+
+/*
+ * Team screens on a tablet. The pages are written phone-first (a 32rem column); from 768px up, inside
+ * the team frame, the page column and its header bar widen together so an iPad isn't a phone floating
+ * in the middle of a big empty screen. Unlayered on purpose: it has to beat the utility classes.
+ */
+@media (min-width: 768px) {
+  [data-team-shell] :is(main, header > div).max-w-lg {
+    max-width: 46rem;
+  }
+  [data-team-shell] :is(main, header > div).max-w-md {
+    max-width: 42rem;
+  }
+}

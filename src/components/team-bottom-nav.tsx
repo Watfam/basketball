@@ -7,7 +7,7 @@ import { TEAM_TABS, TEAM_MORE_TABS, activeTeamTab, isImmersiveTeamRoute } from "
 import { haptic } from "@/lib/haptics";
 import { Sheet, PickLink } from "@/components/ui/sheet";
 
-function TabIcon({ tab, className }: { tab: string; className?: string }) {
+export function TabIcon({ tab, className }: { tab: string; className?: string }) {
   const common = {
     className,
     viewBox: "0 0 24 24",
@@ -115,7 +115,7 @@ export function TeamBottomNav({ teamId }: { teamId: string }) {
     <nav
       ref={navRef}
       aria-label="Team"
-      className="sticky bottom-0 z-20 border-t border-line bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur"
+      className="sticky bottom-0 z-20 border-t border-line bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
     >
       <div className="mx-auto flex w-full max-w-lg px-1.5 py-1.5">
         {TEAM_TABS.map((tab) => {

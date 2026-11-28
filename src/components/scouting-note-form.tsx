@@ -482,7 +482,7 @@ export function ScoutingNoteForm({ teamId, existing }: { teamId: string; existin
       )}
 
       <div
-        className="fixed inset-x-0 z-30 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur"
+        className="fixed inset-x-0 z-30 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur md:left-60"
         style={{ bottom: "var(--team-bottom-nav-height, calc(4.75rem + env(safe-area-inset-bottom)))" }}
       >
         <div className="mx-auto flex w-full max-w-xl gap-2.5">
