@@ -22,7 +22,7 @@ export function PageHeader({
   width?: "md" | "lg" | "wide";
 }) {
   return (
-    <header className="sticky top-0 z-10 border-b border-line bg-background/85 px-5 py-3 backdrop-blur">
+    <header className="sticky top-0 z-10 border-b border-line bg-background px-5 py-3">
       <div
         className={cx("mx-auto flex w-full items-center justify-between gap-4", width === "md" || width === "wide" ? "max-w-md" : "max-w-lg")}
         data-wide={width === "wide" ? "" : undefined}

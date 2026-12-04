@@ -2,27 +2,28 @@ import Link from "next/link";
 import { loadTeamStats } from "@/lib/stats/load";
 import { NOT_READY } from "@/lib/stats/store";
 import { seasonInsights } from "@/lib/stats/insights";
-import { seasonLineups } from "@/lib/stats/season";
 import { KILL_SHOT, killShots, teamProfile } from "@/lib/stats/team-stats";
-import { derive, fix, pct, signed, minutes } from "@/lib/stats/derive";
+import { derive, fix, pct, signed } from "@/lib/stats/derive";
 import { PageHeader, HeaderLink } from "@/components/ui/page-header";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, CardLink, Eyebrow } from "@/components/ui/card";
 import { EmptyState } from "@/components/empty-state";
 import { StatsTable, type StatRow } from "@/components/stats/stats-table";
 import { ShotExplorer } from "@/components/stats/shot-explorer";
+import { QuartersView, worstQuarter } from "@/components/stats/quarters-view";
+import { LineupsView } from "@/components/stats/lineups-view";
 import { NotReady, ResultPill, Section, Spark, StatTile, TabLinks, fmtDate } from "@/components/stats/ui";
 
-const TABS = ["overview", "players", "games", "shots"] as const;
+const TABS = ["overview", "quarters", "lineups", "players", "games", "shots"] as const;
 type Tab = (typeof TABS)[number];
-const LABELS: Record<Tab, string> = { overview: "Overview", players: "Players", games: "Games", shots: "Shot chart" };
+const LABELS: Record<Tab, string> = { overview: "Overview", quarters: "Quarters", lineups: "Lineups", players: "Players", games: "Games", shots: "Shot chart" };
 
 export default async function StatsPage({
   params,
   searchParams,
 }: {
   params: Promise<{ teamId: string }>;
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; q?: string }>;
 }) {
   const [{ teamId }, sp] = await Promise.all([params, searchParams]);
   const tab: Tab = (TABS as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as Tab) : "overview";
@@ -64,12 +65,10 @@ export default async function StatsPage({
   const insights = seasonInsights(season);
   const kills = killShots(season.games);
   const profile = teamProfile(season);
-  const nameOf = new Map(season.players.map((p) => [p.id, p]));
   const players: StatRow[] = season.players.map((p) => ({ id: p.id, jersey: p.jersey, name: p.name, line: p.line, href: `${base}/players/${p.id}` }));
   const explorerPlayers = season.players.map((p) => ({ id: p.id, jersey: p.jersey, name: p.name }));
   const explorerGames = season.games.map((g) => ({ id: g.key, label: `${g.location === "away" ? "@" : "vs"} ${g.opponent} ${fmtDate(g.date)}`, opponent: g.opponent }));
   const allShots = season.games.flatMap((g) => g.shots);
-  const lineups = seasonLineups(season.games).slice(0, 8);
   const onOffRows = season.players
     .map((p) => ({ p, o: season.onOff[p.id] }))
     .filter((r) => r.o && r.o.netOn !== null)
@@ -252,6 +251,12 @@ export default async function StatsPage({
           </>
         )}
 
+        {tab === "quarters" && (
+          <QuartersView season={season} q={Math.min(4, Math.max(1, Number(sp.q) || worstQuarter(season)))} base={base} />
+        )}
+
+        {tab === "lineups" && <LineupsView season={season} base={base} />}
+
         {tab === "players" && (
           <>
             <Section eyebrow="Season" title="Player stats">
@@ -294,28 +299,9 @@ export default async function StatsPage({
               </Section>
             )}
 
-            {lineups.length > 0 && (
-              <Section eyebrow="Five-man groups" title="Lineups">
-                <Card className="divide-y divide-line">
-                  {lineups.map((l) => {
-                    const net = l.pf - l.pa;
-                    return (
-                      <div key={l.key} className="flex items-center gap-3 px-4 py-3">
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-bold leading-snug text-foreground">
-                            {l.players.map((id) => nameOf.get(id)?.name ?? id).join(", ")}
-                          </p>
-                          <p className="mt-0.5 text-[11px] font-bold uppercase tracking-wide text-foreground-mute">
-                            {minutes(l.sec)} min - {l.pf}-{l.pa}
-                          </p>
-                        </div>
-                        <p className={`font-display text-xl tabular-nums ${net > 0 ? "text-data-positive" : net < 0 ? "text-danger" : "text-foreground-mute"}`}>{signed(net)}</p>
-                      </div>
-                    );
-                  })}
-                </Card>
-              </Section>
-            )}
+            <p className="text-center text-[11px] text-foreground-mute">
+              Five-man groups and pairs are on the <Link href={`${base}?tab=lineups`} className="underline">Lineups tab</Link>.
+            </p>
           </>
         )}
 

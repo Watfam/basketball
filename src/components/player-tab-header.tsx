@@ -7,7 +7,7 @@ import { Avatar } from "@/components/avatar";
  */
 export function PlayerTabHeader({ playerId, name }: { playerId: string; name: string }) {
   return (
-    <header className="sticky top-0 z-10 border-b border-line bg-background/85 px-5 py-2.5 backdrop-blur">
+    <header className="sticky top-0 z-10 border-b border-line bg-background px-5 py-2.5">
       <div className="mx-auto flex w-full max-w-lg items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <Avatar id={playerId} name={name} size={32} />

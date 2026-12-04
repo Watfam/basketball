@@ -109,7 +109,7 @@ export function ShotHistory({ playerId, onClose, focusStartedAt, sample = false 
   return (
     <div role="dialog" aria-modal="true" aria-label="Shot history" className="fixed inset-0 z-[70] overflow-y-auto bg-background text-foreground">
       {/* The same top bar as every other screen: a way back on the left, the screen's own link on the right, then the title. */}
-      <header className="sticky top-0 z-10 border-b border-line bg-background/85 px-5 py-3 backdrop-blur pt-[max(0.75rem,env(safe-area-inset-top))]">
+      <header className="sticky top-0 z-10 border-b border-line bg-background px-5 py-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <div className="mx-auto flex w-full max-w-lg items-center justify-between gap-4">
           <button type="button" onClick={onClose} className={headerLinkClass("dim")}>← Back</button>
           {!sample && (

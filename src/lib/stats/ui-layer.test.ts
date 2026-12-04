@@ -8,6 +8,7 @@ import { parseBoxCsv, parsePlayByPlay } from "./parse";
 import { checkAgainstBox } from "./validate";
 import { seasonInsights } from "./insights";
 import { KILL_SHOT, killShots, killShotsOf, teamProfile } from "./team-stats";
+import { lineupRatings, pairRatings, quarterDiagnosis, quarterSegments, rotationByQuarter } from "./quarters";
 import { momentLabel, periodLabel, pointAt } from "./describe";
 
 const dir = path.join(__dirname, "fixtures");
@@ -69,4 +70,31 @@ test("team profile agrees with the season totals", () => {
   assert.equal(Math.round((efg.us ?? 0) * 1000), Math.round(((s.team.fgm + 0.5 * s.team.tpm) / s.team.fga) * 1000));
   const p3 = p.rows.find((r) => r.key === "p3")!;
   assert.equal(p3.us, s.team.tpm / s.team.tpa);
+});
+
+test("quarter diagnosis adds up to the real gap and agrees with the quarter scores", () => {
+  const s = analyzeSeason(games);
+  for (const q of [1, 2, 3, 4]) {
+    const d = quarterDiagnosis(s.games, q)!;
+    const sum = d.causes.reduce((a, c) => a + c.pts, 0);
+    assert.ok(Math.abs(sum - d.gap) < 1e-9, `Q${q} causes sum ${sum} vs gap ${d.gap}`);
+    const net = s.quarterAvg.us[q - 1] - s.quarterAvg.opp[q - 1];
+    assert.ok(Math.abs(d.net - net) < 0.06);
+  }
+});
+
+test("lineup, segment and rotation numbers are consistent", () => {
+  const s = analyzeSeason(games);
+  const lu = lineupRatings(s.games);
+  const pointsFor = lu.reduce((a, l) => a + l.pf, 0);
+  assert.equal(pointsFor, s.pf);
+  assert.equal(lu.reduce((a, l) => a + l.pa, 0), s.pa);
+  assert.ok(pairRatings(s.games).length > lu.length);
+  const seg = quarterSegments(s.games);
+  assert.equal(seg.games, 2);
+  const segPts = seg.cells.flat().reduce((a, c) => a + c.pf, 0);
+  const timedPf = s.games.filter((g) => g.log.hasClock).reduce((a, g) => a + g.quarters.us.slice(0, 4).reduce((x, y) => x + y, 0), 0);
+  assert.equal(segPts, timedPf);
+  const rot = rotationByQuarter(s.games);
+  for (const row of rot.tiers) assert.ok(Math.abs(row.reduce((a, t) => a + t.share, 0) - 1) < 1e-9);
 });

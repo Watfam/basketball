@@ -142,7 +142,7 @@ export interface GameAnalysis {
 
 const pointsOf = (e: LogEvent) => (e.m ? (e.k === "fg3" ? 3 : e.k === "fg2" ? 2 : e.k === "ft" ? 1 : 0) : 0);
 
-function bump(line: StatLine, k: EventKind, e: LogEvent) {
+export function bump(line: StatLine, k: EventKind, e: LogEvent) {
   switch (k) {
     case "fg2":
       line.fga++;

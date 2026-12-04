@@ -1,0 +1,140 @@
+import Link from "next/link";
+import type { SeasonAnalysis } from "@/lib/stats/season";
+import { fix, minutes, pct, signed } from "@/lib/stats/derive";
+import { lineupRatings, pairRatings, type LineupRating } from "@/lib/stats/quarters";
+import { Card } from "@/components/ui/card";
+import { Section } from "./ui";
+
+type Who = { jersey: string; name: string };
+
+export function lineupNames(ids: string[], names: Map<string, Who>) {
+  return ids
+    .map((id) => {
+      const p = names.get(id);
+      return p ? `#${p.jersey} ${p.name.split(" ").slice(-1)[0]}` : id;
+    })
+    .join(", ");
+}
+
+const tone = (v: number | null) => (v === null || Math.abs(v) < 0.5 ? "text-foreground-mute" : v > 0 ? "text-data-positive" : "text-danger");
+const sgn = (v: number | null) => (v === null ? "–" : signed(Math.round(v)));
+
+/** Five-man groups need this many of our possessions before the rating means much. */
+const MIN_LINEUP = 10;
+const MIN_PAIR = 20;
+
+function Row({ l, names, small }: { l: LineupRating; names: Map<string, Who>; small?: boolean }) {
+  const efg = (x: LineupRating["us"]) => (x.fga ? (x.fgm + 0.5 * x.tpm) / x.fga : null);
+  return (
+    <div className="px-4 py-3">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-bold leading-snug text-foreground">{lineupNames(l.players, names)}</p>
+          <p className="mt-0.5 text-[11px] font-bold uppercase tracking-wide text-foreground-mute">
+            {Math.round(l.possUs)} possessions - {l.sec > 0 ? `${minutes(l.sec)} min - ` : ""}
+            {l.pf}-{l.pa} - {l.games} {l.games === 1 ? "game" : "games"}
+          </p>
+        </div>
+        <div className="text-right">
+          <p className={`font-display text-2xl leading-none tabular-nums ${tone(small ? l.pf - l.pa : l.net)}`}>
+            {small ? signed(l.pf - l.pa) : sgn(l.net)}
+          </p>
+          <p className="text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">{small ? "points" : "net / 100"}</p>
+        </div>
+      </div>
+      <div className={`mt-2 grid-cols-4 gap-1.5 text-center ${small ? "hidden" : "grid"}`}>
+        {[
+          ["Off", fix(l.ortg, 0)],
+          ["Def", fix(l.drtg, 0)],
+          ["eFG", `${pct(efg(l.us))} / ${pct(efg(l.opp))}`],
+          ["TO", `${l.us.tov} / ${l.opp.tov}`],
+        ].map(([k, v]) => (
+          <div key={k} className="rounded-lg bg-raised px-1 py-1">
+            <p className="text-[9px] font-extrabold uppercase tracking-[0.12em] text-foreground-mute">{k}</p>
+            <p className="text-[11px] font-bold text-foreground tabular-nums">{v}</p>
+          </div>
+        ))}
+      </div>
+      <p className="mt-1.5 text-[10px] font-semibold text-foreground-mute">
+        Plays by quarter: {l.byQuarter.map((n, i) => `Q${i + 1} ${n}`).join(" - ")}
+      </p>
+    </div>
+  );
+}
+
+export function LineupsView({ season, base }: { season: SeasonAnalysis; base: string }) {
+  const names = new Map<string, Who>(season.players.map((p) => [p.id, p]));
+  const all = lineupRatings(season.games);
+  const ranked = all.filter((l) => l.possUs >= MIN_LINEUP && l.net !== null).sort((a, b) => (b.net ?? 0) - (a.net ?? 0));
+  const small = all.filter((l) => l.possUs < MIN_LINEUP && l.possUs >= 4).sort((a, b) => b.possUs - a.possUs).slice(0, 8);
+  const pairs = pairRatings(season.games).filter((l) => l.possUs >= MIN_PAIR && l.net !== null).sort((a, b) => (b.net ?? 0) - (a.net ?? 0));
+  const bestPairs = pairs.slice(0, 5);
+  const worstPairs = pairs.length > 5 ? pairs.slice(-5).reverse() : [];
+
+  return (
+    <div className="space-y-5">
+      <Card className="p-4">
+        <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-accent">How to read this</p>
+        <p className="mt-1 text-sm leading-relaxed text-foreground">
+          Each group is rated by <strong>net per 100 possessions</strong>: points we score minus points we give up while those five were on the floor, scaled to a full game pace. Off and Def are the two halves. A group needs about {MIN_LINEUP} possessions before the number says much, so smaller groups are listed apart.
+        </p>
+      </Card>
+
+      {ranked.length > 0 ? (
+        <Section eyebrow={`${ranked.length} groups with ${MIN_LINEUP}+ possessions`} title="Five-man lineups">
+          <Card className="divide-y divide-line">
+            {ranked.map((l) => (
+              <Row key={l.key} l={l} names={names} />
+            ))}
+          </Card>
+        </Section>
+      ) : (
+        <p className="rounded-2xl border border-dashed border-line px-4 py-5 text-sm text-foreground-dim">
+          No five-man group has {MIN_LINEUP} possessions together yet. Pairs below need less data.
+        </p>
+      )}
+
+      {small.length > 0 && (
+        <Section eyebrow="Too few possessions to trust" title="Small samples">
+          <Card className="divide-y divide-line opacity-80">
+            {small.map((l) => (
+              <Row key={l.key} l={l} names={names} small />
+            ))}
+          </Card>
+        </Section>
+      )}
+
+      {bestPairs.length > 0 && (
+        <Section eyebrow={`Pairs with ${MIN_PAIR}+ possessions together`} title="Best and worst pairs">
+          <Card className="overflow-x-auto px-4 py-2">
+            <table className="w-full min-w-[22rem] text-sm tabular-nums">
+              <thead>
+                <tr className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-foreground-mute">
+                  <th className="py-1.5 text-left">Pair</th>
+                  <th className="px-2 py-1.5 text-right">Poss</th>
+                  <th className="px-2 py-1.5 text-right">Score</th>
+                  <th className="px-2 py-1.5 text-right">Net/100</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...bestPairs, ...worstPairs.filter((w) => !bestPairs.includes(w))].map((l, i) => (
+                  <tr key={l.key} className={`border-t ${i === bestPairs.length ? "border-line-strong" : "border-line"}`}>
+                    <th scope="row" className="py-2 pr-2 text-left text-xs font-bold text-foreground">{lineupNames(l.players, names)}</th>
+                    <td className="px-2 py-2 text-right text-foreground-dim">{Math.round(l.possUs)}</td>
+                    <td className="px-2 py-2 text-right text-foreground-dim">{l.pf}-{l.pa}</td>
+                    <td className={`px-2 py-2 text-right font-extrabold ${tone(l.net)}`}>{sgn(l.net)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+          <p className="text-[11px] text-foreground-mute">Best five first, then the worst five. Every two players who shared the floor, across all the groups they played in.</p>
+        </Section>
+      )}
+
+      <p className="text-center text-[11px] text-foreground-mute">
+        Want to know why a quarter goes wrong? <Link href={`${base}?tab=quarters`} className="underline">Open the Quarters tab</Link>.
+      </p>
+    </div>
+  );
+}

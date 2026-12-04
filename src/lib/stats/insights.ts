@@ -1,6 +1,7 @@
 import { derive, fix, pct, teamRates } from "./derive";
 import type { SeasonAnalysis } from "./season";
 import { KILL_SHOT, killShots } from "./team-stats";
+import { quarterDiagnosis } from "./quarters";
 
 export interface Insight {
   /** Short label above the sentence. */
@@ -28,6 +29,17 @@ export function seasonInsights(s: SeasonAnalysis): Insight[] {
       tag: "Quarters",
       text: `Best quarter is Q${best + 1} (${diffs[best] >= 0 ? "+" : ""}${fix(diffs[best])} per game). Toughest is Q${worst + 1} (${diffs[worst] >= 0 ? "+" : ""}${fix(diffs[worst])}).`,
     });
+  }
+
+  if (best !== worst && diffs[worst] < -1) {
+    const d = quarterDiagnosis(s.games, worst + 1);
+    const top = d?.causes.filter((c) => c.pts <= -0.5).slice(0, 2);
+    if (d && top && top.length) {
+      out.push({
+        tag: `Why Q${worst + 1}`,
+        text: `Q${worst + 1} runs ${fix(Math.abs(d.gap))} points a game worse than our other quarters. Biggest reasons: ${top.map((c) => c.label.toLowerCase()).join(" and ")}. Details are on the Quarters tab.`,
+      });
+    }
   }
 
   const r = teamRates(s.team, s.oppTeam);
