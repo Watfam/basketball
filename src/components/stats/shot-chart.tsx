@@ -8,9 +8,9 @@ import { HOOP, THREE_R, ZONES, isBeyondArc, zoneOf, type ZoneId } from "@/lib/st
 /** Feet of floor shown, measured up from the baseline. Shots almost never come from farther out. */
 const VISIBLE = 37;
 const toY = (y: number) => VISIBLE - y;
-const CELL = 0.5;
+const CELL = 0.25;
 
-/** One path per zone: every half-foot cell whose centre falls in it, merged into row runs. */
+/** One path per zone: every quarter-foot cell whose centre falls in it, merged into row runs. */
 let zonePaths: Record<ZoneId, string> | null = null;
 function getZonePaths(): Record<ZoneId, string> {
   if (zonePaths) return zonePaths;
@@ -92,8 +92,8 @@ export function ShotChart({
             <path
               key={z.id}
               d={paths[z.id]}
-              fill={hasData ? heatColor(s.pct ?? 0) : "transparent"}
-              fillOpacity={hasData ? 0.28 + 0.5 * Math.min(1, s.att / 8) : 0}
+              fill={hasData ? heatColor(s.pct ?? 0) : "var(--line-strong)"}
+              fillOpacity={hasData ? 0.28 + 0.5 * Math.min(1, s.att / 8) : 0.2}
               stroke={selected.has(z.id) ? "var(--accent)" : "none"}
               strokeWidth={0.5}
               style={onZone ? { cursor: "pointer" } : undefined}
@@ -108,7 +108,7 @@ export function ShotChart({
         ZONES.map((z) => {
           const s = stats.find((x) => x.id === z.id)!;
           if (!s.att) return null;
-          const at = z.id === "rim" ? { x: 25, y: 8.2 } : z.at;
+          const at = z.id === "rim" ? { x: 25, y: 8.9 } : z.id === "paint" ? { x: 25, y: 15 } : z.at;
           return (
             <g key={z.id} pointerEvents="none" textAnchor="middle" style={{ fill: "var(--foreground)" }}>
               <text x={at.x} y={toY(at.y) + 0.6} fontSize={2.5} fontWeight={800}>

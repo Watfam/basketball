@@ -13,7 +13,7 @@ const H_SCORE = 130;
 const H_LEAD = 84;
 const H_WP = 100;
 const TOP = 20;
-const H_TOTAL = TOP + H_SCORE + PANEL_GAP + H_LEAD + PANEL_GAP + H_WP + 8;
+const H_TOTAL = TOP + H_SCORE + PANEL_GAP + H_LEAD + PANEL_GAP + H_WP + 22;
 
 const US = "var(--accent)";
 const OPP = "var(--foreground-mute)";
@@ -209,7 +209,7 @@ export function GameFlow({ log, flow, runs, teamName, opponent }: { log: GameLog
               <span className="text-xl text-foreground-mute">–</span>
               <span className="text-4xl">{cur.opp}</span>
             </p>
-            <p className="mt-1.5 truncate text-xs font-bold text-foreground-dim">
+            <p className="mt-1.5 text-xs font-bold text-foreground-dim">
               {teamName} vs {opponent} · {leaderText}
             </p>
           </div>
@@ -274,7 +274,7 @@ export function GameFlow({ log, flow, runs, teamName, opponent }: { log: GameLog
                 {k > 0 && (
                   <line x1={x(e0)} x2={x(e0)} y1={TOP} y2={wpTop + H_WP} strokeDasharray="2 3" style={{ stroke: "var(--line-strong)" }} />
                 )}
-                <text x={(x(e0) + x(e1)) / 2} y={TOP - 8} textAnchor="middle" fontSize={10} fontWeight={800} style={{ fill: "var(--foreground-mute)" }}>
+                <text x={(x(e0) + x(e1)) / 2} y={wpTop + H_WP + 15} textAnchor="middle" fontSize={10} fontWeight={800} style={{ fill: "var(--foreground-mute)" }}>
                   {periodLabel(k + 1)}
                 </text>
               </g>
