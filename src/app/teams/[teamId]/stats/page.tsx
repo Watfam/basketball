@@ -14,10 +14,12 @@ import { QuartersView, worstQuarter } from "@/components/stats/quarters-view";
 import { LineupsView } from "@/components/stats/lineups-view";
 import { NotReady, ResultPill, Section, Spark, StatTile, TabLinks, fmtDate } from "@/components/stats/ui";
 import { Term } from "@/components/stats/term";
+import { PeriodBox, PeriodTeamTable } from "@/components/stats/period-views";
+import { periodsFor, playersByPeriod, teamByPeriod } from "@/lib/stats/periods";
 
-const TABS = ["overview", "quarters", "lineups", "players", "games", "shots"] as const;
+const TABS = ["overview", "quarters", "periods", "lineups", "players", "games", "shots"] as const;
 type Tab = (typeof TABS)[number];
-const LABELS: Record<Tab, string> = { overview: "Overview", quarters: "Quarters", lineups: "Lineups", players: "Players", games: "Games", shots: "Shot chart" };
+const LABELS: Record<Tab, string> = { overview: "Overview", quarters: "Quarters", periods: "By period", lineups: "Lineups", players: "Players", games: "Games", shots: "Shot chart" };
 
 export default async function StatsPage({
   params,
@@ -255,6 +257,34 @@ export default async function StatsPage({
 
         {tab === "quarters" && (
           <QuartersView season={season} q={Math.min(4, Math.max(1, Number(sp.q) || worstQuarter(season)))} base={base} />
+        )}
+
+        {tab === "periods" && (
+          <>
+            <Section eyebrow="Team stats" title="By quarter and half">
+              <PeriodTeamTable columns={teamByPeriod(season.games)} usName="Us" oppName="Them" showModes />
+            </Section>
+            <Section eyebrow="Box score" title="Players by quarter and half">
+              <PeriodBox
+                periods={periodsFor(season.games).map((p) => {
+                  const col = teamByPeriod(season.games).find((c) => c.id === p.id)!;
+                  return {
+                    id: p.id,
+                    label: p.label,
+                    rows: playersByPeriod(season.games, p.id).map((r) => ({ ...r, href: `${base}/players/${r.id}` })),
+                    team: col.us,
+                    us: col.us.pts,
+                    opp: col.opp.pts,
+                    games: col.games,
+                  };
+                })}
+                usName="Us"
+                oppName="Them"
+                modes
+                untimed={season.games.some((g) => !g.log.hasClock)}
+              />
+            </Section>
+          </>
         )}
 
         {tab === "lineups" && <LineupsView season={season} base={base} />}

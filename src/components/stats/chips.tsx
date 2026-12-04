@@ -51,7 +51,7 @@ export function Segmented<T extends string>({
           type="button"
           aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
-          className={`min-h-9 px-3 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
+          className={`min-h-9 shrink-0 whitespace-nowrap px-3 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
             value === o.value ? "bg-foreground text-background" : "text-foreground-dim hover:bg-raised"
           }`}
         >

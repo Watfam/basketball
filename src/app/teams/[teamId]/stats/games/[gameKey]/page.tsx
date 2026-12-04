@@ -9,7 +9,8 @@ import { PageHeader, HeaderLink } from "@/components/ui/page-header";
 import { Card, Eyebrow } from "@/components/ui/card";
 import { GameFlow } from "@/components/stats/game-flow";
 import { ShotExplorer } from "@/components/stats/shot-explorer";
-import { StatsTable, type StatRow } from "@/components/stats/stats-table";
+import { PeriodBox, PeriodTeamTable } from "@/components/stats/period-views";
+import { playersByPeriod, teamByPeriod } from "@/lib/stats/periods";
 import { DeleteGame } from "@/components/stats/delete-game";
 import { ResultPill, Section, StatTile, fmtDate } from "@/components/stats/ui";
 
@@ -25,9 +26,8 @@ export default async function GameStatsPage({ params }: { params: Promise<{ team
   const ks = killShotsOf(g);
   const nameOf = new Map(g.log.players.map((p) => [p.id, p]));
 
-  const rows: StatRow[] = g.log.players
-    .filter((p) => g.lines[p.id] && (g.lines[p.id].sec > 0 || g.lines[p.id].fga + g.lines[p.id].fta + g.lines[p.id].oreb + g.lines[p.id].dreb + g.lines[p.id].ast + g.lines[p.id].tov + g.lines[p.id].stl + g.lines[p.id].blk > 0))
-    .map((p) => ({ id: p.id, jersey: p.jersey, name: p.name, line: g.lines[p.id], href: `${base}/players/${p.id}` }));
+  const cols = teamByPeriod([g]).filter((c) => c.games > 0);
+  const usName = g.log.team || teamName;
   const explorerPlayers = g.log.players.map((p) => ({ id: p.id, jersey: p.jersey, name: p.name }));
   const periods = g.quarters.us.length;
   const where = g.location === "away" ? "at" : g.location === "neutral" ? "vs (neutral)" : "vs";
@@ -115,7 +115,25 @@ export default async function GameStatsPage({ params }: { params: Promise<{ team
         </Section>
 
         <Section eyebrow="Box score" title="Players">
-          <StatsTable rows={rows} teamRow={{ id: "team", jersey: "", name: "Team", line: g.team }} hideModes initialMode="total" initialSort="pts" />
+          <PeriodBox
+            periods={cols.map((c) => ({
+              id: c.id,
+              label: c.label,
+              rows: playersByPeriod([g], c.id).map((r) => ({ ...r, href: `${base}/players/${r.id}` })),
+              team: c.us,
+              us: c.us.pts,
+              opp: c.opp.pts,
+              games: c.games,
+            }))}
+            usName={usName}
+            oppName={g.opponent}
+            modes={false}
+            untimed={!g.log.hasClock}
+          />
+        </Section>
+
+        <Section eyebrow="Team stats" title="By quarter and half">
+          <PeriodTeamTable columns={cols} usName={usName} oppName={g.opponent} showModes={false} />
         </Section>
 
         <Section eyebrow="Head to head" title="Team comparison">
