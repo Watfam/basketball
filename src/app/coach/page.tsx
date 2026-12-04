@@ -60,7 +60,7 @@ export default async function CoachHomePage() {
   return (
     <div className="flex flex-1 flex-col">
       <RememberProfile profile={{ kind: "coach", teamId: firstTeam?.id ?? null }} />
-      <header className="sticky top-0 z-10 border-b border-line bg-background/85 px-5 py-3 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-line bg-background px-5 py-3">
         <div className="mx-auto w-full max-w-lg">
           <HeaderLink href="/">Switch profile</HeaderLink>
         </div>

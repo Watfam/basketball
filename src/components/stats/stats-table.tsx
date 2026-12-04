@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { derive, pct, signed, view, type CountingKey, type ViewMode } from "@/lib/stats/derive";
 import type { StatLine } from "@/lib/stats/game";
 import { Segmented } from "./chips";
+import { GuideButton } from "./term";
 
 export interface StatRow {
   id: string;
@@ -169,9 +170,10 @@ export function StatsTable({
 
   return (
     <div className="space-y-2">
-      {!hideModes && (
-        <Segmented<ViewMode> label="Stat view" value={mode} onChange={setMode} options={MODES} />
-      )}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {!hideModes ? <Segmented<ViewMode> label="Stat view" value={mode} onChange={setMode} options={MODES} /> : <span />}
+        <GuideButton />
+      </div>
       <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
         <table className="w-full min-w-[640px] border-collapse tabular-nums">
           <thead>

@@ -16,7 +16,7 @@ import { Card } from "@/components/ui/card";
 export default function Loading() {
   return (
     <div className="flex flex-1 flex-col">
-      <header className="sticky top-0 z-10 border-b border-line bg-background/85 px-5 py-3 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-line bg-background px-5 py-3">
         <div className="mx-auto flex w-full max-w-lg items-center justify-between">
           <div className="h-3 w-20 animate-pulse rounded-full bg-elevated" />
           <div className="flex gap-2">

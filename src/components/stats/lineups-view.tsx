@@ -4,6 +4,7 @@ import { fix, minutes, pct, signed } from "@/lib/stats/derive";
 import { lineupRatings, pairRatings, type LineupRating } from "@/lib/stats/quarters";
 import { Card } from "@/components/ui/card";
 import { Section } from "./ui";
+import { GuideButton, Term } from "./term";
 
 type Who = { jersey: string; name: string };
 
@@ -39,18 +40,18 @@ function Row({ l, names, small }: { l: LineupRating; names: Map<string, Who>; sm
           <p className={`font-display text-2xl leading-none tabular-nums ${tone(small ? l.pf - l.pa : l.net)}`}>
             {small ? signed(l.pf - l.pa) : sgn(l.net)}
           </p>
-          <p className="text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">{small ? "points" : "net / 100"}</p>
+          <p className="text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">{small ? "points" : <Term k="netper100">net / 100</Term>}</p>
         </div>
       </div>
       <div className={`mt-2 grid-cols-4 gap-1.5 text-center ${small ? "hidden" : "grid"}`}>
         {[
-          ["Off", fix(l.ortg, 0)],
-          ["Def", fix(l.drtg, 0)],
-          ["eFG", `${pct(efg(l.us))} / ${pct(efg(l.opp))}`],
-          ["TO", `${l.us.tov} / ${l.opp.tov}`],
-        ].map(([k, v]) => (
+          ["Off", fix(l.ortg, 0), "ortg"],
+          ["Def", fix(l.drtg, 0), "ortg"],
+          ["eFG", `${pct(efg(l.us))} / ${pct(efg(l.opp))}`, "efg"],
+          ["TO", `${l.us.tov} / ${l.opp.tov}`, "tov"],
+        ].map(([k, v, t]) => (
           <div key={k} className="rounded-lg bg-raised px-1 py-1">
-            <p className="text-[9px] font-extrabold uppercase tracking-[0.12em] text-foreground-mute">{k}</p>
+            <p className="text-[9px] font-extrabold uppercase tracking-[0.12em] text-foreground-mute"><Term k={t}>{k}</Term></p>
             <p className="text-[11px] font-bold text-foreground tabular-nums">{v}</p>
           </div>
         ))}
@@ -81,7 +82,7 @@ export function LineupsView({ season, base }: { season: SeasonAnalysis; base: st
       </Card>
 
       {ranked.length > 0 ? (
-        <Section eyebrow={`${ranked.length} groups with ${MIN_LINEUP}+ possessions`} title="Five-man lineups">
+        <Section eyebrow={`${ranked.length} groups with ${MIN_LINEUP}+ possessions`} title="Five-man lineups" aside={<GuideButton label="What these mean" keys={["netper100", "ortg", "efg", "tov", "poss"]} />}>
           <Card className="divide-y divide-line">
             {ranked.map((l) => (
               <Row key={l.key} l={l} names={names} />

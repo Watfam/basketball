@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { FlowPoint } from "@/lib/stats/game";
 import { Eyebrow } from "@/components/ui/card";
+import { Term } from "./term";
 
 export const fmtDate = (iso: string | null) =>
   iso ? new Date(iso + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "No date";
@@ -68,10 +69,10 @@ export function NotReady({ message }: { message: string }) {
   );
 }
 
-export function StatTile({ label, value, sub }: { label: string; value: string; sub?: string }) {
+export function StatTile({ label, value, sub, term }: { label: string; value: string; sub?: string; term?: string }) {
   return (
     <div className="rounded-xl border border-line bg-surface px-3 py-2.5">
-      <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-foreground-mute">{label}</p>
+      <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-foreground-mute">{term ? <Term k={term}>{label}</Term> : label}</p>
       <p className="font-display text-2xl leading-tight text-foreground tabular-nums">{value}</p>
       {sub && <p className="text-[11px] font-semibold text-foreground-mute">{sub}</p>}
     </div>

@@ -24,7 +24,7 @@ export function TeamShell({ teamId, teamName, children }: { teamId: string; team
       {!immersive && (
         <aside
           aria-label="Team"
-          className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-line bg-surface/90 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1.1rem,env(safe-area-inset-top))] backdrop-blur md:flex"
+          className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-line bg-surface px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1.1rem,env(safe-area-inset-top))] md:flex"
         >
           <Link href="/coach" onClick={() => haptic("tap")} className="flex items-center gap-2.5 px-2" aria-label="Coach home">
             <BrandMark size={30} />

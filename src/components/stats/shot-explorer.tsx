@@ -8,6 +8,7 @@ import { ZONES, type ZoneId } from "@/lib/stats/zones";
 import { periodLabel } from "@/lib/stats/describe";
 import { Chip, ChipRow, Segmented } from "./chips";
 import { ShotChart, heatColor, type ChartView } from "./shot-chart";
+import { Term } from "./term";
 
 export interface ExplorerPlayer {
   id: string;
@@ -105,7 +106,7 @@ export function ShotExplorer({
         <div className="grid grid-cols-4 gap-2 text-center">
           <Tile label="FG" value={`${sum.made}-${sum.att}`} sub={pct(sum.att ? sum.made / sum.att : null)} />
           <Tile label="3PT" value={`${sum.three.made}-${sum.three.att}`} sub={pct(sum.three.att ? sum.three.made / sum.three.att : null)} />
-          <Tile label="eFG%" value={pct(sum.efg)} sub={`${fix(sum.pps, 2)} pts/shot`} />
+          <Tile term="efg" label="eFG%" value={pct(sum.efg)} sub={`${fix(sum.pps, 2)} pts/shot`} />
           <Tile label="Avg dist" value={sum.avgDist === null ? "–" : `${sum.avgDist.toFixed(0)} ft`} sub={sum.made ? `${pct(sum.assistedPct)} assisted` : "–"} />
         </div>
 
@@ -301,10 +302,10 @@ export function ShotExplorer({
   );
 }
 
-function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
+function Tile({ label, value, sub, term }: { label: string; value: string; sub: string; term?: string }) {
   return (
     <div className="rounded-xl border border-line bg-surface px-1 py-2">
-      <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-foreground-mute">{label}</p>
+      <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-foreground-mute">{term ? <Term k={term}>{label}</Term> : label}</p>
       <p className="font-display text-xl leading-tight text-foreground tabular-nums">{value}</p>
       <p className="text-[10px] font-semibold text-foreground-mute tabular-nums">{sub}</p>
     </div>

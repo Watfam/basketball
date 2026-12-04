@@ -38,11 +38,11 @@ export default async function PlayerStatsPage({ params }: { params: Promise<{ te
           <StatTile label="Points" value={fix(p.line.pts / gp)} />
           <StatTile label="Rebounds" value={fix(d.reb / gp)} />
           <StatTile label="Assists" value={fix(p.line.ast / gp)} />
-          <StatTile label="FG%" value={pct(d.fgPct)} sub={`${p.line.fgm}-${p.line.fga}`} />
-          <StatTile label="3P%" value={pct(d.tpPct)} sub={`${p.line.tpm}-${p.line.tpa}`} />
-          <StatTile label="FT%" value={pct(d.ftPct)} sub={`${p.line.ftm}-${p.line.fta}`} />
-          <StatTile label="eFG%" value={pct(d.efg, 1)} />
-          <StatTile label="TS%" value={pct(d.ts, 1)} />
+          <StatTile term="fgpct" label="FG%" value={pct(d.fgPct)} sub={`${p.line.fgm}-${p.line.fga}`} />
+          <StatTile term="tppct" label="3P%" value={pct(d.tpPct)} sub={`${p.line.tpm}-${p.line.tpa}`} />
+          <StatTile term="ftpct" label="FT%" value={pct(d.ftPct)} sub={`${p.line.ftm}-${p.line.fta}`} />
+          <StatTile term="efg" label="eFG%" value={pct(d.efg, 1)} />
+          <StatTile term="ts" label="TS%" value={pct(d.ts, 1)} />
           <StatTile label="Steals" value={fix(p.line.stl / gp)} sub={`${p.line.blk} blocks`} />
         </div>
 

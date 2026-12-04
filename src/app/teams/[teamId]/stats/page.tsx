@@ -13,6 +13,7 @@ import { ShotExplorer } from "@/components/stats/shot-explorer";
 import { QuartersView, worstQuarter } from "@/components/stats/quarters-view";
 import { LineupsView } from "@/components/stats/lineups-view";
 import { NotReady, ResultPill, Section, Spark, StatTile, TabLinks, fmtDate } from "@/components/stats/ui";
+import { Term } from "@/components/stats/term";
 
 const TABS = ["overview", "quarters", "lineups", "players", "games", "shots"] as const;
 type Tab = (typeof TABS)[number];
@@ -74,9 +75,10 @@ export default async function StatsPage({
     .filter((r) => r.o && r.o.netOn !== null)
     .sort((a, b) => ((b.o.netOn ?? 0) - (b.o.netOff ?? 0)) - ((a.o.netOn ?? 0) - (a.o.netOff ?? 0)));
 
-  const factor = (label: string, us: string, opp: string, better: boolean | null) => (
+  const TERM_FOR: Record<string, string> = { ortg: "ortg", efg: "efg", tov: "tovpct", orb: "orbpct", ftr: "ftr", p3r: "p3r", p3: "tppct", p2: "p2", ft: "ftpct", ast: "astrate", stl: "stlrate", blk: "blkrate" };
+  const factor = (label: string, us: string, opp: string, better: boolean | null, key?: string) => (
     <tr key={label} className="border-t border-line">
-      <th scope="row" className="py-2 pr-3 text-left text-xs font-bold text-foreground-dim">{label}</th>
+      <th scope="row" className="py-2 pr-3 text-left text-xs font-bold text-foreground-dim">{key && TERM_FOR[key] ? <Term k={TERM_FOR[key]}>{label}</Term> : label}</th>
       <td className={`px-2 py-2 text-right tabular-nums ${better === true ? "font-extrabold text-foreground" : "text-foreground-dim"}`}>{us}</td>
       <td className={`px-2 py-2 text-right tabular-nums ${better === false ? "font-extrabold text-foreground" : "text-foreground-dim"}`}>{opp}</td>
     </tr>
@@ -111,8 +113,8 @@ export default async function StatsPage({
               <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <StatTile label="Points" value={fix(season.pf / n)} sub="per game" />
                 <StatTile label="Allowed" value={fix(season.pa / n)} sub="per game" />
-                <StatTile label="Margin" value={signed(Math.round(((season.pf - season.pa) / n) * 10) / 10)} sub="per game" />
-                <StatTile label="Close games" value={`${season.close.w}-${season.close.l}`} sub="within 5" />
+                <StatTile term="margin" label="Margin" value={signed(Math.round(((season.pf - season.pa) / n) * 10) / 10)} sub="per game" />
+                <StatTile term="close" label="Close games" value={`${season.close.w}-${season.close.l}`} sub="within 5" />
               </div>
             </Card>
 
@@ -155,7 +157,7 @@ export default async function StatsPage({
             <Section eyebrow={`Runs of ${KILL_SHOT}+ unanswered points`} title="Kill shots">
               <Card className="px-4 py-3">
                 <div className="grid grid-cols-3 gap-2">
-                  <StatTile label="Ours" value={String(kills.for)} sub={kills.best.for ? `best ${kills.best.for}-0` : "none yet"} />
+                  <StatTile term="killshot" label="Ours" value={String(kills.for)} sub={kills.best.for ? `best ${kills.best.for}-0` : "none yet"} />
                   <StatTile label="Against us" value={String(kills.against)} sub={kills.best.against ? `worst ${kills.best.against}-0` : "none yet"} />
                   <StatTile label="Net" value={signed(kills.for - kills.against)} sub={`in ${kills.gamesWith} of ${n} games`} />
                 </div>
@@ -182,9 +184,9 @@ export default async function StatsPage({
 
             <Section eyebrow="Us against everyone" title="Team profile">
               <div className="grid grid-cols-3 gap-2">
-                <StatTile label="Pace" value={profile.pace === null ? "-" : fix(profile.pace)} sub="possessions per 24 min" />
-                <StatTile label="Net rating" value={profile.net === null ? "-" : signed(Math.round(profile.net * 10) / 10)} sub="points per 100" />
-                <StatTile label="Pythagorean" value={profile.pythag === null ? "-" : pct(profile.pythag)} sub="expected win %" />
+                <StatTile term="pace" label="Pace" value={profile.pace === null ? "-" : fix(profile.pace)} sub="possessions per 24 min" />
+                <StatTile term="net" label="Net rating" value={profile.net === null ? "-" : signed(Math.round(profile.net * 10) / 10)} sub="points per 100" />
+                <StatTile term="pythag" label="Pythagorean" value={profile.pythag === null ? "-" : pct(profile.pythag)} sub="expected win %" />
               </div>
               <Card className="mt-2 px-4 py-2">
                 <table className="w-full text-sm">
@@ -198,7 +200,7 @@ export default async function StatsPage({
                   <tbody>
                     {profile.rows.map((r) => {
                       const f = (v: number | null) => (r.kind === "pct" ? pct(v, 1) : fix(v));
-                      return factor(r.label, f(r.us), f(r.opp), r.good === null ? null : cmp(r.us, r.opp, r.good === "high"));
+                      return factor(r.label, f(r.us), f(r.opp), r.good === null ? null : cmp(r.us, r.opp, r.good === "high"), r.key);
                     })}
                   </tbody>
                 </table>
@@ -261,7 +263,7 @@ export default async function StatsPage({
           <>
             <Section eyebrow="Season" title="Player stats">
               <StatsTable rows={players} teamRow={{ id: "team", jersey: "", name: "Team", line: season.team }} showGp />
-              <p className="text-[11px] text-foreground-mute">Tap a column to sort. Tap a player for their game log and shot chart.</p>
+              <p className="text-[11px] text-foreground-mute">Tap a column to sort; the Stat guide explains each one. Tap a player for their game log and shot chart.</p>
             </Section>
 
             {onOffRows.length > 0 && (
@@ -271,9 +273,9 @@ export default async function StatsPage({
                     <thead>
                       <tr className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-foreground-mute">
                         <th className="py-1.5 text-left">Player</th>
-                        <th className="px-2 py-1.5 text-right">Net on</th>
-                        <th className="px-2 py-1.5 text-right">Net off</th>
-                        <th className="px-2 py-1.5 text-right">Swing</th>
+                        <th className="px-2 py-1.5 text-right"><Term k="swing">Net on</Term></th>
+                        <th className="px-2 py-1.5 text-right"><Term k="swing">Net off</Term></th>
+                        <th className="px-2 py-1.5 text-right"><Term k="swing">Swing</Term></th>
                       </tr>
                     </thead>
                     <tbody>
@@ -313,12 +315,12 @@ export default async function StatsPage({
                   <tr className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-foreground-mute">
                     <th className="py-1.5 text-left">Game</th>
                     <th className="px-2 py-1.5 text-right">Score</th>
-                    <th className="px-2 py-1.5 text-right">FG%</th>
-                    <th className="px-2 py-1.5 text-right">3P%</th>
-                    <th className="px-2 py-1.5 text-right">eFG%</th>
-                    <th className="px-2 py-1.5 text-right">REB</th>
-                    <th className="px-2 py-1.5 text-right">AST</th>
-                    <th className="px-2 py-1.5 text-right">TO</th>
+                    <th className="px-2 py-1.5 text-right"><Term k="fgpct">FG%</Term></th>
+                    <th className="px-2 py-1.5 text-right"><Term k="tppct">3P%</Term></th>
+                    <th className="px-2 py-1.5 text-right"><Term k="efg">eFG%</Term></th>
+                    <th className="px-2 py-1.5 text-right"><Term k="reb">REB</Term></th>
+                    <th className="px-2 py-1.5 text-right"><Term k="ast">AST</Term></th>
+                    <th className="px-2 py-1.5 text-right"><Term k="tov">TO</Term></th>
                   </tr>
                 </thead>
                 <tbody>

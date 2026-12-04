@@ -5,6 +5,7 @@ import { lineupRatings, quarterDiagnosis, quarterLines, quarterSegments, rotatio
 import { Card } from "@/components/ui/card";
 import { Section, StatTile } from "./ui";
 import { lineupNames } from "./lineups-view";
+import { GuideButton, Term } from "./term";
 
 const tone = (v: number) => (v > 0.05 ? "text-data-positive" : v < -0.05 ? "text-danger" : "text-foreground-mute");
 const sgn = (v: number) => signed(Math.round(v * 10) / 10);
@@ -33,9 +34,9 @@ export function QuartersView({ season, q, base }: { season: SeasonAnalysis; q: n
   const per = (v: number, i: number) => (lines.n[i] ? v / lines.n[i] : 0);
   const poss = (l: (typeof lines.us)[number]) => l.fga - l.oreb + l.tov + 0.44 * l.fta;
   const efg = (l: (typeof lines.us)[number]) => (l.fga ? (l.fgm + 0.5 * l.tpm) / l.fga : 0);
-  const metric = (label: string, vals: (i: number) => number, fmt: (v: number) => string, goodHigh: boolean | null) => (
+  const metric = (label: string, term: string | null, vals: (i: number) => number, fmt: (v: number) => string, goodHigh: boolean | null) => (
     <tr key={label} className="border-t border-line">
-      <th scope="row" className="py-2 pr-2 text-left text-xs font-bold text-foreground-dim">{label}</th>
+      <th scope="row" className="py-2 pr-2 text-left text-xs font-bold text-foreground-dim">{term ? <Term k={term}>{label}</Term> : label}</th>
       {cols.map((i) => {
         const v = vals(i);
         const others = cols.filter((c) => c !== i).map(vals);
@@ -104,7 +105,7 @@ export function QuartersView({ season, q, base }: { season: SeasonAnalysis; q: n
         </p>
       </Card>
 
-      <Section eyebrow={`Why Q${q} differs`} title="Where the points went">
+      <Section eyebrow={`Why Q${q} differs`} title="Where the points went" aside={<GuideButton label="What these mean" keys={["wherepoints", "efg", "tov", "oreb", "ftr", "pace", "poss"]} />}>
         <Card className="divide-y divide-line">
           {d.causes.map((c) => {
             const w = (Math.abs(c.pts) / maxAbs) * 50;
@@ -143,16 +144,16 @@ export function QuartersView({ season, q, base }: { season: SeasonAnalysis; q: n
               </tr>
             </thead>
             <tbody>
-              {metric("Points for", (i) => per(lines.us[i].pts, i), (v) => fix(v), true)}
-              {metric("Points against", (i) => per(lines.opp[i].pts, i), (v) => fix(v), false)}
-              {metric("Our effective FG%", (i) => efg(lines.us[i]), (v) => pct(v), true)}
-              {metric("Their effective FG%", (i) => efg(lines.opp[i]), (v) => pct(v), false)}
-              {metric("Our turnovers", (i) => per(lines.us[i].tov, i), (v) => fix(v), false)}
-              {metric("Their turnovers", (i) => per(lines.opp[i].tov, i), (v) => fix(v), true)}
-              {metric("Our offensive reb", (i) => per(lines.us[i].oreb, i), (v) => fix(v), true)}
-              {metric("Their offensive reb", (i) => per(lines.opp[i].oreb, i), (v) => fix(v), false)}
-              {metric("Our free throws made", (i) => per(lines.us[i].ftm, i), (v) => fix(v), true)}
-              {metric("Possessions", (i) => per(poss(lines.us[i]), i), (v) => fix(v), null)}
+              {metric("Points for", "pts", (i) => per(lines.us[i].pts, i), (v) => fix(v), true)}
+              {metric("Points against", null, (i) => per(lines.opp[i].pts, i), (v) => fix(v), false)}
+              {metric("Our effective FG%", "efg", (i) => efg(lines.us[i]), (v) => pct(v), true)}
+              {metric("Their effective FG%", "efg", (i) => efg(lines.opp[i]), (v) => pct(v), false)}
+              {metric("Our turnovers", "tov", (i) => per(lines.us[i].tov, i), (v) => fix(v), false)}
+              {metric("Their turnovers", "tov", (i) => per(lines.opp[i].tov, i), (v) => fix(v), true)}
+              {metric("Our offensive reb", "oreb", (i) => per(lines.us[i].oreb, i), (v) => fix(v), true)}
+              {metric("Their offensive reb", "oreb", (i) => per(lines.opp[i].oreb, i), (v) => fix(v), false)}
+              {metric("Our free throws made", null, (i) => per(lines.us[i].ftm, i), (v) => fix(v), true)}
+              {metric("Possessions", "poss", (i) => per(poss(lines.us[i]), i), (v) => fix(v), null)}
             </tbody>
           </table>
         </Card>
@@ -193,7 +194,7 @@ export function QuartersView({ season, q, base }: { season: SeasonAnalysis; q: n
         </Section>
       )}
 
-      <Section eyebrow="Who is on the floor" title="Rotation">
+      <Section eyebrow="Who is on the floor" title="Rotation" aside={<GuideButton label="What these mean" keys={["starters", "plays", "netper100"]} />}>
         <div className="grid grid-cols-2 gap-2">
           <StatTile label={`Q${q} starters on floor`} value={rot.avgStarters[qi].toFixed(1)} sub="average of the opening five" />
           <StatTile label="Starters 4-5 out there" value={pct(starters.share)} sub={`${pct(otherAvg)} in the other quarters`} />

@@ -95,7 +95,7 @@ export default async function Home() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-background/85 px-5 py-3 backdrop-blur">
+      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-background px-5 py-3">
         <div className="min-w-0">
           <BrandLockup size={30} />
           {household && (
