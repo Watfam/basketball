@@ -15,7 +15,7 @@ import { LineupsView } from "@/components/stats/lineups-view";
 import { NotReady, ResultPill, Section, Spark, StatTile, TabLinks, fmtDate } from "@/components/stats/ui";
 import { Term } from "@/components/stats/term";
 import { PeriodBox, PeriodTeamTable } from "@/components/stats/period-views";
-import { periodsFor, playersByPeriod, teamByPeriod } from "@/lib/stats/periods";
+import { playersByPeriod, teamByPeriod } from "@/lib/stats/periods";
 
 const TABS = ["overview", "quarters", "periods", "lineups", "players", "games", "shots"] as const;
 type Tab = (typeof TABS)[number];
@@ -26,7 +26,7 @@ export default async function StatsPage({
   searchParams,
 }: {
   params: Promise<{ teamId: string }>;
-  searchParams: Promise<{ tab?: string; q?: string }>;
+  searchParams: Promise<{ tab?: string; q?: string; game?: string }>;
 }) {
   const [{ teamId }, sp] = await Promise.all([params, searchParams]);
   const tab: Tab = (TABS as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as Tab) : "overview";
@@ -259,33 +259,53 @@ export default async function StatsPage({
           <QuartersView season={season} q={Math.min(4, Math.max(1, Number(sp.q) || worstQuarter(season)))} base={base} />
         )}
 
-        {tab === "periods" && (
-          <>
-            <Section eyebrow="Team stats" title="By quarter and half">
-              <PeriodTeamTable columns={teamByPeriod(season.games)} usName="Us" oppName="Them" showModes />
-            </Section>
-            <Section eyebrow="Box score" title="Players by quarter and half">
-              <PeriodBox
-                periods={periodsFor(season.games).map((p) => {
-                  const col = teamByPeriod(season.games).find((c) => c.id === p.id)!;
-                  return {
-                    id: p.id,
-                    label: p.label,
-                    rows: playersByPeriod(season.games, p.id).map((r) => ({ ...r, href: `${base}/players/${r.id}` })),
-                    team: col.us,
-                    us: col.us.pts,
-                    opp: col.opp.pts,
-                    games: col.games,
-                  };
-                })}
-                usName="Us"
-                oppName="Them"
-                modes
-                untimed={season.games.some((g) => !g.log.hasClock)}
-              />
-            </Section>
-          </>
-        )}
+        {tab === "periods" && (() => {
+          const one = season.games.find((g) => g.key === sp.game);
+          const scope = one ? [one] : season.games;
+          const cols = teamByPeriod(scope).filter((c) => c.games > 0);
+          const pill = (active: boolean) =>
+            `shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-bold ${active ? "border-foreground bg-foreground text-background" : "border-line bg-surface text-foreground-dim hover:bg-raised"}`;
+          return (
+            <>
+              <div className="-mx-4 overflow-x-auto px-4" role="group" aria-label="Which games">
+                <div className="flex gap-2">
+                  <Link href={`${base}?tab=periods`} className={pill(!one)}>All games</Link>
+                  {[...season.games].reverse().map((g) => (
+                    <Link key={g.key} href={`${base}?tab=periods&game=${encodeURIComponent(g.key)}`} className={pill(one?.key === g.key)}>
+                      {g.location === "away" ? "@" : "vs"} {g.opponent} {fmtDate(g.date)}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+              <Section eyebrow={one ? `${one.result} ${one.us}-${one.opp} ${one.location === "away" ? "at" : "vs"} ${one.opponent}` : "Team stats"} title="By quarter and half">
+                <PeriodTeamTable key={sp.game ?? "all"} columns={cols} usName="Us" oppName={one ? one.opponent : "Them"} showModes={!one} />
+              </Section>
+              <Section eyebrow="Box score" title="Players by quarter and half">
+                <PeriodBox
+                  key={sp.game ?? "all"}
+                  periods={cols.map((c) => ({
+                    id: c.id,
+                    label: c.label,
+                    rows: playersByPeriod(scope, c.id).map((r) => ({ ...r, href: `${base}/players/${r.id}` })),
+                    team: c.us,
+                    us: c.us.pts,
+                    opp: c.opp.pts,
+                    games: c.games,
+                  }))}
+                  usName="Us"
+                  oppName={one ? one.opponent : "Them"}
+                  modes={!one}
+                  untimed={scope.some((g) => !g.log.hasClock)}
+                />
+              </Section>
+              {one && (
+                <p className="text-center text-[11px] text-foreground-mute">
+                  <Link href={`${base}/games/${one.key}`} className="underline">Open the full game page</Link> for the replay, shot chart and lineups.
+                </p>
+              )}
+            </>
+          );
+        })()}
 
         {tab === "lineups" && <LineupsView season={season} base={base} />}
 
