@@ -7,6 +7,7 @@ import { analyzeSeason, seasonLineups } from "./season";
 import { parseBoxCsv, parsePlayByPlay } from "./parse";
 import { checkAgainstBox } from "./validate";
 import { seasonInsights } from "./insights";
+import { KILL_SHOT, killShots, killShotsOf, teamProfile } from "./team-stats";
 import { momentLabel, periodLabel, pointAt } from "./describe";
 
 const dir = path.join(__dirname, "fixtures");
@@ -40,4 +41,32 @@ test("replay helpers find the right moment", () => {
   assert.equal(pointAt(g.flow, 1), last);
   assert.equal(pointAt(g.flow, 0), 0);
   assert.ok(momentLabel(g.log, 0.5).length > 0);
+});
+
+test("kill shots are 10+ unanswered points and match the run list", () => {
+  const s = analyzeSeason(games);
+  const k = killShots(s.games);
+  const expected = s.games.flatMap((g) => g.runs).filter((r) => r.pts >= KILL_SHOT).length;
+  assert.equal(k.list.length, expected);
+  assert.equal(k.for + k.against, expected);
+  for (const g of games) {
+    for (const x of killShotsOf(g)) {
+      assert.ok(x.pts >= KILL_SHOT);
+      const gain = x.side === 0 ? x.to[0] - x.from[0] : x.to[1] - x.from[1];
+      const other = x.side === 0 ? x.to[1] - x.from[1] : x.to[0] - x.from[0];
+      assert.equal(gain, x.pts);
+      assert.equal(other, 0);
+    }
+  }
+});
+
+test("team profile agrees with the season totals", () => {
+  const s = analyzeSeason(games);
+  const p = teamProfile(s);
+  assert.ok(p.pace !== null && p.pace > 30 && p.pace < 120);
+  assert.ok(p.pythag !== null && p.pythag > 0.5);
+  const efg = p.rows.find((r) => r.key === "efg")!;
+  assert.equal(Math.round((efg.us ?? 0) * 1000), Math.round(((s.team.fgm + 0.5 * s.team.tpm) / s.team.fga) * 1000));
+  const p3 = p.rows.find((r) => r.key === "p3")!;
+  assert.equal(p3.us, s.team.tpm / s.team.tpa);
 });

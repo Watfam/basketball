@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { loadTeamStats } from "@/lib/stats/load";
 import { checkAgainstBox } from "@/lib/stats/validate";
 import { derive, fix, pct, signed, teamRates, minutes } from "@/lib/stats/derive";
-import { periodLabel } from "@/lib/stats/describe";
+import { periodLabel, timeLabel } from "@/lib/stats/describe";
+import { KILL_SHOT, killShotsOf } from "@/lib/stats/team-stats";
 import { PageHeader, HeaderLink } from "@/components/ui/page-header";
 import { Card, Eyebrow } from "@/components/ui/card";
 import { GameFlow } from "@/components/stats/game-flow";
@@ -21,6 +22,7 @@ export default async function GameStatsPage({ params }: { params: Promise<{ team
   const check = checkAgainstBox(g, box);
   const base = `/teams/${teamId}/stats`;
   const rates = teamRates(g.team, g.oppTeam);
+  const ks = killShotsOf(g);
   const nameOf = new Map(g.log.players.map((p) => [p.id, p]));
 
   const rows: StatRow[] = g.log.players
@@ -76,8 +78,12 @@ export default async function GameStatsPage({ params }: { params: Promise<{ team
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <StatTile label="Biggest lead" value={`+${g.biggestLead.us}`} sub={`them +${g.biggestLead.opp}`} />
           <StatTile label="Lead changes" value={String(g.leadChanges)} sub={`${g.ties} ties`} />
-          <StatTile label="Best run" value={g.runs.filter((r) => r.side === 0).sort((a, b) => b.pts - a.pts)[0] ? `${g.runs.filter((r) => r.side === 0).sort((a, b) => b.pts - a.pts)[0].pts}-0` : "–"} sub="for us" />
           <StatTile label="Time ahead" value={g.timeAhead ? pct(g.timeAhead.us / Math.max(1, g.timeAhead.us + g.timeAhead.opp)) : "–"} sub={g.timeAhead ? "of the game" : "needs a clock"} />
+          <StatTile
+            label="Kill shots"
+            value={`${ks.filter((k) => k.side === 0).length}-${ks.filter((k) => k.side === 1).length}`}
+            sub={`${KILL_SHOT}+ runs, best ${Math.max(0, ...g.runs.filter((r) => r.side === 0).map((r) => r.pts))}-0 for us`}
+          />
         </div>
 
         <Section eyebrow="Line score" title="By period">
@@ -167,8 +173,15 @@ export default async function GameStatsPage({ params }: { params: Promise<{ team
             <Card className="divide-y divide-line">
               {[...g.runs].sort((a, b) => b.pts - a.pts).slice(0, 6).map((r, i) => (
                 <div key={i} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
-                  <p className="font-bold text-foreground">{r.side === 0 ? g.log.team || teamName : g.opponent} {r.pts}-0</p>
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-foreground-mute">{periodLabel(r.q)}</p>
+                  <p className="font-bold text-foreground">
+                    {r.side === 0 ? g.log.team || teamName : g.opponent} {r.pts}-0
+                    {r.pts >= KILL_SHOT && (
+                      <span className="ml-2 rounded-full bg-accent px-2 py-0.5 align-middle text-[10px] font-extrabold uppercase tracking-wide text-on-accent">Kill shot</span>
+                    )}
+                  </p>
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-foreground-mute">
+                    {timeLabel(g.log, g.flow[r.to])}
+                  </p>
                 </div>
               ))}
             </Card>

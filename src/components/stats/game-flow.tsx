@@ -1,5 +1,6 @@
 "use client";
 
+import { KILL_SHOT } from "@/lib/stats/team-stats";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { FlowPoint, Run } from "@/lib/stats/game";
 import type { GameLog } from "@/lib/stats/types";
@@ -299,10 +300,10 @@ export function GameFlow({ log, flow, runs, teamName, opponent }: { log: GameLog
             const x1 = x(flow[r.to].t);
             return (
               <g key={k}>
-                <rect x={x0} y={leadTop} width={Math.max(2, x1 - x0)} height={H_LEAD} style={{ fill: r.side === 0 ? US : OPP }} opacity={0.13} />
+                <rect x={x0} y={leadTop} width={Math.max(2, x1 - x0)} height={H_LEAD} style={{ fill: r.side === 0 ? US : OPP }} opacity={r.pts >= KILL_SHOT ? 0.3 : 0.13} />
                 {x1 - x0 > 20 && (
                   <text x={(x0 + x1) / 2} y={leadTop + 11} textAnchor="middle" fontSize={9} fontWeight={800} style={{ fill: r.side === 0 ? US : OPP }}>
-                    {r.pts}-0
+                    {r.pts}-0{r.pts >= KILL_SHOT ? "!" : ""}
                   </text>
                 )}
               </g>
@@ -344,7 +345,7 @@ export function GameFlow({ log, flow, runs, teamName, opponent }: { log: GameLog
           <span className="flex items-center gap-1.5"><span className="inline-block h-0.5 w-4" style={{ background: US }} />{teamName}</span>
           <span className="flex items-center gap-1.5"><span className="inline-block h-0.5 w-4" style={{ background: OPP }} />{opponent}</span>
           <span className="flex items-center gap-1.5"><span className="inline-block w-4 border-t-2 border-dashed border-foreground" />Lead trend (2 min)</span>
-          <span>Shaded: scoring runs of 6+</span>
+          <span>Shaded: scoring runs of 6+. Darker, with !, is a kill shot ({KILL_SHOT}-0)</span>
         </div>
       </div>
 

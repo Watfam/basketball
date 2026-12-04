@@ -1,5 +1,6 @@
 import { derive, fix, pct, teamRates } from "./derive";
 import type { SeasonAnalysis } from "./season";
+import { KILL_SHOT, killShots } from "./team-stats";
 
 export interface Insight {
   /** Short label above the sentence. */
@@ -47,6 +48,14 @@ export function seasonInsights(s: SeasonAnalysis): Insight[] {
 
   if (s.team.fta > 0) {
     out.push({ tag: "Free throws", text: `${s.team.ftm}-${s.team.fta} at the line (${pct(derive(s.team).ftPct)}), ${fix(s.team.fta / n)} attempts a game.` });
+  }
+
+  const ks = killShots(s.games);
+  if (ks.for + ks.against > 0) {
+    out.push({
+      tag: "Kill shots",
+      text: `${ks.for} run${ks.for === 1 ? "" : "s"} of ${KILL_SHOT}+ unanswered points for us, ${ks.against} against${ks.best.for ? `. Our longest is ${ks.best.for}-0` : ""}.`,
+    });
   }
 
   const scorers = s.players.filter((p) => p.line.gp > 0);

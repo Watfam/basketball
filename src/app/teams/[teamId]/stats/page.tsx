@@ -3,7 +3,8 @@ import { loadTeamStats } from "@/lib/stats/load";
 import { NOT_READY } from "@/lib/stats/store";
 import { seasonInsights } from "@/lib/stats/insights";
 import { seasonLineups } from "@/lib/stats/season";
-import { derive, fix, pct, signed, teamRates, minutes } from "@/lib/stats/derive";
+import { KILL_SHOT, killShots, teamProfile } from "@/lib/stats/team-stats";
+import { derive, fix, pct, signed, minutes } from "@/lib/stats/derive";
 import { PageHeader, HeaderLink } from "@/components/ui/page-header";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, CardLink, Eyebrow } from "@/components/ui/card";
@@ -60,8 +61,9 @@ export default async function StatsPage({
     );
   }
 
-  const rates = teamRates(season.team, season.oppTeam);
   const insights = seasonInsights(season);
+  const kills = killShots(season.games);
+  const profile = teamProfile(season);
   const nameOf = new Map(season.players.map((p) => [p.id, p]));
   const players: StatRow[] = season.players.map((p) => ({ id: p.id, jersey: p.jersey, name: p.name, line: p.line, href: `${base}/players/${p.id}` }));
   const explorerPlayers = season.players.map((p) => ({ id: p.id, jersey: p.jersey, name: p.name }));
@@ -151,8 +153,41 @@ export default async function StatsPage({
               </div>
             </Section>
 
-            <Section eyebrow="Us against everyone" title="Four factors">
-              <Card className="px-4 py-2">
+            <Section eyebrow={`Runs of ${KILL_SHOT}+ unanswered points`} title="Kill shots">
+              <Card className="px-4 py-3">
+                <div className="grid grid-cols-3 gap-2">
+                  <StatTile label="Ours" value={String(kills.for)} sub={kills.best.for ? `best ${kills.best.for}-0` : "none yet"} />
+                  <StatTile label="Against us" value={String(kills.against)} sub={kills.best.against ? `worst ${kills.best.against}-0` : "none yet"} />
+                  <StatTile label="Net" value={signed(kills.for - kills.against)} sub={`in ${kills.gamesWith} of ${n} games`} />
+                </div>
+                {kills.list.length > 0 ? (
+                  <ul className="mt-3 divide-y divide-line border-t border-line">
+                    {kills.list.map((k, i) => (
+                      <li key={i}>
+                        <Link href={`${base}/games/${k.gameKey}`} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                          <span className={`font-extrabold ${k.side === 0 ? "text-data-positive" : "text-danger"}`}>
+                            {k.side === 0 ? "Us" : k.opponent} {k.pts}-0
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-right text-[11px] font-bold uppercase tracking-wide text-foreground-mute">
+                            {k.opponent} {fmtDate(k.date)} - {k.when} - {k.from[0]}-{k.from[1]} to {k.to[0]}-{k.to[1]}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-3 text-sm text-foreground-dim">No run of {KILL_SHOT} straight points yet, by either team.</p>
+                )}
+              </Card>
+            </Section>
+
+            <Section eyebrow="Us against everyone" title="Team profile">
+              <div className="grid grid-cols-3 gap-2">
+                <StatTile label="Pace" value={profile.pace === null ? "-" : fix(profile.pace)} sub="possessions per 24 min" />
+                <StatTile label="Net rating" value={profile.net === null ? "-" : signed(Math.round(profile.net * 10) / 10)} sub="points per 100" />
+                <StatTile label="Pythagorean" value={profile.pythag === null ? "-" : pct(profile.pythag)} sub="expected win %" />
+              </div>
+              <Card className="mt-2 px-4 py-2">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-foreground-mute">
@@ -162,14 +197,16 @@ export default async function StatsPage({
                     </tr>
                   </thead>
                   <tbody>
-                    {factor("Effective FG%", pct(rates.us.efg, 1), pct(rates.opp.efg, 1), cmp(rates.us.efg, rates.opp.efg))}
-                    {factor("Turnover rate", pct(rates.us.tovPct, 1), pct(rates.opp.tovPct, 1), cmp(rates.us.tovPct, rates.opp.tovPct, false))}
-                    {factor("Offensive reb%", pct(rates.us.orbPct, 1), pct(rates.opp.orbPct, 1), cmp(rates.us.orbPct, rates.opp.orbPct))}
-                    {factor("Free throw rate", pct(rates.us.ftRate, 1), pct(rates.opp.ftRate, 1), cmp(rates.us.ftRate, rates.opp.ftRate))}
-                    {factor("Points per 100", fix(rates.us.ortg), fix(rates.opp.ortg), cmp(rates.us.ortg, rates.opp.ortg))}
+                    {profile.rows.map((r) => {
+                      const f = (v: number | null) => (r.kind === "pct" ? pct(v, 1) : fix(v));
+                      return factor(r.label, f(r.us), f(r.opp), r.good === null ? null : cmp(r.us, r.opp, r.good === "high"));
+                    })}
                   </tbody>
                 </table>
               </Card>
+              <p className="mt-2 px-1 text-[11px] leading-relaxed text-foreground-mute">
+                Raw numbers from the {n} {n === 1 ? "game" : "games"} tracked. KenPom adjusts for opponent strength and schedule luck, which needs every team in the league, so those two are not shown here. Pythagorean win % is the same points-for versus points-against formula KenPom uses (exponent 11.5); with this few games, treat it as a rough read. EasyStats does not log opponent assists, so that cell is blank.
+              </p>
             </Section>
 
             <Section eyebrow="Points by period" title="Quarters">
