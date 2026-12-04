@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { derive, pct, signed, view, type CountingKey, type ViewMode } from "@/lib/stats/derive";
 import type { StatLine } from "@/lib/stats/game";
 import { Segmented } from "./chips";
@@ -55,6 +55,24 @@ const rate = (key: string, label: string, title: string, f: (l: StatLine) => num
   value: (l) => f(l),
   text: (l) => pct(f(l), digits),
 });
+
+const TIME_KEY = "stats.hideTime";
+const TIME_EVENT = "stats-time-toggle";
+const subscribeTime = (cb: () => void) => {
+  window.addEventListener(TIME_EVENT, cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    window.removeEventListener(TIME_EVENT, cb);
+    window.removeEventListener("storage", cb);
+  };
+};
+const readHideTime = () => {
+  try {
+    return localStorage.getItem(TIME_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
 
 const COLS: Col[] = [
   {
@@ -115,8 +133,19 @@ export function StatsTable({
   const [mode, setMode] = useState<ViewMode>(initialMode);
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 }>({ key: initialSort, dir: -1 });
 
+  const hideTime = useSyncExternalStore(subscribeTime, readHideTime, () => false);
+  const showTime = !hideTime;
+  const toggleTime = () => {
+    try {
+      localStorage.setItem(TIME_KEY, hideTime ? "0" : "1");
+    } catch {}
+    window.dispatchEvent(new Event(TIME_EVENT));
+  };
+  const cols = useMemo(() => (showTime ? COLS : COLS.filter((c) => c.key !== "min" && c.key !== "pm")), [showTime]);
+  const sortKey = !showTime && (sort.key === "min" || sort.key === "pm") ? "pts" : sort.key;
+
   const sorted = useMemo(() => {
-    const col = COLS.find((c) => c.key === sort.key) ?? COLS[1];
+    const col = COLS.find((c) => c.key === sortKey) ?? COLS[1];
     return [...rows].sort((a, b) => {
       const av = col.value(a.line, mode);
       const bv = col.value(b.line, mode);
@@ -125,10 +154,10 @@ export function StatsTable({
       if (bv === null) return -1;
       return (av - bv) * sort.dir || Number(a.jersey) - Number(b.jersey);
     });
-  }, [rows, sort, mode]);
+  }, [rows, sort, mode, sortKey]);
 
   const head = (c: Col) => {
-    const on = sort.key === c.key;
+    const on = sortKey === c.key;
     return (
       <th key={c.key} scope="col" className="px-2 py-2 text-right" aria-sort={on ? (sort.dir === -1 ? "descending" : "ascending") : "none"}>
         <button
@@ -160,8 +189,8 @@ export function StatsTable({
         )}
       </th>
       {showGp && <td className="px-2 text-right text-xs text-foreground-dim">{r.line.gp}</td>}
-      {COLS.map((c) => (
-        <td key={c.key} className={`px-2 text-right text-xs ${sort.key === c.key ? "font-extrabold text-foreground" : "text-foreground-dim"}`}>
+      {cols.map((c) => (
+        <td key={c.key} className={`px-2 text-right text-xs ${sortKey === c.key ? "font-extrabold text-foreground" : "text-foreground-dim"}`}>
           {c.text(r.line, mode)}
         </td>
       ))}
@@ -172,7 +201,17 @@ export function StatsTable({
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {!hideModes ? <Segmented<ViewMode> label="Stat view" value={mode} onChange={setMode} options={MODES} /> : <span />}
-        <GuideButton />
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={showTime}
+            onClick={toggleTime}
+            className={`min-h-9 rounded-lg border px-3 text-xs font-bold ${showTime ? "border-line bg-surface text-foreground-dim hover:bg-raised" : "border-foreground bg-foreground text-background"}`}
+          >
+            {showTime ? "Hide MIN and +/-" : "Show MIN and +/-"}
+          </button>
+          <GuideButton />
+        </div>
       </div>
       <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
         <table className="w-full min-w-[640px] border-collapse tabular-nums">
@@ -186,7 +225,7 @@ export function StatsTable({
                   GP
                 </th>
               )}
-              {COLS.map(head)}
+              {cols.map(head)}
             </tr>
           </thead>
           <tbody>
