@@ -77,7 +77,7 @@ export function LineupsView({ season, base }: { season: SeasonAnalysis; base: st
       <Card className="p-4">
         <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-accent">How to read this</p>
         <p className="mt-1 text-sm leading-relaxed text-foreground">
-          Each group is rated by <strong>net per 100 possessions</strong>: points we score minus points we give up while those five were on the floor, scaled to a full game pace. Off and Def are the two halves. A group needs about {MIN_LINEUP} possessions before the number says much, so smaller groups are listed apart.
+          Each group is rated by <strong>net per 100 possessions</strong>: points we score minus points we give up while those five were on the floor, scaled to a full game pace. Off and Def are the two halves (points per 100 possessions, our offense and our defense). eFG and TO show us / them: TO is a plain count of turnovers we made and turnovers we forced while the group was on the floor. A group needs about {MIN_LINEUP} possessions before the number says much, so smaller groups are listed apart.
         </p>
       </Card>
 
