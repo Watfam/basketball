@@ -116,3 +116,28 @@ export function analyzeSeason(input: GameAnalysis[]): SeasonAnalysis {
     onOff,
   };
 }
+
+export interface SeasonLineup {
+  key: string;
+  players: string[];
+  sec: number;
+  pf: number;
+  pa: number;
+  games: number;
+}
+
+/** Every five-man group across the season, with the time they shared the floor and the score while they did. */
+export function seasonLineups(games: GameAnalysis[]): SeasonLineup[] {
+  const map = new Map<string, SeasonLineup>();
+  for (const g of games) {
+    for (const l of g.lineups) {
+      const cur = map.get(l.key) ?? { key: l.key, players: l.players, sec: 0, pf: 0, pa: 0, games: 0 };
+      cur.sec += l.sec;
+      cur.pf += l.pf;
+      cur.pa += l.pa;
+      cur.games++;
+      map.set(l.key, cur);
+    }
+  }
+  return [...map.values()].sort((a, b) => b.sec - a.sec || b.pf - b.pa - (a.pf - a.pa));
+}

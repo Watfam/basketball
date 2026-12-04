@@ -46,6 +46,13 @@ export function TabIcon({ tab, className }: { tab: string; className?: string })
           <path d="M4 19V9M10 19V5M16 19v-7M22 19H2" />
         </svg>
       );
+    case "stats":
+      return (
+        <svg {...common}>
+          <path d="M3 3v18h18" />
+          <path d="M7 15l4-5 3 3 5-7" />
+        </svg>
+      );
     case "plays":
       return (
         <svg {...common}>

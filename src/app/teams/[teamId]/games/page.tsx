@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { EmptyState } from "@/components/empty-state";
 import { AddGameForm } from "@/components/add-game-form";
 import { gameResultLabel, isPastGame, sortGamesUpcomingFirst, sortGamesRecentFirst, type Game } from "@/lib/basketball/games";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageHeader, HeaderLink } from "@/components/ui/page-header";
 import { CardLink } from "@/components/ui/card";
 
 function dateLabel(iso: string) {
@@ -81,7 +81,11 @@ export default async function GamesPage({
 
   return (
     <div className="flex flex-1 flex-col">
-      <PageHeader back={{ href: `/teams/${teamId}`, label: team.name }} />
+      <PageHeader back={{ href: `/teams/${teamId}`, label: team.name }}>
+        <HeaderLink tone="accent" href={`/teams/${teamId}/stats`}>
+          Stats
+        </HeaderLink>
+      </PageHeader>
 
       <main className="mx-auto w-full max-w-lg flex-1 space-y-5 px-4 py-5 sm:py-8">
         <h1 className="font-display text-3xl uppercase leading-none tracking-wide text-foreground">
