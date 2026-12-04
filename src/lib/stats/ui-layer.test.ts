@@ -98,3 +98,10 @@ test("lineup, segment and rotation numbers are consistent", () => {
   const rot = rotationByQuarter(s.games);
   for (const row of rot.tiers) assert.ok(Math.abs(row.reduce((a, t) => a + t.share, 0) - 1) < 1e-9);
 });
+
+test("Dec 4 Banks Academy game matches its EasyStats box score", () => {
+  const box = parseBoxCsv(readFileSync(path.join(dir, "dec4-box.csv"), "utf8"));
+  const g = analyzeGame(parsePlayByPlay(readFileSync(path.join(dir, "dec4-pbp.csv"), "utf8")), { key: "dec4", box });
+  assert.equal(`${g.us}-${g.opp}`, "52-29");
+  assert.deepEqual(checkAgainstBox(g, box).problems, []);
+});
