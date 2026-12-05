@@ -16,12 +16,17 @@ export default function LoginPage() {
   );
 }
 
+function safeNext(raw: string | null): string | null {
+  return raw && raw.startsWith("/") && !raw.startsWith("//") && !raw.includes("\\") ? raw : null;
+}
+
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialError = searchParams.get("error");
+  const next = safeNext(searchParams.get("next"));
 
-  const [mode, setMode] = useState<Mode>("sign_in");
+  const [mode, setMode] = useState<Mode>(next?.startsWith("/join/") ? "sign_up" : "sign_in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -44,14 +49,14 @@ function LoginForm() {
         setError(error.message);
         return;
       }
-      router.push("/");
+      router.push(next ?? "/");
       router.refresh();
     } else if (mode === "sign_up") {
       const { error } = await supabase.auth.signUp({
         email,
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          emailRedirectTo: `${window.location.origin}/auth/callback${next ? `?next=${encodeURIComponent(next)}` : ""}`,
         },
       });
       setLoading(false);

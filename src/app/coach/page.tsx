@@ -6,6 +6,7 @@ import { RememberProfile } from "@/components/remember-profile";
 import { formatPercentage, seasonStart, totalSessions, weekStart } from "@/lib/basketball/shooting";
 import { HeaderLink } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
+import { myTeams } from "@/lib/basketball/my-teams";
 import { CameraSwitchToggle } from "@/components/camera-switch-toggle";
 
 export const metadata = { title: "Coach" };
@@ -21,14 +22,9 @@ export default async function CoachHomePage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const [{ data: households }, { data: teams }] = await Promise.all([
+  const [{ data: households }, teams] = await Promise.all([
     supabase.schema("hoops").from("households").select("id").eq("owner_id", user.id).order("created_at", { ascending: true }),
-    supabase
-      .schema("hoops")
-      .from("teams")
-      .select("id, name")
-      .eq("owner_id", user.id)
-      .order("created_at", { ascending: true }),
+    myTeams(supabase, user.id),
   ]);
 
   const { data: players } = households?.length

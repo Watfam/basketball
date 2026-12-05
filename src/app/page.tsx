@@ -14,6 +14,7 @@ import { computeOverall, type Ratings } from "@/lib/basketball/rating";
 import { formatPercentage, seasonStart, totalSessions } from "@/lib/basketball/shooting";
 import { PROFILE_COOKIE, parseProfile, profileHome } from "@/lib/profile";
 import { BrandLockup } from "@/components/brand";
+import { myTeams } from "@/lib/basketball/my-teams";
 /**
  * The front door: who is using the app on this phone. One tap on a
  * profile, remembered after that, and nothing later asks again
@@ -31,16 +32,11 @@ export default async function Home() {
   }
 
   // Independent of each other: both just need user.id.
-  const [{ data: households, error: householdError }, { data: teams }] = await Promise.all([
+  const [{ data: households, error: householdError }, teams] = await Promise.all([
     // The schema intends one household per login, but nothing enforces it, so more than one is read, not treated as none.
     supabase.schema("hoops").from("households").select("id, name").eq("owner_id", user.id).order("created_at", { ascending: true }),
     // A coach who hasn't set up a family still gets to their teams.
-    supabase
-      .schema("hoops")
-      .from("teams")
-      .select("id, name")
-      .eq("owner_id", user.id)
-      .order("created_at", { ascending: true }),
+    myTeams(supabase, user.id),
   ]);
   const household = households?.[0] ?? null;
   // A failed read is not "no family": offering to create one then would make a second.

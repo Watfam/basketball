@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/empty-state";
 import { DEFENSIVE_SCHEMES, OFFENSIVE_SCHEMES, TEAM_FOCUS_AREAS } from "@/lib/basketball/taxonomy";
 import { rosterDisplayName, sortRoster, type RosterMember } from "@/lib/basketball/team";
 import { CoachToday } from "@/components/coach-today";
+import { CoachInvites, type OpenInvite } from "@/components/coach-invites";
 import { buildCoachToday, teamRecord, type TodayGame, type TodayPlan } from "@/lib/basketball/today";
 import { totalMinutes, type PracticeBlock } from "@/lib/basketball/practice";
 import { seasonStart, totalSessions, weekStart, type SessionRow, type SessionTotals } from "@/lib/basketball/shooting";
@@ -90,6 +91,41 @@ export default async function TeamPage({
   if (!team) notFound();
 
   const isOwner = team.owner_id === user.id;
+
+  let canCoach = isOwner;
+  let invites: OpenInvite[] = [];
+  let coachCount = 0;
+  if (isOwner) {
+    const [{ data: inviteRows }, { count }] = await Promise.all([
+      supabase
+        .schema("hoops")
+        .from("team_invites")
+        .select("id, code, expires_at")
+        .eq("team_id", teamId)
+        .is("used_at", null)
+        .is("revoked_at", null)
+        .gt("expires_at", new Date().toISOString())
+        .order("created_at", { ascending: false }),
+      supabase
+        .schema("hoops")
+        .from("team_members")
+        .select("id", { count: "exact", head: true })
+        .eq("team_id", teamId)
+        .eq("role", "assistant_coach"),
+    ]);
+    invites = (inviteRows ?? []) as OpenInvite[];
+    coachCount = count ?? 0;
+  } else {
+    const { data: mine } = await supabase
+      .schema("hoops")
+      .from("team_members")
+      .select("id")
+      .eq("team_id", teamId)
+      .eq("user_id", user.id)
+      .in("role", ["coach", "assistant_coach"])
+      .limit(1);
+    canCoach = (mine ?? []).length > 0;
+  }
 
   if (memberError) console.error("Failed to load roster:", memberError.message);
 
@@ -199,7 +235,7 @@ export default async function TeamPage({
           )}
         </div>
 
-        {isOwner && (
+        {canCoach && (
           <CoachToday
             teamId={teamId}
             next={today.next}
@@ -208,7 +244,7 @@ export default async function TeamPage({
           />
         )}
 
-        {isOwner && <TeamSnapshot record={record} players={snapshotPlayers} />}
+        {canCoach && <TeamSnapshot record={record} players={snapshotPlayers} />}
 
         <section>
           <h2 className="mb-2.5 font-display text-xl uppercase leading-none tracking-wide text-foreground">
@@ -250,6 +286,8 @@ export default async function TeamPage({
             </div>
           )}
         </section>
+
+        {isOwner && <CoachInvites teamId={teamId} coachCount={coachCount} invites={invites} />}
       </main>
     </div>
   );
