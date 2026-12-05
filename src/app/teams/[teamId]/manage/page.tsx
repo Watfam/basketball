@@ -77,7 +77,7 @@ export default async function ManageTeamPage({ params }: { params: Promise<{ tea
       supabase
         .schema("hoops")
         .from("team_invites")
-        .select("id, code, expires_at, kind, label, used_at, used_by")
+        .select("id, code, expires_at, kind, label, used_at, used_by, revoked_at")
         .eq("team_id", teamId)
         .order("created_at", { ascending: false }),
       supabase.schema("hoops").from("team_members").select("user_id").eq("team_id", teamId).eq("role", "assistant_coach"),
@@ -91,8 +91,9 @@ export default async function ManageTeamPage({ params }: { params: Promise<{ tea
       label: string | null;
       used_at: string | null;
       used_by: string | null;
+      revoked_at: string | null;
     }[];
-    invites = rows.filter((r) => !r.used_at && r.expires_at > nowIso);
+    invites = rows.filter((r) => !r.used_at && !r.revoked_at && r.expires_at > nowIso);
     const onStaff = new Set((staffRows ?? []).map((r) => r.user_id as string));
     coaches = rows
       .filter((r) => r.used_at && r.used_by && onStaff.has(r.used_by))
