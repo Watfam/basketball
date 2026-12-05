@@ -26,7 +26,7 @@ export default async function StatsPage({
   searchParams,
 }: {
   params: Promise<{ teamId: string }>;
-  searchParams: Promise<{ tab?: string; q?: string; game?: string }>;
+  searchParams: Promise<{ tab?: string; q?: string; game?: string; sort?: string; all?: string }>;
 }) {
   const [{ teamId }, sp] = await Promise.all([params, searchParams]);
   const tab: Tab = (TABS as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as Tab) : "overview";
@@ -307,7 +307,7 @@ export default async function StatsPage({
           );
         })()}
 
-        {tab === "lineups" && <LineupsView season={season} base={base} />}
+        {tab === "lineups" && <LineupsView season={season} base={base} sort={sp.sort} showAll={sp.all === "1"} />}
 
         {tab === "players" && (
           <>

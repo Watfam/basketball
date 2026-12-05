@@ -63,11 +63,25 @@ function Row({ l, names, small }: { l: LineupRating; names: Map<string, Who>; sm
   );
 }
 
-export function LineupsView({ season, base }: { season: SeasonAnalysis; base: string }) {
+const SORTS = [
+  { id: "used", label: "Most used" },
+  { id: "best", label: "Best net" },
+  { id: "worst", label: "Worst net" },
+] as const;
+type SortId = (typeof SORTS)[number]["id"];
+const USED_LIMIT = 15;
+
+export function LineupsView({ season, base, sort: sortParam, showAll }: { season: SeasonAnalysis; base: string; sort?: string; showAll?: boolean }) {
   const names = new Map<string, Who>(season.players.map((p) => [p.id, p]));
+  const sort: SortId = SORTS.some((s) => s.id === sortParam) ? (sortParam as SortId) : "used";
   const all = lineupRatings(season.games);
-  const ranked = all.filter((l) => l.possUs >= MIN_LINEUP && l.net !== null).sort((a, b) => (b.net ?? 0) - (a.net ?? 0));
-  const small = all.filter((l) => l.possUs < MIN_LINEUP && l.possUs >= 4).sort((a, b) => b.possUs - a.possUs).slice(0, 8);
+  const eligible = all.filter((l) => l.possUs >= MIN_LINEUP && l.net !== null);
+  const ranked =
+    sort === "used"
+      ? [...all].filter((l) => l.possUs > 0 || l.sec > 0).sort((a, b) => b.possUs - a.possUs || b.sec - a.sec)
+      : eligible.sort((a, b) => (sort === "best" ? (b.net ?? 0) - (a.net ?? 0) : (a.net ?? 0) - (b.net ?? 0)));
+  const shown = sort === "used" && !showAll ? ranked.slice(0, USED_LIMIT) : ranked;
+  const small = sort === "used" ? [] : all.filter((l) => l.possUs < MIN_LINEUP && l.possUs >= 4).sort((a, b) => b.possUs - a.possUs).slice(0, 8);
   const pairs = pairRatings(season.games).filter((l) => l.possUs >= MIN_PAIR && l.net !== null).sort((a, b) => (b.net ?? 0) - (a.net ?? 0));
   const bestPairs = pairs.slice(0, 5);
   const worstPairs = pairs.length > 5 ? pairs.slice(-5).reverse() : [];
@@ -81,13 +95,42 @@ export function LineupsView({ season, base }: { season: SeasonAnalysis; base: st
         </p>
       </Card>
 
-      {ranked.length > 0 ? (
-        <Section eyebrow={`${ranked.length} groups with ${MIN_LINEUP}+ possessions`} title="Five-man lineups" aside={<GuideButton label="What these mean" keys={["netper100", "ortg", "efg", "tov", "poss"]} />}>
+      <div className="flex flex-wrap gap-2">
+        {SORTS.map((s) => (
+          <Link
+            key={s.id}
+            href={`${base}?tab=lineups${s.id === "used" ? "" : `&sort=${s.id}`}`}
+            scroll={false}
+            className={`rounded-full border px-3 py-1.5 text-xs font-extrabold uppercase tracking-wide ${sort === s.id ? "border-accent bg-accent text-on-accent" : "border-line bg-surface text-foreground-dim"}`}
+          >
+            {s.label}
+          </Link>
+        ))}
+      </div>
+
+      {shown.length > 0 ? (
+        <Section
+          eyebrow={sort === "used" ? `${ranked.length} different groups this season` : `${ranked.length} groups with ${MIN_LINEUP}+ possessions`}
+          title="Five-man lineups"
+          aside={<GuideButton label="What these mean" keys={["netper100", "ortg", "efg", "tov", "poss"]} />}
+        >
           <Card className="divide-y divide-line">
-            {ranked.map((l) => (
-              <Row key={l.key} l={l} names={names} />
+            {shown.map((l) => (
+              <div key={l.key} className={l.possUs < MIN_LINEUP ? "opacity-70" : undefined}>
+                <Row l={l} names={names} />
+              </div>
             ))}
           </Card>
+          {sort === "used" && (
+            <p className="text-[11px] text-foreground-mute">
+              Ranked by possessions played together, across every game. Faded groups have under {MIN_LINEUP} possessions, so treat their ratings as noise.{" "}
+              {ranked.length > USED_LIMIT && (showAll ? (
+                <Link href={`${base}?tab=lineups`} className="underline">Show fewer</Link>
+              ) : (
+                <Link href={`${base}?tab=lineups&all=1`} className="underline">Show all {ranked.length}</Link>
+              ))}
+            </p>
+          )}
         </Section>
       ) : (
         <p className="rounded-2xl border border-dashed border-line px-4 py-5 text-sm text-foreground-dim">
