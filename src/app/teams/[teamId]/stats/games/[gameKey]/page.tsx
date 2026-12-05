@@ -10,7 +10,7 @@ import { Card, Eyebrow } from "@/components/ui/card";
 import { GameFlow } from "@/components/stats/game-flow";
 import { ShotExplorer } from "@/components/stats/shot-explorer";
 import { PeriodBox, PeriodTeamTable } from "@/components/stats/period-views";
-import { playersByPeriod, teamByPeriod } from "@/lib/stats/periods";
+import { chancePoints, playersByPeriod, teamByPeriod } from "@/lib/stats/periods";
 import { DeleteGame } from "@/components/stats/delete-game";
 import { ResultPill, Section, StatTile, fmtDate } from "@/components/stats/ui";
 
@@ -24,6 +24,7 @@ export default async function GameStatsPage({ params }: { params: Promise<{ team
   const base = `/teams/${teamId}/stats`;
   const rates = teamRates(g.team, g.oppTeam);
   const ks = killShotsOf(g);
+  const chance = chancePoints(g);
   const nameOf = new Map(g.log.players.map((p) => [p.id, p]));
 
   const cols = teamByPeriod([g]).filter((c) => c.games > 0);
@@ -155,6 +156,8 @@ export default async function GameStatsPage({ params }: { params: Promise<{ team
                 {compare("Turnovers", String(g.team.tov), String(g.oppTeam.tov))}
                 {compare("Steals", String(g.team.stl), String(g.oppTeam.stl))}
                 {compare("Assists", String(g.team.ast), String(g.oppTeam.ast))}
+                {compare("2nd-chance points", String(chance.us.second), String(chance.opp.second))}
+                {compare("Points off turnovers", String(chance.us.offTov), String(chance.opp.offTov))}
                 {compare("Points per 100", fix(rates.us.ortg), fix(rates.opp.ortg))}
               </tbody>
             </table>

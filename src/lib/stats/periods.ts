@@ -107,6 +107,7 @@ export interface PeriodColumn {
   games: number;
   us: StatLine;
   opp: StatLine;
+  chance: ChancePoints;
 }
 
 /** Season (or any set of games) team totals for every period. */
@@ -114,15 +115,17 @@ export function teamByPeriod(games: GameAnalysis[]): PeriodColumn[] {
   return periodsFor(games).map((p) => {
     let us = emptyLine();
     let opp = emptyLine();
+    let chance = emptyChance();
     let n = 0;
     for (const g of games) {
       if (!gameHasPeriod(g, p.id)) continue;
+      chance = addChance(chance, chancePoints(g, p.id));
       const t = periodTeam(g, p.id);
       us = addLine(us, t.us);
       opp = addLine(opp, t.opp);
       n++;
     }
-    return { id: p.id, label: p.label, games: n, us, opp };
+    return { id: p.id, label: p.label, games: n, us, opp, chance };
   });
 }
 
@@ -155,4 +158,81 @@ export function playersByPeriod(games: GameAnalysis[], id: PeriodId): PeriodPlay
     }
   }
   return [...rows.values()];
+}
+
+export interface SideChance {
+  /** Points scored on the possession after an offensive rebound (putbacks, kick-outs, free throws). */
+  second: number;
+  /** Points scored on the possession after the other team's turnover or our steal. */
+  offTov: number;
+}
+
+export interface ChancePoints {
+  us: SideChance;
+  opp: SideChance;
+}
+
+export const emptyChance = (): ChancePoints => ({ us: { second: 0, offTov: 0 }, opp: { second: 0, offTov: 0 } });
+
+export function addChance(a: ChancePoints, b: ChancePoints): ChancePoints {
+  return {
+    us: { second: a.us.second + b.us.second, offTov: a.us.offTov + b.us.offTov },
+    opp: { second: a.opp.second + b.opp.second, offTov: a.opp.offTov + b.opp.offTov },
+  };
+}
+
+/**
+ * Second-chance points and points off turnovers, found by following who has the ball through the play-by-play.
+ * An offensive rebound or a forced turnover starts a "chance" that lasts until a made basket (an and-one free throw
+ * still counts), a turnover, a defensive rebound or the other team shooting.
+ */
+export function chancePoints(g: GameAnalysis, id: PeriodId = "all"): ChancePoints {
+  const out = emptyChance();
+  let own: 0 | 1 | null = null;
+  let kind: "second" | "offTov" | null = null;
+  let tail = false;
+  let lastQ = 0;
+  const reset = () => {
+    own = null;
+    kind = null;
+    tail = false;
+  };
+  for (const e of g.log.events) {
+    if (e.q !== lastQ) {
+      reset();
+      lastQ = e.q;
+    }
+    const s = e.s as 0 | 1;
+    switch (e.k) {
+      case "oreb":
+        own = s;
+        kind = "second";
+        tail = false;
+        continue;
+      case "stl":
+        own = s;
+        kind = "offTov";
+        tail = false;
+        continue;
+      case "tov":
+        own = s === 0 ? 1 : 0;
+        kind = "offTov";
+        tail = false;
+        continue;
+      case "dreb":
+        reset();
+        continue;
+      case "ast":
+      case "blk":
+        continue;
+    }
+    if (own === s && kind && (!tail || e.k === "ft")) {
+      const pts = pointsOf(e);
+      if (pts > 0 && inPeriod(id, e.q)) out[s === 0 ? "us" : "opp"][kind] += pts;
+      if (e.k !== "ft" && e.m) tail = true;
+    } else {
+      reset();
+    }
+  }
+  return out;
 }

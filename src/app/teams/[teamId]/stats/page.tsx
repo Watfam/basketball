@@ -77,7 +77,7 @@ export default async function StatsPage({
     .filter((r) => r.o && r.o.netOn !== null)
     .sort((a, b) => ((b.o.netOn ?? 0) - (b.o.netOff ?? 0)) - ((a.o.netOn ?? 0) - (a.o.netOff ?? 0)));
 
-  const TERM_FOR: Record<string, string> = { ortg: "ortg", efg: "efg", tov: "tovpct", orb: "orbpct", ftr: "ftr", p3r: "p3r", p3: "tppct", p2: "p2", ft: "ftpct", ast: "astrate", stl: "stlrate", blk: "blkrate" };
+  const TERM_FOR: Record<string, string> = { sc: "secondchance", pot: "offtov", ortg: "ortg", efg: "efg", tov: "tovpct", orb: "orbpct", ftr: "ftr", p3r: "p3r", p3: "tppct", p2: "p2", ft: "ftpct", ast: "astrate", stl: "stlrate", blk: "blkrate" };
   const factor = (label: string, us: string, opp: string, better: boolean | null, key?: string) => (
     <tr key={label} className="border-t border-line">
       <th scope="row" className="py-2 pr-3 text-left text-xs font-bold text-foreground-dim">{key && TERM_FOR[key] ? <Term k={TERM_FOR[key]}>{label}</Term> : label}</th>

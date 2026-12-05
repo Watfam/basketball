@@ -13,6 +13,7 @@ export interface TeamColumn {
   games: number;
   us: StatLine;
   opp: StatLine;
+  chance: { us: { second: number; offTov: number }; opp: { second: number; offTov: number } };
 }
 
 type Side = "us" | "opp" | "diff";
@@ -163,6 +164,29 @@ export function PeriodTeamTable({ columns, usName, oppName, showModes }: { colum
                 );
               })}
             </tr>
+            {(
+              [
+                { key: "second", label: "2nd-chance points", term: "secondchance" },
+                { key: "offTov", label: "Points off turnovers", term: "offtov" },
+              ] as const
+            ).map((m) => (
+              <tr key={m.key} className="border-t border-line">
+                <th scope="row" className="sticky left-0 z-[1] whitespace-nowrap bg-surface px-3 py-2 text-left text-xs font-bold text-foreground-dim">
+                  <Term k={m.term}>{m.label}</Term>
+                </th>
+                {columns.map((c) => {
+                  const u = c.chance.us[m.key];
+                  const o = c.chance.opp[m.key];
+                  const v = side === "us" ? u : side === "opp" ? o : u - o;
+                  const shown = c.games === 0 ? "–" : side === "diff" ? (perGame ? `${v > 0 ? "+" : ""}${scale(v, c).toFixed(1)}` : signed(v)) : count(v, c);
+                  return (
+                    <td key={c.id} className={`whitespace-nowrap px-2.5 py-2 text-right text-xs ${side === "diff" && c.games > 0 ? tone(v, "high") : "text-foreground"} ${GROUP_START.has(c.id) ? "border-l border-line" : ""} ${c.id === "all" ? "bg-raised font-extrabold" : ""}`}>
+                      {shown}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
             {METRICS.map((m) => (
               <tr key={m.key} className="border-t border-line">
                 <th scope="row" className="sticky left-0 z-[1] whitespace-nowrap bg-surface px-3 py-2 text-left text-xs font-bold text-foreground-dim">

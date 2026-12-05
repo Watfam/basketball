@@ -1,5 +1,6 @@
 import { teamRates } from "./derive";
 import { totalSeconds, timeLabel } from "./describe";
+import { addChance, chancePoints, emptyChance } from "./periods";
 import type { GameAnalysis, StatLine } from "./game";
 import type { SeasonAnalysis } from "./season";
 
@@ -82,6 +83,8 @@ export function teamProfile(s: SeasonAnalysis): TeamProfile {
   const r = teamRates(u, o);
   const secs = s.games.reduce((a, g) => a + totalSeconds(g.log), 0);
   const pace = secs > 0 ? (((r.us.poss + r.opp.poss) / 2) * 1440) / secs : null;
+  const chance = s.games.map((g) => chancePoints(g)).reduce(addChance, emptyChance());
+  const gn = Math.max(1, s.games.length);
   const two = (l: StatLine) => div(l.fgm - l.tpm, l.fga - l.tpa);
   const row = (key: string, label: string, hint: string, us: number | null, opp: number | null, kind: ProfileRow["kind"], good: ProfileRow["good"]): ProfileRow => ({ key, label, hint, us, opp, kind, good });
 
@@ -91,6 +94,8 @@ export function teamProfile(s: SeasonAnalysis): TeamProfile {
     row("tov", "Turnover rate", "Turnovers per possession used", r.us.tovPct, r.opp.tovPct, "pct", "low"),
     row("orb", "Offensive rebound %", "Share of missed shots grabbed", r.us.orbPct, r.opp.orbPct, "pct", "high"),
     row("ftr", "Free throw rate", "Free throw attempts per shot", r.us.ftRate, r.opp.ftRate, "pct", "high"),
+    row("sc", "Second-chance points per game", "Points on the possession after an offensive rebound", chance.us.second / gn, chance.opp.second / gn, "num", "high"),
+    row("pot", "Points off turnovers per game", "Points on the possession after a turnover or steal", chance.us.offTov / gn, chance.opp.offTov / gn, "num", "high"),
     row("p3r", "Three-point rate", "Share of shots that are threes", div(u.tpa, u.fga), div(o.tpa, o.fga), "pct", null),
     row("p3", "3P%", "", div(u.tpm, u.tpa), div(o.tpm, o.tpa), "pct", "high"),
     row("p2", "2P%", "", two(u), two(o), "pct", "high"),

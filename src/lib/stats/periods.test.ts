@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { addLine, analyzeGame, emptyLine, type StatLine } from "./game";
 import { parseBoxCsv, parsePlayByPlay } from "./parse";
-import { periodPlayers, periodTeam, playersByPeriod, teamByPeriod, type PeriodId } from "./periods";
+import { chancePoints, periodPlayers, periodTeam, playersByPeriod, teamByPeriod, type PeriodId } from "./periods";
 
 const dir = path.join(__dirname, "fixtures");
 const games = (["nov17", "nov30", "dec2", "dec4"] as const).map((k) => {
@@ -79,4 +79,17 @@ test("season columns count the games that reached each period", () => {
     box.reduce((a, r) => a + r.line.pts, 0),
     byId.q2.us.pts,
   );
+});
+
+test("second-chance and turnover points are bounded by the score and add up across periods", () => {
+  for (const g of games) {
+    const all = chancePoints(g);
+    assert.ok(all.us.second + all.us.offTov <= g.us, `${g.key} us`);
+    assert.ok(all.opp.second + all.opp.offTov <= g.opp, `${g.key} opp`);
+    const parts = (["q1", "q2", "q3", "q4", "ot"] as PeriodId[]).map((p) => chancePoints(g, p));
+    assert.equal(parts.reduce((a, c) => a + c.us.second, 0), all.us.second, `${g.key} second`);
+    assert.equal(parts.reduce((a, c) => a + c.opp.offTov, 0), all.opp.offTov, `${g.key} offTov`);
+  }
+  const dec4 = games[3];
+  assert.ok(chancePoints(dec4).us.second > 0);
 });

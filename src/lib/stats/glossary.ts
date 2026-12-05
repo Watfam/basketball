@@ -46,6 +46,8 @@ export const GLOSSARY: Record<string, Entry> = {
   p3r: { name: "Three-point rate", plain: "Share of all shots that are threes. Describes style, not quality." },
   p2: { name: "2P%", plain: "Share of two-point shots that go in." },
   astrate: { name: "Assist rate", plain: "Share of made baskets that were assisted. A higher number means more of your scoring comes off passing." },
+  secondchance: { name: "Second-chance points", plain: "Points scored on the possession right after an offensive rebound: the putback, a kick-out three, or the free throws that follow.", formula: "Counted from the play-by-play order. The chance ends on a made basket (an and-one free throw still counts), a turnover, a defensive rebound, or the other team shooting.", guide: "Shows whether crashing the boards turns into points, and whether we let them have extra tries." },
+  offtov: { name: "Points off turnovers", plain: "Points scored on the possession right after the other team turns it over (or we steal it), counting until the possession ends.", formula: "Counted from the play-by-play order, the same way as second-chance points.", guide: "A team that forces turnovers but does not score off them is leaving points on the table." },
   stlrate: { name: "Steal rate", plain: "Steals per opponent possession." },
   blkrate: { name: "Block rate", plain: "Blocks per opponent two-point attempt." },
   killshot: { name: "Kill shot", plain: "A run of 10 or more points in a row without the other team scoring. Big runs decide games, so it is worth knowing who is making them and who is giving them up." },
