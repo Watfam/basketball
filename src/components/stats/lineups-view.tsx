@@ -5,6 +5,8 @@ import { lineupRatings, pairRatings, type LineupRating } from "@/lib/stats/quart
 import { Card } from "@/components/ui/card";
 import { Section } from "./ui";
 import { GuideButton, Term } from "./term";
+import { ColdLineups, DROUGHT_MIN, DroughtList, type ColdLineup } from "./droughts-view";
+import { droughtsOf } from "@/lib/stats/droughts";
 
 type Who = { jersey: string; name: string };
 
@@ -86,12 +88,30 @@ export function LineupsView({ season, base, sort: sortParam, showAll }: { season
   const bestPairs = pairs.slice(0, 5);
   const worstPairs = pairs.length > 5 ? pairs.slice(-5).reverse() : [];
 
+  const droughts = season.games.flatMap((g) => droughtsOf(g));
+  const timedGames = season.games.filter((g) => g.log.hasClock).length;
+  const byQuarter = [1, 2, 3, 4].map((q) => droughts.filter((d) => d.q === q).length);
+  const floor = new Map(all.map((l) => [l.key, l.sec]));
+  const coldSec = new Map<string, ColdLineup>();
+  for (const d of droughts)
+    for (const l of d.lineups) {
+      const key = l.players.join("+");
+      const cur = coldSec.get(key);
+      if (cur) cur.droughtSec += l.sec;
+      else coldSec.set(key, { players: l.players, droughtSec: l.sec, totalSec: floor.get(key) ?? 0 });
+    }
+  const cold = [...coldSec.values()]
+    .filter((r) => r.totalSec >= 120 && r.droughtSec >= 60)
+    .sort((a, b) => b.droughtSec / b.totalSec - a.droughtSec / a.totalSec)
+    .slice(0, 6);
+  const longest = [...droughts].sort((a, b) => b.sec - a.sec).slice(0, 6);
+
   return (
     <div className="space-y-5">
       <Card className="p-4">
         <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-accent">How to read this</p>
         <p className="mt-1 text-sm leading-relaxed text-foreground">
-          Each group is rated by <strong>net per 100 possessions</strong>: points we score minus points we give up while those five were on the floor, scaled to a full game pace. Off and Def are the two halves (points per 100 possessions, our offense and our defense). eFG and TO show us / them: TO is a plain count of turnovers we made and turnovers we forced while the group was on the floor. A group needs about {MIN_LINEUP} possessions before the number says much, so smaller groups are listed apart.
+          Each group is rated by <strong>net per 100 possessions</strong>: points we score minus points we give up while those five were on the floor, scaled to a full game pace. Off and Def are the two halves (points per 100 possessions, our offense and our defense). eFG and TO show us / them: TO is a plain count of turnovers we made and turnovers we forced while the group was on the floor. A group needs about {MIN_LINEUP} possessions before the number says much.
         </p>
       </Card>
 
@@ -173,6 +193,29 @@ export function LineupsView({ season, base, sort: sortParam, showAll }: { season
             </table>
           </Card>
           <p className="text-[11px] text-foreground-mute">Best five first, then the worst five. Every two players who shared the floor, across all the groups they played in.</p>
+        </Section>
+      )}
+
+      {droughts.length > 0 && (
+        <Section
+          eyebrow={`${droughts.length} stretches of ${DROUGHT_MIN}+ minutes without a point, ${timedGames} timed ${timedGames === 1 ? "game" : "games"}`}
+          title="When we got stagnant"
+        >
+          <p className="text-xs leading-relaxed text-foreground-dim">
+            By quarter: {byQuarter.map((n, i) => `Q${i + 1} ${n}`).join(" - ")}. Each stretch lists the groups that were on the floor and how long. Use it to decide who to try, and who to pair, when the offense stalls.
+          </p>
+          <Card>
+            <DroughtList droughts={longest} names={names} base={base} showGame />
+          </Card>
+          {cold.length > 0 && (
+            <>
+              <p className="pt-1 text-[10px] font-extrabold uppercase tracking-[0.16em] text-foreground-mute">Groups that spent the most of their time in a drought</p>
+              <Card>
+                <ColdLineups rows={cold} names={names} />
+              </Card>
+              <p className="text-[11px] text-foreground-mute">Share of each group&apos;s floor time that fell inside a stagnant stretch. Small samples, so use it as a place to look, not a verdict.</p>
+            </>
+          )}
         </Section>
       )}
 

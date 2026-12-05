@@ -11,6 +11,8 @@ import { GameFlow } from "@/components/stats/game-flow";
 import { ShotExplorer } from "@/components/stats/shot-explorer";
 import { PeriodBox, PeriodTeamTable } from "@/components/stats/period-views";
 import { chancePoints, playersByPeriod, teamByPeriod } from "@/lib/stats/periods";
+import { DroughtList } from "@/components/stats/droughts-view";
+import { droughtsOf } from "@/lib/stats/droughts";
 import { DeleteGame } from "@/components/stats/delete-game";
 import { ResultPill, Section, StatTile, fmtDate } from "@/components/stats/ui";
 
@@ -25,6 +27,7 @@ export default async function GameStatsPage({ params }: { params: Promise<{ team
   const rates = teamRates(g.team, g.oppTeam);
   const ks = killShotsOf(g);
   const chance = chancePoints(g);
+  const droughts = droughtsOf(g);
   const nameOf = new Map(g.log.players.map((p) => [p.id, p]));
 
   const cols = teamByPeriod([g]).filter((c) => c.games > 0);
@@ -185,6 +188,14 @@ export default async function GameStatsPage({ params }: { params: Promise<{ team
                   </div>
                 );
               })}
+            </Card>
+          </Section>
+        )}
+
+        {droughts.length > 0 && (
+          <Section eyebrow="Three minutes or more without a point" title="Stagnant stretches">
+            <Card>
+              <DroughtList droughts={droughts} names={new Map(g.log.players.map((p) => [p.id, p]))} />
             </Card>
           </Section>
         )}
