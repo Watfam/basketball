@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { BrandLockup } from "@/components/brand";
 import { SignOutButton } from "@/components/sign-out-button";
 import { JoinButton } from "./join-button";
+import { GuestButton } from "./guest-button";
 
 export const metadata = { title: "Join a team" };
 
@@ -13,7 +13,6 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect(`/login?next=${encodeURIComponent(`/join/${code}`)}`);
 
   const { data: teamName } = await supabase.schema("hoops").rpc("peek_team_invite", { invite_code: code });
 
@@ -27,10 +26,24 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
               <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-accent">You are invited</p>
               <h1 className="mt-1 font-display text-3xl uppercase leading-none tracking-wide text-foreground">{teamName as string}</h1>
               <p className="mt-3 text-sm text-foreground-dim">
-                Join as a coach and you will see the team&rsquo;s plays, practice plans, games, stats and scouting. You are signed in as {user.email}.
+                Join as a coach and you will see the team&rsquo;s plays, practice plans, games, stats and scouting.
+                {user ? (user.is_anonymous ? "" : ` You are signed in as ${user.email}.`) : " No account or password needed."}
               </p>
             </div>
-            <JoinButton code={code} />
+            {user ? (
+              <JoinButton code={code} />
+            ) : (
+              <div className="space-y-4">
+                <GuestButton code={code} />
+                <p className="text-xs text-foreground-mute">
+                  A guest stays signed in on this phone or browser only. If you want to get in from other devices,{" "}
+                  <Link href={`/login?next=${encodeURIComponent(`/join/${code}`)}`} className="font-bold text-accent underline">
+                    sign in or create an account
+                  </Link>{" "}
+                  instead.
+                </p>
+              </div>
+            )}
           </>
         ) : (
           <div className="space-y-3">
@@ -39,9 +52,11 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
             <Link href="/" className="text-sm font-bold text-accent underline">Go to the app</Link>
           </div>
         )}
-        <div className="-mb-2 flex justify-end">
-          <SignOutButton />
-        </div>
+        {user && (
+          <div className="-mb-2 flex justify-end">
+            <SignOutButton />
+          </div>
+        )}
       </div>
     </div>
   );

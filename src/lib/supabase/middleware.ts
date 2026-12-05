@@ -51,7 +51,7 @@ export async function updateSession(request: NextRequest) {
   // session, since "/" is the household/player dashboard.
   const { pathname } = request.nextUrl;
   const isPublicRoute =
-    pathname.startsWith("/login") || pathname.startsWith("/auth");
+    pathname.startsWith("/login") || pathname.startsWith("/auth") || pathname.startsWith("/join/");
 
   if (!user && !isPublicRoute) {
     const url = request.nextUrl.clone();
