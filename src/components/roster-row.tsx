@@ -19,11 +19,14 @@ export function RosterRow({
   member,
   teamId,
   shooting,
+  canOpenPlayer = true,
 }: {
   member: RosterMember;
   teamId: string;
   /** This season's shooting for a linked player — null when unlinked, or linked but no sessions yet. */
   shooting?: SessionTotals | null;
+  /** Only the family that owns a player profile can open it. */
+  canOpenPlayer?: boolean;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -135,7 +138,7 @@ export function RosterRow({
 
   return (
     <div className="flex items-center justify-between gap-3 px-1 py-2.5">
-      {linked && member.player_id ? (
+      {linked && member.player_id && canOpenPlayer ? (
         <Link
           href={`/players/${member.player_id}/shooting?from=coach`}
           className="-mx-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-0.5 hover:bg-raised"

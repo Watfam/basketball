@@ -129,6 +129,7 @@ export default async function ManageTeamPage({ params }: { params: Promise<{ tea
                   key={member.id}
                   member={member}
                   teamId={teamId}
+                  canOpenPlayer={isOwner}
                   shooting={member.player_id ? shootingByPlayer.get(member.player_id) ?? null : null}
                 />
               ))}

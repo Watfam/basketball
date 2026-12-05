@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { BrandLockup } from "@/components/brand";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -17,6 +18,11 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
 
   const { data: info } = await supabase.schema("hoops").rpc("team_invite_info", { invite_code: code });
   const invite = (info as { team_name: string; kind: "account" | "guest" }[] | null)?.[0] ?? null;
+  if (!invite && user) {
+    // A coach who is already on the team and taps the link again goes straight in.
+    const { data: teamId } = await supabase.schema("hoops").rpc("redeem_team_invite", { invite_code: code });
+    if (typeof teamId === "string") redirect(`/teams/${teamId}`);
+  }
   const next = encodeURIComponent(`/join/${code}`);
   const guestSession = Boolean(user?.is_anonymous);
 

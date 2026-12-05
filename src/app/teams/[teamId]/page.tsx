@@ -212,7 +212,7 @@ export default async function TeamPage({
           />
         )}
 
-        {canCoach && <TeamSnapshot record={record} players={snapshotPlayers} />}
+        {canCoach && <TeamSnapshot record={record} players={snapshotPlayers} canOpenPlayer={isOwner} />}
 
         <Link href={`/teams/${teamId}/manage`} className="block">
           <Card className="flex items-center justify-between gap-3 p-4 transition-colors hover:border-line-strong">
