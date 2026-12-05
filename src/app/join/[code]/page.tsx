@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { BrandLockup } from "@/components/brand";
 import { SignOutButton } from "@/components/sign-out-button";
+import { ButtonLink } from "@/components/ui/button";
 import { JoinButton } from "./join-button";
 import { GuestButton } from "./guest-button";
 
@@ -14,34 +15,44 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { data: teamName } = await supabase.schema("hoops").rpc("peek_team_invite", { invite_code: code });
+  const { data: info } = await supabase.schema("hoops").rpc("team_invite_info", { invite_code: code });
+  const invite = (info as { team_name: string; kind: "account" | "guest" }[] | null)?.[0] ?? null;
+  const next = encodeURIComponent(`/join/${code}`);
+  const guestSession = Boolean(user?.is_anonymous);
 
   return (
     <div className="court-glow flex flex-1 items-center justify-center px-4 py-16">
       <div className="w-full max-w-sm space-y-5 rounded-3xl border border-line bg-surface p-8">
         <BrandLockup size={44} />
-        {teamName ? (
+        {invite ? (
           <>
             <div>
               <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-accent">You are invited</p>
-              <h1 className="mt-1 font-display text-3xl uppercase leading-none tracking-wide text-foreground">{teamName as string}</h1>
+              <h1 className="mt-1 font-display text-3xl uppercase leading-none tracking-wide text-foreground">{invite.team_name}</h1>
               <p className="mt-3 text-sm text-foreground-dim">
                 Join as a coach and you will see the team&rsquo;s plays, practice plans, games, stats and scouting.
-                {user ? (user.is_anonymous ? "" : ` You are signed in as ${user.email}.`) : " No account or password needed."}
+                {user && !guestSession ? ` You are signed in as ${user.email}.` : ""}
               </p>
             </div>
-            {user ? (
+
+            {user && (invite.kind === "guest" || !guestSession) ? (
               <JoinButton code={code} />
-            ) : (
-              <div className="space-y-4">
+            ) : invite.kind === "guest" ? (
+              <div className="space-y-3">
                 <GuestButton code={code} />
                 <p className="text-xs text-foreground-mute">
-                  A guest stays signed in on this phone or browser only. If you want to get in from other devices,{" "}
-                  <Link href={`/login?next=${encodeURIComponent(`/join/${code}`)}`} className="font-bold text-accent underline">
-                    sign in or create an account
-                  </Link>{" "}
-                  instead.
+                  No email or password. You stay signed in on this phone or browser only.
                 </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-sm text-foreground-dim">
+                  {guestSession ? "This invite needs a real account, not a guest session. " : ""}
+                  Create an account, or sign in if you have one. You will come right back here.
+                </p>
+                <ButtonLink href={`/login?next=${next}`} size="lg" block>
+                  Create an account or sign in
+                </ButtonLink>
               </div>
             )}
           </>

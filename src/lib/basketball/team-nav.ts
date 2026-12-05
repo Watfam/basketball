@@ -19,7 +19,7 @@
  * jump into the immersive designer.
  */
 export type TeamTab = {
-  key: "roster" | "practice" | "games" | "history" | "scouting" | "plays" | "stats";
+  key: "roster" | "practice" | "games" | "history" | "scouting" | "plays" | "stats" | "manage";
   label: string;
   href: (teamId: string) => string;
 };
@@ -36,6 +36,7 @@ export const TEAM_MORE_TABS: TeamTab[] = [
   { key: "history", label: "Practice history", href: (id) => `/teams/${id}/practice/history` },
   { key: "stats", label: "Stats", href: (id) => `/teams/${id}/stats` },
   { key: "scouting", label: "Scouting", href: (id) => `/teams/${id}/scouting` },
+  { key: "manage", label: "Manage team", href: (id) => `/teams/${id}/manage` },
 ];
 
 /**
@@ -57,6 +58,7 @@ export function activeTeamTab(pathname: string, teamId: string): TeamTab["key"] 
   if (rest.startsWith("/games")) return "games";
   if (rest.startsWith("/stats")) return "stats";
   if (rest.startsWith("/scouting")) return "scouting";
+  if (rest.startsWith("/manage")) return "manage";
   if (rest.startsWith("/plays")) return "plays";
   return null;
 }
