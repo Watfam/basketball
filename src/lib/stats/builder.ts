@@ -191,25 +191,25 @@ export const FOCUSES: { id: Focus; label: string; blurb: string; weights: Partia
     id: "balanced",
     label: "Balanced",
     blurb: "Scores, rebounds and defends without a hole.",
-    weights: { pts: 0.6, efg: 0.6, oreb: 0.4, dreb: 0.6, ast: 0.4, stl: 0.6, blk: 0.4, tov: 0.6, pa: 0.6 },
+    weights: { pts: 0.6, efg: 0.6, oreb: 0.4, dreb: 0.6, ast: 0.4, stl: 0.6, blk: 0.4, tov: 1, pa: 0.6 },
   },
   {
     id: "offense",
     label: "Offense",
     blurb: "Points, shooting, offensive boards, assists and taking care of the ball.",
-    weights: { pts: 1, efg: 1, oreb: 0.75, ast: 0.75, tov: 1 },
+    weights: { pts: 1, efg: 1, oreb: 0.75, ast: 0.75, tov: 1.25 },
   },
   {
     id: "defense",
     label: "Defense",
-    blurb: "Defensive rebounds, steals, blocks and holding the score down.",
-    weights: { dreb: 1, stl: 1, blk: 0.75, pa: 1 },
+    blurb: "Defensive rebounds, steals, blocks and holding the score down, without giving the ball away.",
+    weights: { dreb: 1, stl: 1, blk: 0.75, pa: 1, tov: 0.75 },
   },
   {
     id: "rebounding",
     label: "Rebounding",
     blurb: "Offensive and defensive boards.",
-    weights: { oreb: 1, dreb: 1 },
+    weights: { oreb: 1, dreb: 1, tov: 0.75 },
   },
 ];
 
@@ -243,6 +243,10 @@ function perSec(p: BuilderPlayer, key: MetricKey, team: Projection): number | nu
   }
 }
 
+/** Beyond this many standard deviations above the group's turnover rate, a player is costing the lineup possessions whatever else they do. */
+const SLOPPY_Z = 0.5;
+const SLOPPY_PENALTY = 1.25;
+
 /** How well each player fits a focus, as a sum of z-scores against the other players who have enough minutes. Higher is better. */
 export function focusScores(players: BuilderPlayer[], focus: Focus, team: Projection): Map<string, number> {
   const pool = players.filter((p) => p.sec >= MIN_SEC);
@@ -258,6 +262,17 @@ export function focusScores(players: BuilderPlayer[], focus: Focus, team: Projec
     pool.forEach((p, i) => {
       const z = (vals[i] - mean) / sd;
       out.set(p.id, (out.get(p.id) ?? 0) + w * (LOW_BETTER.includes(k) ? -z : z));
+    });
+  }
+  // Ball security counts in every focus. A lineup should not be bought with turnovers, so a player who
+  // gives the ball away more than most loses extra ground on top of the focus weight.
+  const tovs = pool.map((p) => perSec(p, "tov", team) ?? 0);
+  const tovMean = tovs.reduce((a, b) => a + b, 0) / tovs.length;
+  const tovSd = Math.sqrt(tovs.reduce((a, b) => a + (b - tovMean) ** 2, 0) / tovs.length);
+  if (tovSd > 0) {
+    pool.forEach((p, i) => {
+      const z = (tovs[i] - tovMean) / tovSd;
+      if (z > SLOPPY_Z) out.set(p.id, (out.get(p.id) ?? 0) - SLOPPY_PENALTY * (z - SLOPPY_Z));
     });
   }
   return out;

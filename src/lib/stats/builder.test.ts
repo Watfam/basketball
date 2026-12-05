@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { MIN_SEC, bestFit, builderData, focusScores, groupHistory, liteLineups, metricValue, project, typical, FOCUSES } from "./builder";
-import { analyzeGame } from "./game";
+import { MIN_SEC, bestFit, builderData, focusScores, groupHistory, liteLineups, metricValue, project, typical, FOCUSES, type BuilderPlayer } from "./builder";
+import { analyzeGame, emptyLine } from "./game";
 import { parseBoxCsv, parsePlayByPlay } from "./parse";
 import { lineupRatings } from "./quarters";
 import { parseGameKeys, scopeGames } from "./scope";
@@ -77,8 +77,6 @@ test("best fit fills only the open spots, with qualified players, never repeatin
 test("focus scores favour the player with the best defensive numbers for a defense focus", () => {
   const scores = focusScores(data.players, "defense", data.team);
   assert.ok(scores.size >= 5);
-  const sum = [...scores.values()].reduce((a, b) => a + b, 0);
-  assert.ok(Math.abs(sum) < 1e-6, "z-scores balance around zero");
   const rate = (id: string) => {
     const p = data.players.find((x) => x.id === id)!;
     return (p.line.dreb + p.line.stl + p.line.blk) / p.sec;
@@ -87,6 +85,20 @@ test("focus scores favour the player with the best defensive numbers for a defen
   const mean = ranked.reduce((a, id) => a + rate(id), 0) / ranked.length;
   const top = ranked.slice(0, 3).reduce((a, id) => a + rate(id), 0) / 3;
   assert.ok(top > mean);
+});
+
+test("turnovers cost a player in every focus, and a sloppy player loses extra", () => {
+  const mk = (id: string, tov: number): BuilderPlayer => ({
+    id, jersey: id, name: id, sec: 1800, games: 4,
+    line: { ...emptyLine(), sec: 1800, pts: 40, oreb: 8, dreb: 20, stl: 6, blk: 3, ast: 8, fgm: 16, fga: 36, tov },
+  });
+  const ps = [mk("a", 6), mk("b", 8), mk("c", 10), mk("d", 12), mk("careless", 40)];
+  for (const f of FOCUSES) {
+    const s = focusScores(ps, f.id, data.team);
+    const order = ps.map((p) => p.id).sort((x, y) => (s.get(y) ?? 0) - (s.get(x) ?? 0));
+    assert.equal(order[0], "a", f.id);
+    assert.equal(order[order.length - 1], "careless", f.id);
+  }
 });
 
 test("group history finds the exact five and the groups that share four of them", () => {

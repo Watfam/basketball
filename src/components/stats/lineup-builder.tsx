@@ -36,10 +36,10 @@ const mins = (sec: number) => Math.round(sec / 60);
 
 /** The three or four numbers worth seeing next to a name for each focus. */
 const CHIP_STATS: Record<Focus, MetricKey[]> = {
-  balanced: ["pts", "reb", "stl"],
-  offense: ["pts", "efg", "tov"],
-  defense: ["dreb", "stl", "blk"],
-  rebounding: ["oreb", "dreb", "reb"],
+  balanced: ["pts", "reb", "stl", "tov"],
+  offense: ["pts", "efg", "ast", "tov"],
+  defense: ["dreb", "stl", "blk", "tov"],
+  rebounding: ["oreb", "dreb", "reb", "tov"],
 };
 const SHORT: Record<MetricKey, string> = {
   pts: "PTS", fg: "FG%", tp: "3P%", ft: "FT%", efg: "eFG", oreb: "OREB", dreb: "DREB", reb: "REB", ast: "AST", stl: "STL", blk: "BLK", tov: "TO", pa: "PA", net: "+/-",
@@ -109,9 +109,9 @@ function PickerRow({ p, on, full, focus, sec, onPick }: { p: BuilderPlayer; on: 
             {thin ? " · small sample" : ""}
           </span>
         </span>
-        <span className="flex shrink-0 gap-3 text-right tabular-nums">
+        <span className="flex shrink-0 gap-2 text-right tabular-nums">
           {CHIP_STATS[focus].map((k) => (
-            <span key={k} className="w-9">
+            <span key={k} className="w-8">
               <span className="block text-[13px] font-extrabold leading-none text-foreground">{show(playerStat(p, k, sec), k)}</span>
               <span className="mt-1 block text-[9px] font-extrabold uppercase tracking-[0.1em] text-foreground-mute">{SHORT[k]}</span>
             </span>
@@ -377,6 +377,11 @@ export function LineupBuilder({
             </p>
           </div>
         </Card>
+        {mine.tov > ref.tov * 1.05 && mine.tov - ref.tov >= 0.5 && (
+          <p className="rounded-xl border border-danger px-3 py-2 text-xs font-bold leading-relaxed text-danger">
+            Ball security warning: about {fix(mine.tov)} turnovers over {mins(sec)} minutes, {fix(mine.tov - ref.tov)} more than the team average. Each one is a possession given away, so check who is driving it in the table below.
+          </p>
+        )}
         <StatTable mine={mine} team={ref} focusKeys={focusKeys} />
         <p className="px-1 text-[11px] leading-relaxed text-foreground-mute">
           The bar is the group. The tick is the team average for the same minutes. Green is better than average, red is worse; for turnovers and points allowed, lower is better. Dots mark the stats that count toward {spec.label.toLowerCase()}.
