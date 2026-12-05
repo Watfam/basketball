@@ -67,6 +67,8 @@ export function ShotExplorer({
   initial,
   lock,
   showSide = true,
+  usName = "Ours",
+  oppName = "Opponents",
 }: {
   shots: Shot[];
   players: ExplorerPlayer[];
@@ -74,6 +76,8 @@ export function ShotExplorer({
   initial?: Partial<ShotFilter>;
   lock?: ExplorerLock;
   showSide?: boolean;
+  usName?: string;
+  oppName?: string;
 }) {
   const [f, setF] = useState<ShotFilter>({ ...DEFAULT_FILTER, ...initial });
   const [view, setView] = useState<ChartView>("heat");
@@ -122,12 +126,12 @@ export function ShotExplorer({
           />
           {showSide && (
             <Segmented<"us" | "opp">
-              label="Whose shots"
+              label="Whose shots to show"
               value={f.side}
               onChange={(side) => patch({ side, players: lock?.players ? f.players : null })}
               options={[
-                { value: "us", label: "Ours" },
-                { value: "opp", label: "Allowed" },
+                { value: "us", label: usName },
+                { value: "opp", label: oppName },
               ]}
             />
           )}

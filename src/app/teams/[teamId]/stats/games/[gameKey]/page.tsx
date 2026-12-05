@@ -162,7 +162,7 @@ export default async function GameStatsPage({ params }: { params: Promise<{ team
         </Section>
 
         <Section eyebrow={`${g.shots.length} shots`} title="Shot chart">
-          <ShotExplorer shots={g.shots} players={explorerPlayers} games={[{ id: g.key, label: g.opponent, opponent: g.opponent }]} lock={{ games: true }} initial={{ games: [g.key] }} />
+          <ShotExplorer shots={g.shots} players={explorerPlayers} games={[{ id: g.key, label: g.opponent, opponent: g.opponent }]} lock={{ games: true }} initial={{ games: [g.key] }} usName={usName} oppName={g.opponent} />
         </Section>
 
         {g.lineups.length > 0 && (

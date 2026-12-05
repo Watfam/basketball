@@ -405,7 +405,7 @@ export default async function StatsPage({
 
         {tab === "shots" && (
           <Section eyebrow={`${allShots.length} shots across ${n} games`} title="Shot chart">
-            <ShotExplorer shots={allShots} players={explorerPlayers} games={explorerGames} />
+            <ShotExplorer shots={allShots} players={explorerPlayers} games={explorerGames} usName={teamName} oppName="Opponents" />
           </Section>
         )}
       </main>
