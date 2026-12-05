@@ -73,8 +73,10 @@ const SORTS = [
 type SortId = (typeof SORTS)[number]["id"];
 const USED_LIMIT = 15;
 
-export function LineupsView({ season, base, sort: sortParam, showAll }: { season: SeasonAnalysis; base: string; sort?: string; showAll?: boolean }) {
+export function LineupsView({ season, base, sort: sortParam, showAll, scoped }: { season: SeasonAnalysis; base: string; sort?: string; showAll?: boolean; scoped?: boolean }) {
+  const where = scoped ? (season.games.length === 1 ? "this game" : `these ${season.games.length} games`) : "this season";
   const names = new Map<string, Who>(season.players.map((p) => [p.id, p]));
+  const gamesQs = scoped ? `&games=${season.games.map((g) => encodeURIComponent(g.key)).join(",")}` : "";
   const sort: SortId = SORTS.some((s) => s.id === sortParam) ? (sortParam as SortId) : "used";
   const all = lineupRatings(season.games);
   const eligible = all.filter((l) => l.possUs >= MIN_LINEUP && l.net !== null);
@@ -119,7 +121,7 @@ export function LineupsView({ season, base, sort: sortParam, showAll }: { season
         {SORTS.map((s) => (
           <Link
             key={s.id}
-            href={`${base}?tab=lineups${s.id === "used" ? "" : `&sort=${s.id}`}`}
+            href={`${base}?tab=lineups${s.id === "used" ? "" : `&sort=${s.id}`}${gamesQs}`}
             scroll={false}
             className={`rounded-full border px-3 py-1.5 text-xs font-extrabold uppercase tracking-wide ${sort === s.id ? "border-accent bg-accent text-on-accent" : "border-line bg-surface text-foreground-dim"}`}
           >
@@ -130,7 +132,7 @@ export function LineupsView({ season, base, sort: sortParam, showAll }: { season
 
       {shown.length > 0 ? (
         <Section
-          eyebrow={sort === "used" ? `${ranked.length} different groups this season` : `${ranked.length} groups with ${MIN_LINEUP}+ possessions`}
+          eyebrow={sort === "used" ? `${ranked.length} different groups ${scoped ? `in ${where}` : "this season"}` : `${ranked.length} groups with ${MIN_LINEUP}+ possessions`}
           title="Five-man lineups"
           aside={<GuideButton label="What these mean" keys={["netper100", "ortg", "efg", "tov", "poss"]} />}
         >
@@ -143,18 +145,18 @@ export function LineupsView({ season, base, sort: sortParam, showAll }: { season
           </Card>
           {sort === "used" && (
             <p className="text-[11px] text-foreground-mute">
-              Ranked by possessions played together, across every game. Faded groups have under {MIN_LINEUP} possessions, so treat their ratings as noise.{" "}
+              Ranked by possessions played together, across {scoped ? where : "every game"}. Faded groups have under {MIN_LINEUP} possessions, so treat their ratings as noise.{" "}
               {ranked.length > USED_LIMIT && (showAll ? (
-                <Link href={`${base}?tab=lineups`} className="underline">Show fewer</Link>
+                <Link href={`${base}?tab=lineups${gamesQs}`} className="underline">Show fewer</Link>
               ) : (
-                <Link href={`${base}?tab=lineups&all=1`} className="underline">Show all {ranked.length}</Link>
+                <Link href={`${base}?tab=lineups&all=1${gamesQs}`} className="underline">Show all {ranked.length}</Link>
               ))}
             </p>
           )}
         </Section>
       ) : (
         <p className="rounded-2xl border border-dashed border-line px-4 py-5 text-sm text-foreground-dim">
-          No five-man group has {MIN_LINEUP} possessions together yet. Pairs below need less data.
+          No five-man group has {MIN_LINEUP} possessions together {scoped ? `in ${where}` : "yet"}. {scoped ? "Try Most used, or pick more games." : "Pairs below need less data."}
         </p>
       )}
 

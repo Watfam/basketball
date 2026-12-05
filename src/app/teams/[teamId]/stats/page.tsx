@@ -12,21 +12,27 @@ import { StatsTable, type StatRow } from "@/components/stats/stats-table";
 import { ShotExplorer } from "@/components/stats/shot-explorer";
 import { QuartersView, worstQuarter } from "@/components/stats/quarters-view";
 import { LineupsView } from "@/components/stats/lineups-view";
+import { LineupBuilder } from "@/components/stats/lineup-builder";
+import { GameFilter } from "@/components/stats/game-filter";
+import { analyzeSeason } from "@/lib/stats/season";
+import { parseGameKeys, scopeGames } from "@/lib/stats/scope";
+import { builderData, liteLineups, FOCUSES, type Focus } from "@/lib/stats/builder";
+import { lineupRatings } from "@/lib/stats/quarters";
 import { NotReady, ResultPill, Section, Spark, StatTile, TabLinks, fmtDate } from "@/components/stats/ui";
 import { Term } from "@/components/stats/term";
 import { PeriodBox, PeriodTeamTable } from "@/components/stats/period-views";
 import { playersByPeriod, teamByPeriod } from "@/lib/stats/periods";
 
-const TABS = ["overview", "quarters", "periods", "lineups", "players", "games", "shots"] as const;
+const TABS = ["overview", "quarters", "periods", "lineups", "builder", "players", "games", "shots"] as const;
 type Tab = (typeof TABS)[number];
-const LABELS: Record<Tab, string> = { overview: "Overview", quarters: "Quarters", periods: "By period", lineups: "Lineups", players: "Players", games: "Games", shots: "Shot chart" };
+const LABELS: Record<Tab, string> = { overview: "Overview", quarters: "Quarters", periods: "By period", lineups: "Lineups", builder: "Lineup builder", players: "Players", games: "Games", shots: "Shot chart" };
 
 export default async function StatsPage({
   params,
   searchParams,
 }: {
   params: Promise<{ teamId: string }>;
-  searchParams: Promise<{ tab?: string; q?: string; game?: string; sort?: string; all?: string }>;
+  searchParams: Promise<{ tab?: string; q?: string; game?: string; sort?: string; all?: string; games?: string; p?: string; focus?: string }>;
 }) {
   const [{ teamId }, sp] = await Promise.all([params, searchParams]);
   const tab: Tab = (TABS as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as Tab) : "overview";
@@ -307,7 +313,42 @@ export default async function StatsPage({
           );
         })()}
 
-        {tab === "lineups" && <LineupsView season={season} base={base} sort={sp.sort} showAll={sp.all === "1"} />}
+        {(tab === "lineups" || tab === "builder") && (() => {
+          const keys = parseGameKeys(sp.games, season.games);
+          const scoped = keys.length > 0;
+          const view = scoped ? analyzeSeason(scopeGames(season.games, keys)) : season;
+          const where = scoped ? (keys.length === 1 ? "this game" : `these ${keys.length} games`) : "this season";
+          const filter = (
+            <GameFilter
+              games={season.games.map((g) => ({ key: g.key, label: `${g.location === "away" ? "@" : "vs"} ${g.opponent} ${fmtDate(g.date)}`, date: g.date ?? "", result: g.result }))}
+              selected={keys}
+              path={base}
+            />
+          );
+          if (tab === "lineups") {
+            return (
+              <>
+                {filter}
+                <LineupsView season={view} base={base} sort={sp.sort} showAll={sp.all === "1"} scoped={scoped} />
+              </>
+            );
+          }
+          const data = builderData(view.games);
+          const focus: Focus = FOCUSES.some((f) => f.id === sp.focus) ? (sp.focus as Focus) : "balanced";
+          return (
+            <>
+              {filter}
+              <LineupBuilder
+                key={`${keys.join(",")}`}
+                data={data}
+                lineups={liteLineups(lineupRatings(view.games))}
+                initial={(sp.p ?? "").split(",").filter(Boolean)}
+                initialFocus={focus}
+                where={where}
+              />
+            </>
+          );
+        })()}
 
         {tab === "players" && (
           <>
