@@ -48,6 +48,15 @@ export function TeamShell({ teamId, teamName, children }: { teamId: string; team
           </nav>
         </aside>
       )}
+      {!immersive && (
+        // iOS 26 blurs the top of an installed web app unless a fixed, opaque bar spans (almost) the whole
+        // width at the top. The page header sits beside the sidebar, so it is too narrow to count; this strip is not.
+        <div
+          aria-hidden
+          className="pointer-events-none fixed inset-x-0 top-0 z-30 hidden h-3 bg-background md:block"
+          style={{ backgroundImage: "linear-gradient(to right, var(--surface) 15rem, transparent 15rem)" }}
+        />
+      )}
       {children}
       <TeamBottomNav teamId={teamId} />
     </div>
