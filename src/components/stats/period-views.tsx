@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { derive, pct, signed } from "@/lib/stats/derive";
+import { derive, pct, signed, tovRate } from "@/lib/stats/derive";
 import type { StatLine } from "@/lib/stats/game";
 import { Segmented } from "./chips";
 import { StatsTable, type StatRow } from "./stats-table";
@@ -46,6 +46,7 @@ const METRICS: Metric[] = [
   { key: "reb", label: "Rebounds", term: "reb", good: "high", fmt: "count", num: (l) => l.oreb + l.dreb },
   { key: "ast", label: "Assists", term: "ast", good: "high", fmt: "count", num: (l) => l.ast },
   { key: "tov", label: "Turnovers", term: "tov", good: "low", fmt: "count", num: (l) => l.tov },
+  { key: "tov%", label: "Turnover rate", term: "tovpct", good: "low", fmt: "pct", num: (l) => tovRate(l) },
   { key: "stl", label: "Steals", term: "stl", good: "high", fmt: "count", num: (l) => l.stl },
   { key: "blk", label: "Blocks", term: "blk", good: "high", fmt: "count", num: (l) => l.blk },
   { key: "poss", label: "Possessions", term: "poss", good: null, fmt: "dec", total: true, num: (l) => poss(l) },

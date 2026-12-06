@@ -40,7 +40,7 @@ export const GLOSSARY: Record<string, Entry> = {
   net: { name: "Net rating", plain: "Points scored minus points allowed per 100 possessions. It is margin with pace taken out, so a slow team and a fast team compare fairly.", guide: "+10 or better is dominant; 0 is dead even." },
   ortg: { name: "Points per 100 possessions", plain: "Efficiency. Offense is points we score every 100 times we have the ball; defense is the same for the other team.", guide: "At this level, around 90 is average. Offense higher and defense lower is better." },
   pythag: { name: "Pythagorean win %", plain: "The win percentage a team 'should' have based on points scored and allowed. A team that wins close games and loses blowouts will see a gap between this and the real record.", formula: "PF^11.5 / (PF^11.5 + PA^11.5)", guide: "With only a few games this is a rough read." },
-  tovpct: { name: "Turnover rate", plain: "Turnovers per possession used. Lower is better for us and higher is better when it is the other team.", guide: "Under 20% is good." },
+  tovpct: { name: "Turnover rate", plain: "How often a possession ends in a giveaway. For the team and for lineups it is turnovers per possession, with offensive rebounds taken out so second chances do not make the rate look better than it is. For one player it is turnovers per play he used. Lower is better for us and higher is better when it is the other team.", formula: "Team: TO / (shots - offensive rebounds + TO + 0.44 x FT attempts). Player: TO / (shots + 0.44 x FT attempts + TO)", guide: "Under 20% is good at a high level. JV teams often run 25% to 35%, so compare against your own earlier games and the opponent." },
   orbpct: { name: "Offensive rebound %", plain: "Share of your own misses that you grab back.", guide: "30% is strong." },
   ftr: { name: "Free throw rate", plain: "Free throw attempts per field goal attempt. It shows how often you get to the line.", formula: "FTA / FGA" },
   p3r: { name: "Three-point rate", plain: "Share of all shots that are threes. Describes style, not quality." },
@@ -58,4 +58,4 @@ export const GLOSSARY: Record<string, Entry> = {
   plays: { name: "Plays", plain: "Shots and turnovers recorded while a group was on the floor. It shows who actually plays in each quarter." },
 };
 
-export const TABLE_GUIDE = ["pts", "reb", "ast", "stl", "blk", "tov", "fg", "fgpct", "tppct", "ftpct", "efg", "ts", "pm", "min"];
+export const TABLE_GUIDE = ["pts", "reb", "ast", "stl", "blk", "tov", "fg", "fgpct", "tppct", "ftpct", "efg", "tovpct", "ts", "pm", "min"];

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { derive, pct, signed, view, type CountingKey, type ViewMode } from "@/lib/stats/derive";
+import { derive, pct, signed, tovRate, view, type CountingKey, type ViewMode } from "@/lib/stats/derive";
 import type { StatLine } from "@/lib/stats/game";
 import { Segmented } from "./chips";
 import { GuideButton } from "./term";
@@ -20,7 +20,7 @@ interface Col {
   label: string;
   title: string;
   value: (l: StatLine, mode: ViewMode) => number | null;
-  text: (l: StatLine, mode: ViewMode) => string;
+  text: (l: StatLine, mode: ViewMode, team?: boolean) => string;
   /** Lower is better (turnovers): sorts ascending first. */
   lowGood?: boolean;
 }
@@ -96,6 +96,14 @@ const COLS: Col[] = [
   rate("ft%", "FT%", "Free throw percentage", (l) => derive(l).ftPct),
   rate("efg", "eFG%", "Effective field goal percentage: a three counts 1.5", (l) => derive(l).efg),
   rate("ts", "TS%", "True shooting percentage: scoring per shot including free throws", (l) => derive(l).ts),
+  {
+    key: "to%",
+    label: "TO%",
+    title: "Turnover rate: a player's turnovers per play used (shots, free throw trips and turnovers). The team row is turnovers per possession.",
+    lowGood: true,
+    value: (l) => derive(l).tovPct,
+    text: (l, _m, team) => pct(team ? tovRate(l) : derive(l).tovPct),
+  },
   {
     key: "pm",
     label: "+/-",
@@ -191,7 +199,7 @@ export function StatsTable({
       {showGp && <td className="px-2 text-right text-xs text-foreground-dim">{r.line.gp}</td>}
       {cols.map((c) => (
         <td key={c.key} className={`px-2 text-right text-xs ${sortKey === c.key ? "font-extrabold text-foreground" : "text-foreground-dim"}`}>
-          {c.text(r.line, mode)}
+          {c.text(r.line, mode, strong)}
         </td>
       ))}
     </tr>

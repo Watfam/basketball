@@ -16,8 +16,16 @@ export interface Derived {
   astTov: number | null;
   /** Possessions used: FGA + 0.44 FTA + TOV. */
   used: number;
+  /** Player turnover rate: turnovers per play used (FGA + 0.44 FTA + TOV). */
+  tovPct: number | null;
   mpg: number | null;
 }
+
+/** Possessions a side played: each shot that did not get its own rebound, each turnover, and 0.44 of each free throw trip. */
+export const possessions = (l: StatLine) => l.fga - l.oreb + l.tov + 0.44 * l.fta;
+
+/** Turnovers per possession. Offensive rebounds are taken out of the possessions so a team that rebounds well is not flattered. */
+export const tovRate = (l: StatLine) => div(l.tov, possessions(l));
 
 export function derive(l: StatLine): Derived {
   return {
@@ -30,6 +38,7 @@ export function derive(l: StatLine): Derived {
     pps: div(l.pts, l.fga + 0.44 * l.fta),
     astTov: div(l.ast, l.tov),
     used: l.fga + 0.44 * l.fta + l.tov,
+    tovPct: div(l.tov, l.fga + 0.44 * l.fta + l.tov),
     mpg: l.timedGp > 0 ? l.sec / 60 / l.timedGp : null,
   };
 }
@@ -66,14 +75,13 @@ export interface TeamRates {
 
 export function teamRates(us: StatLine, opp: StatLine): { us: TeamRates; opp: TeamRates } {
   const side = (a: StatLine, b: StatLine): TeamRates => {
-    const poss = a.fga - a.oreb + a.tov + 0.44 * a.fta;
-    const used = a.fga + 0.44 * a.fta + a.tov;
+    const poss = possessions(a);
     return {
       poss,
       ortg: poss > 0 ? (a.pts / poss) * 100 : null,
       drtg: null,
       efg: div(a.fgm + 0.5 * a.tpm, a.fga),
-      tovPct: div(a.tov, used),
+      tovPct: div(a.tov, poss),
       orbPct: div(a.oreb, a.oreb + b.dreb),
       ftRate: div(a.fta, a.fga),
     };

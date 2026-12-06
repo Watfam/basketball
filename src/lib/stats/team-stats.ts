@@ -91,7 +91,7 @@ export function teamProfile(s: SeasonAnalysis): TeamProfile {
   const rows: ProfileRow[] = [
     row("ortg", "Points per 100 possessions", "Offensive and defensive efficiency", r.us.ortg, r.opp.ortg, "num", "high"),
     row("efg", "Effective FG%", "Shooting, with threes counted extra", r.us.efg, r.opp.efg, "pct", "high"),
-    row("tov", "Turnover rate", "Turnovers per possession used", r.us.tovPct, r.opp.tovPct, "pct", "low"),
+    row("tov", "Turnover rate", "Turnovers per possession", r.us.tovPct, r.opp.tovPct, "pct", "low"),
     row("orb", "Offensive rebound %", "Share of missed shots grabbed", r.us.orbPct, r.opp.orbPct, "pct", "high"),
     row("ftr", "Free throw rate", "Free throw attempts per shot", r.us.ftRate, r.opp.ftRate, "pct", "high"),
     row("sc", "Second-chance points per game", "Points on the possession after an offensive rebound", chance.us.second / gn, chance.opp.second / gn, "num", "high"),

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { SeasonAnalysis } from "@/lib/stats/season";
-import { fix, minutes, pct, signed } from "@/lib/stats/derive";
+import { fix, minutes, pct, signed, tovRate } from "@/lib/stats/derive";
 import { lineupRatings, pairRatings, type LineupRating } from "@/lib/stats/quarters";
 import { Card } from "@/components/ui/card";
 import { Section } from "./ui";
@@ -50,7 +50,7 @@ function Row({ l, names, small }: { l: LineupRating; names: Map<string, Who>; sm
           ["Off", fix(l.ortg, 0), "ortg"],
           ["Def", fix(l.drtg, 0), "ortg"],
           ["eFG", `${pct(efg(l.us))} / ${pct(efg(l.opp))}`, "efg"],
-          ["TO", `${l.us.tov} / ${l.opp.tov}`, "tov"],
+          ["TO%", `${pct(tovRate(l.us))} / ${pct(tovRate(l.opp))}`, "tovpct"],
         ].map(([k, v, t]) => (
           <div key={k} className="rounded-lg bg-raised px-1 py-1">
             <p className="text-[9px] font-extrabold uppercase tracking-[0.12em] text-foreground-mute"><Term k={t}>{k}</Term></p>
@@ -134,7 +134,7 @@ export function LineupsView({ season, base, sort: sortParam, showAll, scoped, ke
         <Section
           eyebrow={sort === "used" ? `${ranked.length} different groups ${scoped ? `in ${where}` : "this season"}` : `${ranked.length} groups with ${MIN_LINEUP}+ possessions`}
           title="Five-man lineups"
-          aside={<GuideButton label="What these mean" keys={["netper100", "ortg", "efg", "tov", "poss"]} />}
+          aside={<GuideButton label="What these mean" keys={["netper100", "ortg", "efg", "tovpct", "poss"]} />}
         >
           <Card className="divide-y divide-line">
             {shown.map((l) => (

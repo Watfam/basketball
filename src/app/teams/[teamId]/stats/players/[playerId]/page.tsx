@@ -43,7 +43,10 @@ export default async function PlayerStatsPage({ params }: { params: Promise<{ te
           <StatTile term="ftpct" label="FT%" value={pct(d.ftPct)} sub={`${p.line.ftm}-${p.line.fta}`} />
           <StatTile term="efg" label="eFG%" value={pct(d.efg, 1)} />
           <StatTile term="ts" label="TS%" value={pct(d.ts, 1)} />
-          <StatTile label="Steals" value={fix(p.line.stl / gp)} sub={`${p.line.blk} blocks`} />
+          <StatTile label="Steals" value={fix(p.line.stl / gp)} sub={`${p.line.stl} total`} />
+          <StatTile label="Blocks" value={fix(p.line.blk / gp)} sub={`${p.line.blk} total`} />
+          <StatTile term="tovpct" label="TO%" value={pct(d.tovPct, 1)} sub={`${fix(p.line.tov / gp)} a game`} />
+          <StatTile label="AST/TO" value={fix(d.astTov)} sub={`${p.line.ast} ast, ${p.line.tov} to`} />
         </div>
 
         {onOff && onOff.netOn !== null && (
