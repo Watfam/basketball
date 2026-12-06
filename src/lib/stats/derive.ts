@@ -16,7 +16,7 @@ export interface Derived {
   astTov: number | null;
   /** Possessions used: FGA + 0.44 FTA + TOV. */
   used: number;
-  /** Player turnover rate: turnovers per play used (FGA + 0.44 FTA + TOV). */
+  /** Turnovers per team possession while he was on the floor. */
   tovPct: number | null;
   mpg: number | null;
 }
@@ -38,7 +38,7 @@ export function derive(l: StatLine): Derived {
     pps: div(l.pts, l.fga + 0.44 * l.fta),
     astTov: div(l.ast, l.tov),
     used: l.fga + 0.44 * l.fta + l.tov,
-    tovPct: div(l.tov, l.fga + 0.44 * l.fta + l.tov),
+    tovPct: div(l.tov, l.tp),
     mpg: l.timedGp > 0 ? l.sec / 60 / l.timedGp : null,
   };
 }

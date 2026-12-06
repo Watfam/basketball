@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { derive, pct, signed, tovRate, view, type CountingKey, type ViewMode } from "@/lib/stats/derive";
+import { derive, pct, signed, view, type CountingKey, type ViewMode } from "@/lib/stats/derive";
 import type { StatLine } from "@/lib/stats/game";
 import { Segmented } from "./chips";
 import { GuideButton } from "./term";
@@ -20,7 +20,7 @@ interface Col {
   label: string;
   title: string;
   value: (l: StatLine, mode: ViewMode) => number | null;
-  text: (l: StatLine, mode: ViewMode, team?: boolean) => string;
+  text: (l: StatLine, mode: ViewMode) => string;
   /** Lower is better (turnovers): sorts ascending first. */
   lowGood?: boolean;
 }
@@ -99,10 +99,10 @@ const COLS: Col[] = [
   {
     key: "to%",
     label: "TO%",
-    title: "Turnover rate: a player's turnovers per play used (shots, free throw trips and turnovers). The team row is turnovers per possession.",
+    title: "Turnover rate: turnovers per team possession while he was on the floor",
     lowGood: true,
     value: (l) => derive(l).tovPct,
-    text: (l, _m, team) => pct(team ? tovRate(l) : derive(l).tovPct),
+    text: (l) => pct(derive(l).tovPct),
   },
   {
     key: "pm",
@@ -199,7 +199,7 @@ export function StatsTable({
       {showGp && <td className="px-2 text-right text-xs text-foreground-dim">{r.line.gp}</td>}
       {cols.map((c) => (
         <td key={c.key} className={`px-2 text-right text-xs ${sortKey === c.key ? "font-extrabold text-foreground" : "text-foreground-dim"}`}>
-          {c.text(r.line, mode, strong)}
+          {c.text(r.line, mode)}
         </td>
       ))}
     </tr>
@@ -242,6 +242,9 @@ export function StatsTable({
           </tbody>
         </table>
       </div>
+      <p className="text-[11px] text-foreground-mute">
+        TO% is a player&apos;s own turnovers as a share of the team&apos;s possessions while he was in, so it runs about a fifth of the team row, which counts every turnover.
+      </p>
       {mode === "per24" && <p className="text-[11px] text-foreground-mute">Per 24 minutes uses minutes on the floor, so a player with very few minutes can swing a lot.</p>}
     </div>
   );

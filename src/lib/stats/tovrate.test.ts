@@ -12,8 +12,8 @@ test("team turnover rate is turnovers per possession, with offensive rebounds re
   assert.equal(teamRates(l, emptyLine()).us.tovPct, tovRate(l));
 });
 
-test("a player's rate is turnovers per play used", () => {
-  const l = line({ fga: 10, fta: 5, tov: 4 });
-  assert.ok(Math.abs(derive(l).tovPct! - 4 / (10 + 2.2 + 4)) < 1e-9);
+test("a player's rate is his turnovers per team possession while he was on the floor", () => {
+  const l = line({ fga: 1, fta: 1, tov: 4, tp: 20 });
+  assert.equal(derive(l).tovPct, 0.2);
   assert.equal(derive(emptyLine()).tovPct, null);
 });

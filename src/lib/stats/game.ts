@@ -24,6 +24,8 @@ export interface StatLine {
   /** Points scored / allowed while on the floor. */
   pf: number;
   pa: number;
+  /** Our possessions while on the floor (the whole game for the team line). */
+  tp: number;
 }
 
 export const emptyLine = (): StatLine => ({
@@ -45,6 +47,7 @@ export const emptyLine = (): StatLine => ({
   blk: 0,
   pf: 0,
   pa: 0,
+  tp: 0,
 });
 
 export function addLine(a: StatLine, b: StatLine): StatLine {
@@ -225,6 +228,15 @@ export function analyzeGame(
     }
     bump(team, e.k, e);
     if (e.p) bump(lineOf(e.p), e.k, e);
+  }
+
+  // Our possessions each player was on the floor for: shots, free throw trips and turnovers, less offensive rebounds.
+  for (const e of events) {
+    if (e.s !== 0) continue;
+    const w = e.k === "fg2" || e.k === "fg3" || e.k === "tov" ? 1 : e.k === "ft" ? 0.44 : e.k === "oreb" ? -1 : 0;
+    if (!w) continue;
+    team.tp += w;
+    for (const id of stints[e.l]?.players ?? []) lineOf(id).tp += w;
   }
 
   // Score, plus-minus and the flow of the game.
