@@ -138,6 +138,8 @@ export interface GameAnalysis {
   /** Seconds of the game each side spent ahead; null without a clock. */
   timeAhead: { us: number; opp: number } | null;
   wpMin: number;
+  /** Set on a situation-filtered game: seconds of the game that were in the situation. */
+  windowSec?: number;
 }
 
 const pointsOf = (e: LogEvent) => (e.m ? (e.k === "fg3" ? 3 : e.k === "fg2" ? 2 : e.k === "ft" ? 1 : 0) : 0);

@@ -73,10 +73,10 @@ const SORTS = [
 type SortId = (typeof SORTS)[number]["id"];
 const USED_LIMIT = 15;
 
-export function LineupsView({ season, base, sort: sortParam, showAll, scoped }: { season: SeasonAnalysis; base: string; sort?: string; showAll?: boolean; scoped?: boolean }) {
+export function LineupsView({ season, base, sort: sortParam, showAll, scoped, keep = "" }: { season: SeasonAnalysis; base: string; sort?: string; showAll?: boolean; scoped?: boolean; keep?: string }) {
   const where = scoped ? (season.games.length === 1 ? "this game" : `these ${season.games.length} games`) : "this season";
   const names = new Map<string, Who>(season.players.map((p) => [p.id, p]));
-  const gamesQs = scoped ? `&games=${season.games.map((g) => encodeURIComponent(g.key)).join(",")}` : "";
+  const gamesQs = (scoped ? `&games=${season.games.map((g) => encodeURIComponent(g.key)).join(",")}` : "") + keep;
   const sort: SortId = SORTS.some((s) => s.id === sortParam) ? (sortParam as SortId) : "used";
   const all = lineupRatings(season.games);
   const eligible = all.filter((l) => l.possUs >= MIN_LINEUP && l.net !== null);

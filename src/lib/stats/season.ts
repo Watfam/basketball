@@ -78,7 +78,7 @@ export function analyzeSeason(input: GameAnalysis[]): SeasonAnalysis {
   // On/off over the games where we know who was on the floor and for how long.
   const onOff: SeasonAnalysis["onOff"] = {};
   const timedGames = games.filter((g) => g.log.hasClock);
-  const teamSec = timedGames.reduce((a, g) => a + g.log.periodLen.reduce((x, y) => x + y, 0), 0);
+  const teamSec = timedGames.reduce((a, g) => a + (g.windowSec ?? g.log.periodLen.reduce((x, y) => x + y, 0)), 0);
   const teamPf = timedGames.reduce((a, g) => a + g.us, 0);
   const teamPa = timedGames.reduce((a, g) => a + g.opp, 0);
   for (const p of players.values()) {

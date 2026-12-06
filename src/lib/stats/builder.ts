@@ -72,7 +72,7 @@ export function builderData(games: GameAnalysis[]): BuilderData {
   const regSecs = timed.map((g) => g.log.periodLen.slice(0, REG_PERIODS).reduce((a, b) => a + b, 0)).filter((s) => s > 0);
   const gameSec = regSecs.length ? Math.round(regSecs.reduce((a, b) => a + b, 0) / regSecs.length) : 1440;
 
-  const allSec = timed.reduce((a, g) => a + totalSeconds(g.log), 0);
+  const allSec = timed.reduce((a, g) => a + (g.windowSec ?? totalSeconds(g.log)), 0);
   const tl = timed.reduce((a, g) => addLine(a, g.team), emptyLine());
   const per = (v: number) => (allSec > 0 ? v / allSec : 0);
   const team: Projection = {

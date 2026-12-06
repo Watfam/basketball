@@ -81,7 +81,7 @@ export function teamProfile(s: SeasonAnalysis): TeamProfile {
   const u: StatLine = s.team;
   const o: StatLine = s.oppTeam;
   const r = teamRates(u, o);
-  const secs = s.games.reduce((a, g) => a + totalSeconds(g.log), 0);
+  const secs = s.games.reduce((a, g) => a + (g.windowSec ?? totalSeconds(g.log)), 0);
   const pace = secs > 0 ? (((r.us.poss + r.opp.poss) / 2) * 1440) / secs : null;
   const chance = s.games.map((g) => chancePoints(g)).reduce(addChance, emptyChance());
   const gn = Math.max(1, s.games.length);
