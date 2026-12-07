@@ -100,7 +100,7 @@ export default async function StatsPage({
     const c = coverage(scope, filtered);
     const untimed = scope.filter((g) => !g.log.hasClock).length;
     const summary = sitOn
-      ? `That is ${Math.round(c.share * 100)}% of the floor time and ${c.plays} of ${c.playsAll} plays.${untimed > 0 ? ` ${untimed} ${untimed === 1 ? "game was" : "games were"} tracked without a clock, so ${untimed === 1 ? "its" : "their"} timing is estimated and minutes are not counted.` : ""}`
+      ? `That is ${Math.round(c.share * 100)}% of the floor time and ${c.plays} of ${c.playsAll} plays.${untimed > 0 ? ` ${untimed} ${untimed === 1 ? "game was" : "games were"} tracked without a clock, so ${untimed === 1 ? "its" : "their"} timing is estimated.` : ""}`
       : undefined;
     return <SituationFilter situation={situation} path={base} tab={tab} summary={summary} />;
   };

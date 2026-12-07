@@ -72,7 +72,7 @@ export default async function GameStatsPage({ params }: { params: Promise<{ team
                 : `Matches the EasyStats box score on all ${check.checked} numbers checked.`}
             </p>
           )}
-          {!g.timed && <p className="mt-1 text-xs text-foreground-mute">This game was tracked without a game clock, so charts follow the order of events and minutes come from the box score.</p>}
+          {!g.log.hasClock && <p className="mt-1 text-xs text-foreground-mute">{g.timed ? "This game was tracked without a game clock, so charts follow the order of events. Player minutes come from the box score." : "This game was tracked without a game clock and no box score was added, so charts follow the order of events and there are no minutes. Re-import with the box score to add them."}</p>}
         </div>
 
         <Section eyebrow="Replay" title="How the game unfolded">

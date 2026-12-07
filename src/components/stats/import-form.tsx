@@ -78,7 +78,7 @@ export function ImportForm({ teamId, roster }: { teamId: string; roster: RosterE
       <Card className="space-y-3 p-4">
         <Eyebrow>1. Choose the files</Eyebrow>
         <p className="text-sm text-foreground-dim">
-          From EasyStats, export a game as <b>play-by-play</b> (required) and <b>box scores</b> (optional, used to double-check the numbers). Pick both CSV files at once.
+          From EasyStats, export a game as <b>play-by-play</b> (required) and <b>box scores</b> (optional, double-checks the numbers and supplies minutes when the game has no clock). Pick both CSV files at once.
         </p>
         <label className="flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line-strong bg-raised px-4 py-5 text-center transition-colors hover:border-accent">
           <span className="text-sm font-extrabold uppercase tracking-[0.1em] text-foreground">Choose CSV files</span>
@@ -102,7 +102,7 @@ export function ImportForm({ teamId, roster }: { teamId: string; roster: RosterE
             </p>
             <p className="text-xs text-foreground-dim">
               {parsed.log.players.length} players, {parsed.log.events.length} events, {analysis.shots.length} shots with locations
-              {analysis.timed ? "" : ". No game clock was tracked, so charts follow the order of events."}
+              {analysis.log.hasClock ? "" : analysis.timed ? ". No game clock was tracked, so charts follow the order of events. Minutes come from the box score." : ". No game clock was tracked, so charts follow the order of events, and there are no minutes without the box score."}
             </p>
             {check && check.checked > 0 && (
               <p className={`text-xs font-semibold ${check.problems.length ? "text-danger" : "text-data-positive"}`}>
