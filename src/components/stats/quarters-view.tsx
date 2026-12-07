@@ -1,11 +1,12 @@
 import Link from "next/link";
 import type { SeasonAnalysis } from "@/lib/stats/season";
 import { fix, pct, signed } from "@/lib/stats/derive";
-import { lineupRatings, quarterDiagnosis, quarterLines, quarterSegments, rotationByQuarter } from "@/lib/stats/quarters";
+import { lineupRatings, quarterDiagnosis, quarterLines, quarterSegments, rotationByQuarter, segmentDetails } from "@/lib/stats/quarters";
 import { Card } from "@/components/ui/card";
 import { Section, StatTile } from "./ui";
 import { lineupNames } from "./lineups-view";
 import { GuideButton, Term } from "./term";
+import { SegmentExplorer } from "./segment-explorer";
 
 const tone = (v: number) => (v > 0.05 ? "text-data-positive" : v < -0.05 ? "text-danger" : "text-foreground-mute");
 const sgn = (v: number) => signed(Math.round(v * 10) / 10);
@@ -22,7 +23,9 @@ export function QuartersView({ season, q, base }: { season: SeasonAnalysis; q: n
   const lines = quarterLines(games);
   const seg = quarterSegments(games);
   const rot = rotationByQuarter(games);
+  const segDetails = segmentDetails(games);
   const names = new Map(season.players.map((p) => [p.id, p]));
+  const nameMap = Object.fromEntries(season.players.map((p) => [p.id, `#${p.jersey} ${p.name.split(" ").slice(-1)[0]}`]));
   const qi = q - 1;
   if (!d) return null;
 
@@ -162,35 +165,7 @@ export function QuartersView({ season, q, base }: { season: SeasonAnalysis; q: n
 
       {seg.games > 0 && (
         <Section eyebrow="When in the quarter" title="Net points by two-minute stretch">
-          <Card className="px-4 py-3">
-            <div className="grid grid-cols-[3rem_repeat(3,1fr)] items-center gap-1.5 text-center">
-              <span />
-              {["First 2:00", "Middle 2:00", "Last 2:00"].map((l) => (
-                <span key={l} className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-foreground-mute">{l}</span>
-              ))}
-              {cols.map((i) => (
-                <div key={i} className="contents">
-                  <span className={`text-left text-xs font-extrabold ${i === qi ? "text-accent" : "text-foreground-dim"}`}>Q{i + 1}</span>
-                  {seg.cells[i].map((c, k) => {
-                    const a = Math.min(1, Math.abs(c.net) / 10);
-                    return (
-                      <div
-                        key={k}
-                        className={`rounded-lg py-2.5 ${i === qi ? "ring-1 ring-line-strong" : ""}`}
-                        style={{ background: c.net === 0 ? "var(--raised)" : `color-mix(in srgb, var(${c.net > 0 ? "--data-positive" : "--danger"}) ${Math.round(12 + a * 38)}%, var(--surface))` }}
-                      >
-                        <p className={`font-display text-lg leading-none tabular-nums ${tone(c.net)}`}>{c.net > 0 ? `+${c.net}` : c.net}</p>
-                        <p className="mt-0.5 text-[10px] font-bold text-foreground-mute">{c.pf}-{c.pa}</p>
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-            <p className="mt-3 text-[11px] leading-relaxed text-foreground-mute">
-              Total points for-against across the {seg.games} {seg.games === 1 ? "game" : "games"} tracked with a clock. Shows whether a quarter goes wrong at the start, the middle or the end.
-            </p>
-          </Card>
+          <SegmentExplorer key={q} q={q} details={segDetails} names={nameMap} />
         </Section>
       )}
 

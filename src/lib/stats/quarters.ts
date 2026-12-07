@@ -176,6 +176,132 @@ export function quarterSegments(games: GameAnalysis[], parts = 3): { cells: Segm
   return { cells, games: used };
 }
 
+export interface SegmentLineup {
+  key: string;
+  players: string[];
+  sec: number;
+  pf: number;
+  pa: number;
+  /** Our plays (shots and turnovers) while they were in this stretch. */
+  plays: number;
+  games: number;
+}
+
+export interface SegmentPlayer {
+  id: string;
+  sec: number;
+  pf: number;
+  pa: number;
+}
+
+export interface SegmentGame {
+  key: string;
+  opponent: string;
+  date: string | null;
+  pf: number;
+  pa: number;
+}
+
+export interface SegmentDetail {
+  q: number;
+  seg: number;
+  games: number;
+  /** Everything we and they did in this stretch, summed over games with a clock. */
+  us: StatLine;
+  opp: StatLine;
+  /** Groups that played it, most time first. */
+  lineups: SegmentLineup[];
+  /** Individuals, most time first. pf/pa are team points while he was on the floor. */
+  players: SegmentPlayer[];
+  perGame: SegmentGame[];
+}
+
+/** Who was out there and what happened in every two-minute stretch of every quarter, over games tracked with a clock. */
+export function segmentDetails(games: GameAnalysis[], parts = 3): SegmentDetail[][] {
+  const out: SegmentDetail[][] = Array.from({ length: REG }, (_, qi) =>
+    Array.from({ length: parts }, (_, seg) => ({ q: qi + 1, seg, games: 0, us: emptyLine(), opp: emptyLine(), lineups: [], players: [], perGame: [] })),
+  );
+  const lu = Array.from({ length: REG }, () => Array.from({ length: parts }, () => new Map<string, SegmentLineup & { gs: Set<string> }>()));
+  const pl = Array.from({ length: REG }, () => Array.from({ length: parts }, () => new Map<string, SegmentPlayer>()));
+  const lineupOf = (qi: number, seg: number, players: string[]) => {
+    const sorted = [...players].sort();
+    const key = sorted.join("+");
+    let a = lu[qi][seg].get(key);
+    if (!a) {
+      a = { key, players: sorted, sec: 0, pf: 0, pa: 0, plays: 0, games: 0, gs: new Set() };
+      lu[qi][seg].set(key, a);
+    }
+    return a;
+  };
+  const playerOf = (qi: number, seg: number, id: string) => {
+    let a = pl[qi][seg].get(id);
+    if (!a) {
+      a = { id, sec: 0, pf: 0, pa: 0 };
+      pl[qi][seg].set(id, a);
+    }
+    return a;
+  };
+
+  for (const g of games) {
+    if (!g.log.hasClock) continue;
+    const per = Array.from({ length: REG }, () => Array.from({ length: parts }, () => ({ pf: 0, pa: 0 })));
+    for (let qi = 0; qi < REG; qi++) for (let seg = 0; seg < parts; seg++) out[qi][seg].games++;
+
+    for (const st of g.log.stints) {
+      if (st.q > REG || st.start === null || st.end === null) continue;
+      const qi = st.q - 1;
+      const len = g.log.periodLen[qi] ?? 360;
+      for (let seg = 0; seg < parts; seg++) {
+        const hi = len - (seg * len) / parts;
+        const lo = len - ((seg + 1) * len) / parts;
+        const sec = Math.max(0, Math.min(st.start, hi) - Math.max(st.end, lo));
+        if (sec <= 0) continue;
+        lineupOf(qi, seg, st.players).sec += sec;
+        for (const id of st.players) playerOf(qi, seg, id).sec += sec;
+      }
+    }
+
+    for (const e of g.log.events) {
+      if (e.q > REG || e.c === null) continue;
+      const qi = e.q - 1;
+      const len = g.log.periodLen[qi] ?? 360;
+      const seg = Math.min(parts - 1, Math.max(0, Math.floor(((len - e.c) / len) * parts)));
+      const d = out[qi][seg];
+      bump(e.s === 0 ? d.us : d.opp, e.k, e);
+      const st = g.log.stints[e.l];
+      if (!st) continue;
+      const pts = e.k === "ft" ? (e.m ? 1 : 0) : e.k === "fg2" ? (e.m ? 2 : 0) : e.k === "fg3" ? (e.m ? 3 : 0) : 0;
+      const L = lineupOf(qi, seg, st.players);
+      L.gs.add(g.key);
+      if (e.s === 0 && (e.k === "fg2" || e.k === "fg3" || e.k === "tov")) L.plays++;
+      if (pts) {
+        if (e.s === 0) L.pf += pts;
+        else L.pa += pts;
+        for (const id of st.players) {
+          if (e.s === 0) playerOf(qi, seg, id).pf += pts;
+          else playerOf(qi, seg, id).pa += pts;
+        }
+        if (e.s === 0) per[qi][seg].pf += pts;
+        else per[qi][seg].pa += pts;
+      }
+    }
+
+    for (let qi = 0; qi < REG; qi++)
+      for (let seg = 0; seg < parts; seg++) out[qi][seg].perGame.push({ key: g.key, opponent: g.opponent, date: g.date, ...per[qi][seg] });
+  }
+
+  for (let qi = 0; qi < REG; qi++)
+    for (let seg = 0; seg < parts; seg++) {
+      const d = out[qi][seg];
+      d.lineups = [...lu[qi][seg].values()]
+        .map(({ gs, ...l }) => ({ ...l, games: gs.size }))
+        .filter((l) => l.sec > 0.5 || l.plays > 0 || l.pf > 0 || l.pa > 0)
+        .sort((a, b) => b.sec - a.sec || b.plays - a.plays);
+      d.players = [...pl[qi][seg].values()].filter((p) => p.sec > 0.5 || p.pf > 0 || p.pa > 0).sort((a, b) => b.sec - a.sec);
+    }
+  return out;
+}
+
 export interface LineupRating {
   key: string;
   players: string[];
