@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { ServiceWorker } from "@/components/service-worker";
 import { NavTracker } from "@/components/nav-tracker";
+import { NavProgress } from "@/components/nav-progress";
 
 // Self-hosted rather than next/font/google: Google's loader fetches from
 // fonts.googleapis.com at build time, which fails in network-restricted
@@ -59,6 +60,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col font-sans">
         {children}
         <NavTracker />
+        <NavProgress />
         <ServiceWorker />
       </body>
     </html>
