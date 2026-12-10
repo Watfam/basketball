@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { StatLine } from "@/lib/stats/game";
 import type { SeasonAnalysis } from "@/lib/stats/season";
 import { analyzeSeason } from "@/lib/stats/season";
 import { coverage, describeSituation, isActive, parseSituation, situationGames } from "@/lib/stats/situation";
@@ -7,10 +8,9 @@ import { builderData, liteLineups, FOCUSES, type Focus } from "@/lib/stats/build
 import { lineupRatings } from "@/lib/stats/quarters";
 import { teamProfile } from "@/lib/stats/team-stats";
 import { fix, pct, signed } from "@/lib/stats/derive";
-import { Card } from "@/components/ui/card";
-import { Section as LegacySection, StatTile, fmtDate } from "@/components/stats/ui";
+import { playersByPeriod, teamByPeriod } from "@/lib/stats/periods";
+import { Section as LegacySection, fmtDate } from "@/components/stats/ui";
 import { Term } from "@/components/stats/term";
-import { StatsTable, type StatRow } from "@/components/stats/stats-table";
 import { ShotExplorer } from "@/components/stats/shot-explorer";
 import { LineupsView } from "@/components/stats/lineups-view";
 import { LineupBuilder } from "@/components/stats/lineup-builder";
@@ -19,7 +19,12 @@ import { SeasonChrome, normalizeTab } from "./chrome";
 import { Overview } from "./overview";
 import { GamesList } from "./games-list";
 import { summarize } from "./game-row";
-import { dlabel, side } from "./format";
+import { PlayersView, type PlayerPeriod } from "./players-view";
+import { Jt } from "./jt";
+import { Section } from "./section";
+import { dlabel, side, tint, tone } from "./format";
+
+const PERIOD_LABEL: Record<string, string> = { q1: "Q1", q2: "Q2", q3: "Q3", q4: "Q4", h1: "1st half", h2: "2nd half", ot: "OT" };
 
 export interface SeasonParams {
   tab?: string;
@@ -59,7 +64,6 @@ export function SeasonView({ base, teamName, season, sp }: { base: string; teamN
     situationNote = `That is ${Math.round(c.share * 100)}% of the floor time and ${c.plays} of ${c.playsAll} plays.${untimed > 0 ? ` ${untimed} ${untimed === 1 ? "game was" : "games were"} tracked without a clock, so ${untimed === 1 ? "its" : "their"} timing is estimated.` : ""}`;
   }
 
-  const playerRows = (s: SeasonAnalysis): StatRow[] => s.players.map((p) => ({ id: p.id, jersey: p.jersey, name: p.name, line: p.line, href: `${base}/players/${p.id}` }));
   const explorerPlayers = season.players.map((p) => ({ id: p.id, jersey: p.jersey, name: p.name }));
   const explorerGames = season.games.map((g) => ({ id: g.key, label: `${g.location === "away" ? "@" : "vs"} ${g.opponent} ${fmtDate(g.date)}`, opponent: g.opponent }));
   const onOffOf = (s: SeasonAnalysis) =>
@@ -69,42 +73,7 @@ export function SeasonView({ base, teamName, season, sp }: { base: string; teamN
       .sort((a, b) => ((b.o.netOn ?? 0) - (b.o.netOff ?? 0)) - ((a.o.netOn ?? 0) - (a.o.netOff ?? 0)));
 
   const TERM_FOR: Record<string, string> = { sc: "secondchance", pot: "offtov", ortg: "ortg", efg: "efg", tov: "tovpct", orb: "orbpct", ftr: "ftr", p3r: "p3r", p3: "tppct", p2: "p2", ft: "ftpct", ast: "astrate", stl: "stlrate", blk: "blkrate" };
-  const factor = (label: string, us: string, opp: string, better: boolean | null, key?: string) => (
-    <tr key={label} className="border-t border-line">
-      <th scope="row" className="py-2 pr-3 text-left text-xs font-bold text-foreground-dim">{key && TERM_FOR[key] ? <Term k={TERM_FOR[key]}>{label}</Term> : label}</th>
-      <td className={`px-2 py-2 text-right tabular-nums ${better === true ? "font-extrabold text-foreground" : "text-foreground-dim"}`}>{us}</td>
-      <td className={`px-2 py-2 text-right tabular-nums ${better === false ? "font-extrabold text-foreground" : "text-foreground-dim"}`}>{opp}</td>
-    </tr>
-  );
   const cmp = (a: number | null, b: number | null, high = true) => (a === null || b === null || a === b ? null : high ? a > b : a < b);
-  const profileSection = (prof: ReturnType<typeof teamProfile>, lead: string) => (
-    <LegacySection eyebrow="Us against everyone" title="Team profile">
-      <div className="grid grid-cols-3 gap-2">
-        <StatTile term="pace" label="Pace" value={prof.pace === null ? "-" : fix(prof.pace)} sub="possessions per 24 min" />
-        <StatTile term="net" label="Net rating" value={prof.net === null ? "-" : signed(Math.round(prof.net * 10) / 10)} sub="points per 100" />
-        <StatTile term="pythag" label="Pythagorean" value={prof.pythag === null ? "-" : pct(prof.pythag)} sub="expected win %" />
-      </div>
-      <Card className="mt-2 px-4 py-2">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-foreground-mute">
-              <th className="py-1.5 text-left" />
-              <th className="px-2 py-1.5 text-right">Us</th>
-              <th className="px-2 py-1.5 text-right">Them</th>
-            </tr>
-          </thead>
-          <tbody>
-            {prof.rows.map((r) => {
-              const f = (v: number | null) => (r.kind === "pct" ? pct(v, 1) : fix(v));
-              return factor(r.label, f(r.us), f(r.opp), r.good === null ? null : cmp(r.us, r.opp, r.good === "high"), r.key);
-            })}
-          </tbody>
-        </table>
-      </Card>
-      <p className="mt-2 px-1 text-[11px] leading-relaxed text-foreground-mute">{lead}</p>
-    </LegacySection>
-  );
-
   return (
     <main data-wide className="mx-auto w-full max-w-md flex-1 px-4 pb-16">
       <SeasonChrome base={base} teamName={teamName} gamesTracked={n} tab={tab} gamesParam={gamesParam} situation={situation} filterGames={filterGames} selected={keys} situationNote={situationNote} />
@@ -156,48 +125,113 @@ export function SeasonView({ base, teamName, season, sp }: { base: string; teamN
 
       {tab === "players" && (() => {
         const onOffRows = onOffOf(view);
+        const cols = teamByPeriod(inScope).filter((c) => c.id !== "all" && c.games > 0 && (c.id !== "ot" || c.us.pts + c.opp.pts > 0));
+        const withHref = (rows: { id: string; jersey: string; name: string; line: StatLine }[]) => rows.map((r) => ({ ...r, href: `${base}/players/${r.id}` }));
+        const periods: PlayerPeriod[] = [
+          { id: "all", label: "Whole game", rows: withHref(view.players), team: view.team, opp: sitOn ? null : view.oppTeam },
+          ...cols.map((c) => ({ id: c.id, label: PERIOD_LABEL[c.id] ?? c.label, rows: withHref(playersByPeriod(inScope, c.id)), team: c.us, opp: c.opp })),
+        ];
+        const prof = sitOn ? teamProfile(view) : null;
         return (
-          <div className="mt-5 space-y-5">
-            <LegacySection eyebrow={sitOn ? describeSituation(situation) : "Season"} title="Player stats">
-              <StatsTable key={`${keys.join(",")}|${situation.importance}|${situation.lead}`} rows={playerRows(view)} teamRow={{ id: "team", jersey: "", name: "Team", line: view.team }} showGp />
-              <p className="text-[11px] text-foreground-mute">Tap a column to sort; the Stat guide explains each one. Tap a player for their game log and shot chart.</p>
-            </LegacySection>
-            {sitOn && profileSection(teamProfile(view), `Team numbers for ${describeSituation(situation)} only.`)}
-            {onOffRows.length > 0 && (
-              <LegacySection eyebrow="Team points per 24 min" title="On and off the floor">
-                <Card className="overflow-x-auto px-4 py-2">
-                  <table className="w-full text-sm tabular-nums">
+          <>
+            <Section
+              first
+              id="pl"
+              title="Players"
+              note={`${sitOn ? `${describeSituation(situation)}. ` : ""}Pick a quarter or half to see only what happened inside it. Tap a player for their game log and shot chart.`}
+            >
+              <PlayersView
+                key={`${keys.join(",")}|${situation.importance}|${situation.lead}`}
+                periods={periods}
+                untimed={inScope.some((g) => !g.log.hasClock)}
+                note={sitOn && cols.length > 0 ? "The situation filter applies to the whole game, so single periods show every game in scope." : undefined}
+              />
+            </Section>
+            {prof && (
+              <Section id="pl-p" title="Team profile" note={`Team numbers for ${describeSituation(situation)} only.`}>
+                <dl className="facts" style={{ gridTemplateColumns: "repeat(3,1fr)" }}>
+                  <div>
+                    <dd>{prof.pace === null ? "–" : fix(prof.pace)}</dd>
+                    <dt><Term k="pace">Pace</Term></dt>
+                    <small>possessions per 24 min</small>
+                  </div>
+                  <div>
+                    <dd className={tone(prof.net ?? 0)}>{prof.net === null ? "–" : signed(Math.round(prof.net * 10) / 10)}</dd>
+                    <dt><Term k="net">Net rating</Term></dt>
+                    <small>points per 100</small>
+                  </div>
+                  <div>
+                    <dd>{prof.pythag === null ? "–" : pct(prof.pythag)}</dd>
+                    <dt><Term k="pythag">Pythagorean</Term></dt>
+                    <small>expected win %</small>
+                  </div>
+                </dl>
+                <div className="tbw" style={{ marginTop: 12 }}>
+                  <table className="tm">
                     <thead>
-                      <tr className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-foreground-mute">
-                        <th className="py-1.5 text-left">Player</th>
-                        <th className="px-2 py-1.5 text-right"><Term k="swing">Net on</Term></th>
-                        <th className="px-2 py-1.5 text-right"><Term k="swing">Net off</Term></th>
-                        <th className="px-2 py-1.5 text-right"><Term k="swing">Swing</Term></th>
+                      <tr>
+                        <th className="pl" style={{ borderBottom: "2px solid var(--ink)" }} />
+                        <th style={{ padding: "11px 9px 6px", borderBottom: "2px solid var(--ink)" }}>Us</th>
+                        <th style={{ padding: "11px 9px 6px", borderBottom: "2px solid var(--ink)" }}>Them</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {onOffRows.map(({ p, o }) => {
-                        const swing = o.netOff === null ? null : (o.netOn ?? 0) - o.netOff;
+                      {prof.rows.map((r) => {
+                        const f = (v: number | null) => (r.kind === "pct" ? pct(v, 1) : fix(v));
+                        const better = r.good === null ? null : cmp(r.us, r.opp, r.good === "high");
                         return (
-                          <tr key={p.id} className="border-t border-line">
-                            <th scope="row" className="py-2 text-left text-xs font-bold text-foreground">
-                              <Link href={`${base}/players/${p.id}`} className="hover:text-accent">#{p.jersey} {p.name}</Link>
-                            </th>
-                            <td className="px-2 py-2 text-right text-foreground-dim">{o.netOn === null ? "–" : signed(Math.round(o.netOn * 10) / 10)}</td>
-                            <td className="px-2 py-2 text-right text-foreground-dim">{o.netOff === null ? "–" : signed(Math.round(o.netOff * 10) / 10)}</td>
-                            <td className={`px-2 py-2 text-right font-extrabold ${swing === null ? "text-foreground-mute" : swing > 0 ? "text-data-positive" : swing < 0 ? "text-danger" : "text-foreground-mute"}`}>
-                              {swing === null ? "–" : signed(Math.round(swing * 10) / 10)}
-                            </td>
+                          <tr key={r.label}>
+                            <th className="pl">{TERM_FOR[r.key ?? ""] ? <Term k={TERM_FOR[r.key ?? ""]}>{r.label}</Term> : r.label}</th>
+                            <td className="u" style={better === true ? { fontWeight: 800 } : undefined}>{f(r.us)}</td>
+                            <td className="o" style={better === false ? { fontWeight: 800 } : undefined}>{f(r.opp)}</td>
                           </tr>
                         );
                       })}
                     </tbody>
                   </table>
-                </Card>
-                <p className="text-[11px] text-foreground-mute">Only games tracked with a clock count. A big swing means the team does better with that player on the floor.</p>
-              </LegacySection>
+                </div>
+              </Section>
             )}
-          </div>
+            {onOffRows.length > 0 && (
+              <div className="tv-hide">
+                <Section id="pl-o" title="On and off the floor" note="Team points per 24 minutes with each player on the floor and off it. A big swing means the team does better with that player out there.">
+                  <div className="tbw">
+                    <table className="box">
+                      <thead>
+                        <tr>
+                          <th className="hd pl">Player</th>
+                          <th className="hd"><Term k="swing">Net on</Term></th>
+                          <th className="hd"><Term k="swing">Net off</Term></th>
+                          <th className="hd"><Term k="swing">Swing</Term></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {onOffRows.map(({ p, o }) => {
+                          const swing = o.netOff === null ? null : (o.netOn ?? 0) - o.netOff;
+                          return (
+                            <tr key={p.id}>
+                              <td className="pl">
+                                <Link href={`${base}/players/${p.id}`} style={{ display: "inline-flex", alignItems: "center" }}>
+                                  <Jt jersey={p.jersey} />
+                                  {p.name}
+                                </Link>
+                              </td>
+                              <td>{o.netOn === null ? "–" : signed(Math.round(o.netOn * 10) / 10)}</td>
+                              <td>{o.netOff === null ? "–" : signed(Math.round(o.netOff * 10) / 10)}</td>
+                              <td className={`pm ${swing === null ? "" : tone(swing)}`} style={swing === null ? undefined : tint(swing, 10)}>
+                                {swing === null ? "–" : signed(Math.round(swing * 10) / 10)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="fn">Only games tracked with a clock count.</p>
+                </Section>
+              </div>
+            )}
+          </>
         );
       })()}
 
