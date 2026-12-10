@@ -181,15 +181,13 @@ export function addChance(a: ChancePoints, b: ChancePoints): ChancePoints {
   };
 }
 
-/**
- * Second-chance points and points off turnovers, found by following who has the ball through the play-by-play.
- * An offensive rebound or a forced turnover starts a "chance" that lasts until a made basket (an and-one free throw
- * still counts), a turnover, a defensive rebound or the other team shooting.
- */
-export function chancePoints(g: GameAnalysis, id: PeriodId = "all"): ChancePoints {
-  const out = emptyChance();
+export type ChanceKind = "second" | "offTov";
+
+/** For every event, which kind of chance (if any) a scoring play belongs to. Same walk as chancePoints. */
+export function chanceTags(events: LogEvent[]): (ChanceKind | null)[] {
+  const out: (ChanceKind | null)[] = events.map(() => null);
   let own: 0 | 1 | null = null;
-  let kind: "second" | "offTov" | null = null;
+  let kind: ChanceKind | null = null;
   let tail = false;
   let lastQ = 0;
   const reset = () => {
@@ -197,7 +195,7 @@ export function chancePoints(g: GameAnalysis, id: PeriodId = "all"): ChancePoint
     kind = null;
     tail = false;
   };
-  for (const e of g.log.events) {
+  events.forEach((e, i) => {
     if (e.q !== lastQ) {
       reset();
       lastQ = e.q;
@@ -208,31 +206,47 @@ export function chancePoints(g: GameAnalysis, id: PeriodId = "all"): ChancePoint
         own = s;
         kind = "second";
         tail = false;
-        continue;
+        return;
       case "stl":
         own = s;
         kind = "offTov";
         tail = false;
-        continue;
+        return;
       case "tov":
         own = s === 0 ? 1 : 0;
         kind = "offTov";
         tail = false;
-        continue;
+        return;
       case "dreb":
         reset();
-        continue;
+        return;
       case "ast":
       case "blk":
-        continue;
+        return;
     }
     if (own === s && kind && (!tail || e.k === "ft")) {
-      const pts = pointsOf(e);
-      if (pts > 0 && inPeriod(id, e.q)) out[s === 0 ? "us" : "opp"][kind] += pts;
+      out[i] = kind;
       if (e.k !== "ft" && e.m) tail = true;
     } else {
       reset();
     }
-  }
+  });
+  return out;
+}
+
+/**
+ * Second-chance points and points off turnovers, found by following who has the ball through the play-by-play.
+ * An offensive rebound or a forced turnover starts a "chance" that lasts until a made basket (an and-one free throw
+ * still counts), a turnover, a defensive rebound or the other team shooting.
+ */
+export function chancePoints(g: GameAnalysis, id: PeriodId = "all"): ChancePoints {
+  const out = emptyChance();
+  const tags = chanceTags(g.log.events);
+  g.log.events.forEach((e, i) => {
+    const kind = tags[i];
+    if (!kind) return;
+    const pts = pointsOf(e);
+    if (pts > 0 && inPeriod(id, e.q)) out[e.s === 0 ? "us" : "opp"][kind] += pts;
+  });
   return out;
 }

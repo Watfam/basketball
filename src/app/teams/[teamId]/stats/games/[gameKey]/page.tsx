@@ -7,7 +7,7 @@ import { periodLabel, timeLabel } from "@/lib/stats/describe";
 import { KILL_SHOT, killShotsOf } from "@/lib/stats/team-stats";
 import { PageHeader, HeaderLink } from "@/components/ui/page-header";
 import { Card, Eyebrow } from "@/components/ui/card";
-import { GameFlow } from "@/components/stats/game-flow";
+import { GameTimeline } from "@/components/stats/game-timeline";
 import { ShotExplorer } from "@/components/stats/shot-explorer";
 import { PeriodBox, PeriodTeamTable } from "@/components/stats/period-views";
 import { chancePoints, playersByPeriod, teamByPeriod } from "@/lib/stats/periods";
@@ -76,7 +76,7 @@ export default async function GameStatsPage({ params }: { params: Promise<{ team
         </div>
 
         <Section eyebrow="Replay" title="How the game unfolded">
-          <GameFlow log={g.log} flow={g.flow} runs={g.runs} teamName={g.log.team || teamName} opponent={g.opponent} />
+          <GameTimeline log={g.log} flow={g.flow} runs={g.runs} shots={g.shots} lineups={g.lineups} teamName={g.log.team || teamName} opponent={g.opponent} />
         </Section>
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
