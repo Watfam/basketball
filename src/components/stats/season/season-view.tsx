@@ -4,17 +4,15 @@ import type { SeasonAnalysis } from "@/lib/stats/season";
 import { analyzeSeason } from "@/lib/stats/season";
 import { coverage, describeSituation, isActive, parseSituation, situationGames } from "@/lib/stats/situation";
 import { parseGameKeys, scopeGames } from "@/lib/stats/scope";
-import { builderData, liteLineups, FOCUSES, type Focus } from "@/lib/stats/builder";
-import { lineupRatings } from "@/lib/stats/quarters";
+import { FOCUSES, type Focus } from "@/lib/stats/builder";
 import { teamProfile } from "@/lib/stats/team-stats";
 import { fix, pct, signed } from "@/lib/stats/derive";
 import { playersByPeriod, teamByPeriod } from "@/lib/stats/periods";
 import { Section as LegacySection, fmtDate } from "@/components/stats/ui";
 import { Term } from "@/components/stats/term";
 import { ShotExplorer } from "@/components/stats/shot-explorer";
-import { LineupsView } from "@/components/stats/lineups-view";
-import { LineupBuilder } from "@/components/stats/lineup-builder";
 import { PeriodsView } from "./periods";
+import { LineupsView } from "./lineups";
 import { SeasonChrome, normalizeTab } from "./chrome";
 import { Overview } from "./overview";
 import { GamesList } from "./games-list";
@@ -109,12 +107,12 @@ export function SeasonView({ base, teamName, season, sp }: { base: string; teamN
       {tab === "lineups" && (
         <>
           <p className="tv-only fn" style={{ marginTop: 22 }}>Lineups are hidden in Team view. Turn it off to see them.</p>
-          <div className="tv-hide mt-5 space-y-5">
-            <LineupsView season={view} base={base} sort={sp.sort} showAll={sp.all === "1"} scoped={scoped} keep={sitQs} />
-            <LineupBuilder
+          <div className="tv-hide">
+            <LineupsView
               key={`${keys.join(",")}|${situation.importance}|${situation.lead}`}
-              data={builderData(view.games)}
-              lineups={liteLineups(lineupRatings(view.games))}
+              season={view}
+              base={base}
+              keep={`${gamesParam ? `&games=${gamesParam}` : ""}${sitQs}`}
               initial={(sp.p ?? "").split(",").filter(Boolean)}
               initialFocus={(FOCUSES.some((f) => f.id === sp.focus) ? sp.focus : "balanced") as Focus}
               where={where}
