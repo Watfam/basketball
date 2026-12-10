@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { Sheet } from "@/components/ui/sheet";
 import { GLOSSARY, TABLE_GUIDE, type Entry } from "@/lib/stats/glossary";
 import { haptic } from "@/lib/haptics";
+import { useStatsFrame } from "./stats-frame";
 
 function EntryBody({ e }: { e: Entry }) {
   return (
@@ -30,7 +31,23 @@ export function Term({ k, children, className = "" }: { k: string; children: Rea
   const [open, setOpen] = useState(false);
   const [opener, setOpener] = useState<HTMLElement | null>(null);
   const e = GLOSSARY[k];
+  const frame = useStatsFrame();
   if (!e) return <>{children}</>;
+  if (frame) {
+    return (
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        className={`term ${className}`}
+        onClick={() => {
+          haptic("tap");
+          frame.openGuide(k);
+        }}
+      >
+        {children}
+      </button>
+    );
+  }
   return (
     <>
       <button
@@ -58,6 +75,22 @@ export function Term({ k, children, className = "" }: { k: string; children: Rea
 export function GuideButton({ keys = TABLE_GUIDE, label = "Stat guide" }: { keys?: string[]; label?: string }) {
   const [open, setOpen] = useState(false);
   const [opener, setOpener] = useState<HTMLElement | null>(null);
+  const frame = useStatsFrame();
+  if (frame) {
+    return (
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        className="gbtn"
+        onClick={() => {
+          haptic("tap");
+          frame.openGuide(keys[0]);
+        }}
+      >
+        {label}
+      </button>
+    );
+  }
   return (
     <>
       <button

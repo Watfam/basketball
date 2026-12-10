@@ -59,3 +59,12 @@ export const GLOSSARY: Record<string, Entry> = {
 };
 
 export const TABLE_GUIDE = ["pts", "reb", "ast", "stl", "blk", "tov", "fg", "fgpct", "tppct", "ftpct", "efg", "tovpct", "ts", "pm", "min"];
+
+/** How the Stat guide groups its entries; anything not listed lands under "Other". */
+export const GUIDE_GROUPS: [string, string[]][] = [
+  ["Scoring", ["pts", "fg", "fgpct", "tppct", "ftpct", "efg", "ts", "p2", "p3r", "ftr"]],
+  ["Boards", ["reb", "oreb", "orbpct", "secondchance"]],
+  ["Ball and defense", ["ast", "astrate", "tov", "tovpct", "stl", "stlrate", "blk", "blkrate", "offtov"]],
+  ["Team and pace", ["margin", "close", "pace", "poss", "net", "ortg", "netper100", "pythag", "killshot", "swing", "wherepoints"]],
+  ["Playing time", ["min", "gp", "pm", "starters", "plays"]],
+];
