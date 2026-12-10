@@ -212,7 +212,14 @@ export function GameTimeline({
     if (sel && sel.kind !== "lineup" && sel.spans.length === 1) code = `${momentCode(tl, sel.spans[0].s0)}~${momentCode(tl, sel.spans[0].s1)}`;
     else if (!sel && sec < total - 0.5) code = momentCode(tl, sec);
     if (code) q += `${q ? "&" : ""}t=${code}`;
-    window.history.replaceState(window.history.state, "", `${window.location.pathname}${q ? `?${q}` : ""}${window.location.hash}`);
+    const url = `${window.location.pathname}${q ? `?${q}` : ""}${window.location.hash}`;
+    // Safari throws if replaceState runs more than ~100 times in 30s, so wait until the finger stops.
+    const id = setTimeout(() => {
+      try {
+        window.history.replaceState(window.history.state, "", url);
+      } catch {}
+    }, 600);
+    return () => clearTimeout(id);
   }, [hydrated, playing, sel, sec, tl, total]);
 
   async function copyLink() {
