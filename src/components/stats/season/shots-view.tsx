@@ -42,12 +42,15 @@ export function ShotsView({
   games,
   usName,
   oppName,
+  hidePeriod,
 }: {
   shots: Shot[];
   players: ExplorerPlayer[];
   games: ExplorerGame[];
   usName: string;
   oppName: string;
+  /** Leave out the quarter picker when the caller has already narrowed the shots to a window. */
+  hidePeriod?: boolean;
 }) {
   const [f, setF] = useState<ShotFilter>(DEFAULT_FILTER);
   const [view, setView] = useState<View>("zones");
@@ -119,7 +122,7 @@ export function ShotsView({
               ["dots", "Every shot"],
             ]}
           />
-          <Seg<Per> label="Quarter" value={per} onChange={setPer} options={perOptions} />
+          {!hidePeriod && <Seg<Per> label="Quarter" value={per} onChange={setPer} options={perOptions} />}
           {us && (
             <Seg<Cre>
               label="Assisted"

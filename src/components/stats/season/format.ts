@@ -30,13 +30,13 @@ export const dlabel = (iso: string | null) => {
 };
 
 /** Heat colour for a margin: neutral at 0, full green or red at ±scale. Built from the page tokens. */
-export function tint(v: number, scale: number): CSSProperties {
+export function tintColor(v: number, scale: number): string {
   const t = clamp(v / scale, -1, 1);
-  const k = Math.round(Math.abs(t) * 100);
-  return {
-    background: `color-mix(in srgb, ${t >= 0 ? "var(--good)" : "var(--bad)"} ${k}%, var(--neutral))`,
-    color: Math.abs(t) >= 0.6 ? "var(--surface)" : "var(--ink)",
-  };
+  return `color-mix(in srgb, ${t >= 0 ? "var(--good)" : "var(--bad)"} ${Math.round(Math.abs(t) * 100)}%, var(--neutral))`;
+}
+
+export function tint(v: number, scale: number): CSSProperties {
+  return { background: tintColor(v, scale), color: Math.abs(clamp(v / scale, -1, 1)) >= 0.6 ? "var(--surface)" : "var(--ink)" };
 }
 
 /** The margin through a game, sampled evenly, for the area spark. */
