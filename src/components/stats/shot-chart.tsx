@@ -10,12 +10,12 @@ import { HOOP, THREE_R, ZONES, isBeyondArc, zoneOf, type ZoneId } from "@/lib/st
  * Laid out the way EasyStats draws it: basket at the top, baseline along the top edge, x running left to right.
  * Flipping only the vertical would mirror the court, so that stays untouched.
  */
-const VISIBLE = 37;
+export const VISIBLE = 37;
 const CELL = 0.25;
 
 /** One path per zone: every quarter-foot cell whose centre falls in it, merged into row runs. */
 let zonePaths: Record<ZoneId, string> | null = null;
-function getZonePaths(): Record<ZoneId, string> {
+export function getZonePaths(): Record<ZoneId, string> {
   if (zonePaths) return zonePaths;
   const out = Object.fromEntries(ZONES.map((z) => [z.id, ""])) as Record<ZoneId, string>;
   for (let y = 0; y < VISIBLE; y += CELL) {

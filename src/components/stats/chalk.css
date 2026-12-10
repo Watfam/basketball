@@ -522,3 +522,13 @@
 .hl .pj .tr em.mid{position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--line2)}
 .hl button.lk{background:none;border:0;padding:0;font:inherit;color:var(--ink);text-decoration:underline}
 .hl .lrow[disabled], .hl .btn:disabled, .hl .pick-btn:disabled{opacity:.4}
+
+/* Shots: the extra filters folded away under the chart */
+.hl details.more{border-top:1px solid var(--line);margin:0 12px;padding:2px 0 10px}
+.hl details.more>summary{cursor:pointer;list-style:none;padding:10px 0;font-size:12px;font-weight:700;color:var(--dim);letter-spacing:.04em;text-transform:uppercase}
+.hl details.more>summary::-webkit-details-marker{display:none}
+.hl details.more>summary::before{content:"+";display:inline-block;width:14px;color:var(--mute)}
+.hl details.more[open]>summary::before{content:"–"}
+.hl details.more .more-b{display:grid;gap:10px}
+.hl details.more .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.hl details.more .lbl{margin:0 4px 0 0}

@@ -8,9 +8,9 @@ import { FOCUSES, type Focus } from "@/lib/stats/builder";
 import { teamProfile } from "@/lib/stats/team-stats";
 import { fix, pct, signed } from "@/lib/stats/derive";
 import { playersByPeriod, teamByPeriod } from "@/lib/stats/periods";
-import { Section as LegacySection, fmtDate } from "@/components/stats/ui";
+import { fmtDate } from "@/components/stats/ui";
 import { Term } from "@/components/stats/term";
-import { ShotExplorer } from "@/components/stats/shot-explorer";
+import { ShotsView } from "./shots-view";
 import { PeriodsView } from "./periods";
 import { LineupsView } from "./lineups";
 import { SeasonChrome, normalizeTab } from "./chrome";
@@ -237,11 +237,9 @@ export function SeasonView({ base, teamName, season, sp }: { base: string; teamN
         const shotGames = situationGames(inScope, situation);
         const allShots = shotGames.flatMap((g) => g.shots);
         return (
-          <div className="mt-5">
-            <LegacySection eyebrow={`${allShots.length} shots across ${shotGames.length} games${sitOn ? `, ${describeSituation(situation)}` : ""}`} title="Shot chart">
-              <ShotExplorer key={`${keys.join(",")}|${situation.importance}|${situation.lead}`} shots={allShots} players={explorerPlayers} games={explorerGames} usName={teamName} oppName="Opponents" />
-            </LegacySection>
-          </div>
+          <Section id="sh" first title="Shots" note={`${allShots.length} shots across ${shotGames.length} games${sitOn ? `, ${describeSituation(situation)}` : ""}. Opponent shots are located but not tied to a player.`}>
+            <ShotsView key={`${keys.join(",")}|${situation.importance}|${situation.lead}`} shots={allShots} players={explorerPlayers} games={explorerGames} usName={teamName} oppName="Opponents" />
+          </Section>
         );
       })()}
     </main>
