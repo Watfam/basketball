@@ -411,8 +411,8 @@
 .hl .dchip.neg{background:var(--bad-soft);color:var(--bad-ink)}
 .hl .four{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:8px;margin-top:10px}
 .hl .dq{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
-.hl .dqc, .hl a.dqc{text-align:left;background:var(--surface);border:1px solid var(--line2);border-radius:4px;overflow:hidden;padding:0;font:inherit;color:inherit}
-.hl .dqc[aria-pressed="true"], .hl a.dqc[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.hl .dqc, .hl a.dqc{display:block;text-align:left;background:var(--surface);border:1px solid var(--line2);border-radius:4px;overflow:hidden;padding:0;font:inherit;color:inherit}
+.hl .dqc[aria-pressed="true"], .hl a.dqc[aria-pressed="true"], .hl a.dqc[aria-current="true"]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
 .hl .dqc .band{height:6px}
 .hl .dqc .in{padding:8px 12px 10px}
 .hl .dqc .q{font:800 10.5px var(--body);letter-spacing:.14em;color:var(--mute)}

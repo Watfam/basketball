@@ -7,16 +7,14 @@ import { builderData, liteLineups, FOCUSES, type Focus } from "@/lib/stats/build
 import { lineupRatings } from "@/lib/stats/quarters";
 import { teamProfile } from "@/lib/stats/team-stats";
 import { fix, pct, signed } from "@/lib/stats/derive";
-import { playersByPeriod, teamByPeriod } from "@/lib/stats/periods";
 import { Card } from "@/components/ui/card";
 import { Section as LegacySection, StatTile, fmtDate } from "@/components/stats/ui";
 import { Term } from "@/components/stats/term";
 import { StatsTable, type StatRow } from "@/components/stats/stats-table";
 import { ShotExplorer } from "@/components/stats/shot-explorer";
-import { QuartersView, worstQuarter } from "@/components/stats/quarters-view";
 import { LineupsView } from "@/components/stats/lineups-view";
 import { LineupBuilder } from "@/components/stats/lineup-builder";
-import { PeriodBox, PeriodTeamTable } from "@/components/stats/period-views";
+import { PeriodsView } from "./periods";
 import { SeasonChrome, normalizeTab } from "./chrome";
 import { Overview } from "./overview";
 import { GamesList } from "./games-list";
@@ -125,38 +123,17 @@ export function SeasonView({ base, teamName, season, sp }: { base: string; teamN
 
       {tab === "periods" && (() => {
         const one = keys.length === 1 ? inScope[0] : null;
-        const cols = teamByPeriod(inScope).filter((c) => c.games > 0);
-        const gk = keys.join(",") || "all";
+        const keep = `${gamesParam ? `&games=${gamesParam}` : ""}${sitQs}`;
+        const who = new Map(season.players.map((p) => [p.id, { jersey: p.jersey, name: p.name }]));
         return (
-          <div className="mt-5 space-y-5">
-            <QuartersView season={view} q={Math.min(4, Math.max(1, Number(sp.q) || worstQuarter(view)))} base={base} />
-            <LegacySection eyebrow={one ? `${one.result} ${one.us}-${one.opp} ${one.location === "away" ? "at" : "vs"} ${one.opponent}` : "Team stats"} title="By quarter and half">
-              <PeriodTeamTable key={gk} columns={cols} usName="Us" oppName={one ? one.opponent : "Them"} showModes={!one} />
-            </LegacySection>
-            <LegacySection eyebrow="Box score" title="Players by quarter and half">
-              <PeriodBox
-                key={gk}
-                periods={cols.map((c) => ({
-                  id: c.id,
-                  label: c.label,
-                  rows: playersByPeriod(inScope, c.id).map((r) => ({ ...r, href: `${base}/players/${r.id}` })),
-                  team: c.us,
-                  us: c.us.pts,
-                  opp: c.opp.pts,
-                  games: c.games,
-                }))}
-                usName="Us"
-                oppName={one ? one.opponent : "Them"}
-                modes={!one}
-                untimed={inScope.some((g) => !g.log.hasClock)}
-              />
-            </LegacySection>
+          <>
+            <PeriodsView games={inScope} players={who} base={base} keep={keep} q={Number(sp.q) >= 1 && Number(sp.q) <= 4 ? Number(sp.q) : null} oppName={one ? one.opponent : "Opponent"} single={!!one} />
             {one && (
-              <p className="text-center text-[11px] text-foreground-mute">
-                <Link href={`${base}/games/${one.key}`} className="underline">Open the full game page</Link> for the replay, shot chart and lineups.
+              <p className="fn" style={{ marginTop: 22 }}>
+                <Link href={`${base}/games/${one.key}`} className="lk">Open the full game page</Link> for the replay, shot chart and lineups.
               </p>
             )}
-          </div>
+          </>
         );
       })()}
 
