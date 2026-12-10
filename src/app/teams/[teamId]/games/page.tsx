@@ -22,15 +22,14 @@ export default async function GamesPage({
   const { teamId } = await params;
   const supabase = await createClient();
 
-  const [{ data: { user } }, { data: team }, { data: games }] = await Promise.all([
+  const cols = "id, opponent, is_tbd, game_date, game_time, location, tournament_note, team_score, opponent_score, notes";
+  const [{ data: { user } }, { data: team }, withFlag] = await Promise.all([
     supabase.auth.getUser(),
     supabase.schema("hoops").from("teams").select("id, name").eq("id", teamId).maybeSingle(),
-    supabase
-      .schema("hoops")
-      .from("games")
-      .select("id, opponent, is_tbd, game_date, game_time, location, tournament_note, team_score, opponent_score, notes")
-      .eq("team_id", teamId),
+    supabase.schema("hoops").from("games").select(`${cols}, is_conference`).eq("team_id", teamId),
   ]);
+  // Until migration 0041 is run the column does not exist; fall back so the schedule still loads.
+  const games = withFlag.error ? (await supabase.schema("hoops").from("games").select(cols).eq("team_id", teamId)).data : withFlag.data;
 
   if (!user) redirect("/login");
   if (!team) notFound();
@@ -38,6 +37,8 @@ export default async function GamesPage({
   const all = (games ?? []) as Game[];
   const upcoming = sortGamesUpcomingFirst(all.filter((g) => !isPastGame(g.game_date)));
   const past = sortGamesRecentFirst(all.filter((g) => isPastGame(g.game_date)));
+
+  const anyConference = all.some((g) => g.is_conference);
 
   const row = (g: Game) => {
     const result = gameResultLabel(g);
@@ -47,6 +48,7 @@ export default async function GamesPage({
           <div className="min-w-0">
             <p className="font-display text-xl uppercase leading-none tracking-tight text-foreground">
               {g.is_tbd ? "TBA" : g.opponent}
+              {g.is_conference ? "*" : ""}
             </p>
             <p className="mt-1.5 text-[11px] font-bold uppercase tracking-wide text-foreground-mute">
               {g.location === "home" ? "vs" : g.location === "away" ? "@" : ""} {dateLabel(g.game_date)}
@@ -118,6 +120,8 @@ export default async function GamesPage({
             )}
           </>
         )}
+
+        {anyConference && <p className="text-[11px] font-bold uppercase tracking-wide text-foreground-mute">* ACSC conference game</p>}
 
         <AddGameForm teamId={teamId} />
       </main>

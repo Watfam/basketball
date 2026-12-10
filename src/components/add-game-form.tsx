@@ -19,6 +19,7 @@ export function AddGameForm({ teamId }: { teamId: string }) {
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [location, setLocation] = useState("");
+  const [conference, setConference] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -30,7 +31,7 @@ export function AddGameForm({ teamId }: { teamId: string }) {
     haptic("tap");
     setError(null);
     startTransition(async () => {
-      const result = await addGame(teamId, { opponent, gameDate: date, gameTime: time, location });
+      const result = await addGame(teamId, { opponent, gameDate: date, gameTime: time, location, isConference: conference });
       if (result?.error) {
         setError(result.error);
         return;
@@ -40,6 +41,7 @@ export function AddGameForm({ teamId }: { teamId: string }) {
       setDate("");
       setTime("");
       setLocation("");
+      setConference(false);
       setOpen(false);
       router.refresh();
     });
@@ -86,6 +88,10 @@ export function AddGameForm({ teamId }: { teamId: string }) {
           </button>
         ))}
       </div>
+      <label className="mt-3 flex min-h-11 items-center gap-2.5 text-sm text-foreground-dim">
+        <input type="checkbox" checked={conference} onChange={(e) => setConference(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
+        ACSC conference game
+      </label>
 
       {error && <FormError className="mt-2">{error}</FormError>}
 

@@ -1,6 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { GameConferenceToggle } from "@/components/game-conference-toggle";
 import { GameResultForm } from "@/components/game-result-form";
+import type { Game } from "@/lib/basketball/games";
 import { PageHeader } from "@/components/ui/page-header";
 
 export default async function GameDetailPage({
@@ -11,16 +13,15 @@ export default async function GameDetailPage({
   const { teamId, gameId } = await params;
   const supabase = await createClient();
 
-  const [{ data: { user } }, { data: game }] = await Promise.all([
+  const cols = "id, opponent, is_tbd, game_date, game_time, location, tournament_note, team_score, opponent_score, notes";
+  const [{ data: { user } }, withFlag] = await Promise.all([
     supabase.auth.getUser(),
-    supabase
-      .schema("hoops")
-      .from("games")
-      .select("id, opponent, is_tbd, game_date, game_time, location, tournament_note, team_score, opponent_score, notes")
-      .eq("id", gameId)
-      .eq("team_id", teamId)
-      .maybeSingle(),
+    supabase.schema("hoops").from("games").select(`${cols}, is_conference`).eq("id", gameId).eq("team_id", teamId).maybeSingle(),
   ]);
+  // Until migration 0041 is run the column does not exist; fall back so the page still loads.
+  const plain = withFlag.error ? await supabase.schema("hoops").from("games").select(cols).eq("id", gameId).eq("team_id", teamId).maybeSingle() : null;
+  const game = (plain ? plain.data : withFlag.data) as (Game & { is_conference?: boolean }) | null;
+  const hasFlag = !withFlag.error;
 
   if (!user) redirect("/login");
   if (!game) notFound();
@@ -44,11 +45,14 @@ export default async function GameDetailPage({
           </p>
           <h1 className="font-display mt-1.5 text-3xl uppercase leading-none tracking-wide text-foreground">
             {game.is_tbd ? "TBA" : game.opponent}
+            {game.is_conference ? "*" : ""}
           </h1>
           {game.tournament_note && (
             <p className="mt-1.5 text-xs text-foreground-dim">{game.tournament_note}</p>
           )}
         </div>
+
+        {hasFlag && <GameConferenceToggle teamId={teamId} gameId={game.id} initial={!!game.is_conference} />}
 
         <GameResultForm
           teamId={teamId}

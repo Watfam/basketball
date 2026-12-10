@@ -330,7 +330,7 @@ export async function deleteScoutingNote(noteId: string, teamId: string) {
  */
 export async function addGame(
   teamId: string,
-  input: { opponent: string; gameDate: string; gameTime?: string; location?: string }
+  input: { opponent: string; gameDate: string; gameTime?: string; location?: string; isConference?: boolean }
 ) {
   if (!teamId || !input.opponent.trim() || !input.gameDate) {
     return { error: "Opponent and date are required." };
@@ -346,6 +346,7 @@ export async function addGame(
       game_date: input.gameDate,
       game_time: input.gameTime?.trim() || null,
       location: input.location || null,
+      ...(input.isConference ? { is_conference: true } : {}),
     })
     .select("id")
     .single();
@@ -382,6 +383,19 @@ export async function saveGameResult(
   if (error) return { error: error.message };
 
   revalidatePath(`/teams/${teamId}/games`);
+  return { error: null };
+}
+
+export async function setGameConference(gameId: string, teamId: string, isConference: boolean) {
+  if (!gameId) return { error: "Missing game." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.schema("hoops").from("games").update({ is_conference: isConference }).eq("id", gameId);
+
+  if (error) return { error: error.message };
+
+  revalidatePath(`/teams/${teamId}/games`);
+  revalidatePath(`/teams/${teamId}/games/${gameId}`);
   return { error: null };
 }
 

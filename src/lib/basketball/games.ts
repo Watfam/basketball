@@ -17,6 +17,8 @@ export type Game = {
   team_score: number | null;
   opponent_score: number | null;
   notes: string | null;
+  /** ACSC conference game: shown with an asterisk on the schedule. */
+  is_conference?: boolean;
 };
 
 /** "W 51-50" / "L 35-40" / "T 40-40" — null until both scores are in. */
