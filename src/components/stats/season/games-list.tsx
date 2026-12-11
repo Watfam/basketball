@@ -120,11 +120,11 @@ function Detail({ g, base, teamName }: { g: GameSummary; base: string; teamName:
           Open this game
         </Link>
         <div className="flowchips">
-          <span>What drove it</span>
-          <span>Team numbers</span>
-          <span>Box score</span>
-          <span>Game flow</span>
-          <span>Shots</span>
+          <Link href={`${base}/games/${g.key}#why`}>What drove it</Link>
+          <Link href={`${base}/games/${g.key}#team`}>Team numbers</Link>
+          <Link href={`${base}/games/${g.key}#box`}>Box score</Link>
+          <Link href={`${base}/games/${g.key}#flow`}>Game flow</Link>
+          <Link href={`${base}/games/${g.key}#shots`}>Shots</Link>
         </div>
       </div>
       {!g.timed && <p className="fn">This game was tracked without a clock, so it has no minutes, plus-minus, lineups, rotation or dry spells.</p>}

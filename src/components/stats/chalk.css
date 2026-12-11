@@ -394,7 +394,9 @@
 .hl .btn.link{display:inline-flex;align-items:center;text-decoration:none;background:var(--ink);color:var(--surface)}
 .hl .btn.link:hover{background:var(--ink-hover)}
 .hl .flowchips{display:flex;gap:6px;flex-wrap:wrap}
-.hl .flowchips span{font:800 10.5px var(--body);letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--line2);padding:5px 9px;color:var(--dim);background:var(--raised)}
+.hl .flowchips span,.hl .flowchips a{font:800 10.5px var(--body);letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--line2);padding:5px 9px;color:var(--dim);background:var(--raised)}
+.hl .flowchips a{text-decoration:none}
+.hl .flowchips a:hover{color:var(--ink);border-color:var(--ink)}
 .hl .qbars{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:14px 12px 16px}
 .hl .qb, .hl a.qb{text-align:left;background:none;border:0;border-top:3px solid var(--ink);padding:6px 0 0;font:inherit;color:inherit}
 .hl .qb .q{font:800 10.5px var(--body);letter-spacing:.14em;color:var(--mute)}
