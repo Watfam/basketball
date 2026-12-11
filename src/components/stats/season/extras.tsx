@@ -249,7 +249,7 @@ export function UsageScatter({ map, base }: { map: UsageMap; base: string }) {
   const dots = [...map.dots].sort((a, b) => b.shots - a.shots);
   return (
     <Section id="pl-us" title="Who should shoot" note="Shots taken against points per shot. Above the dashed line a player returns more than the team does.">
-      <div className="panel">
+      <div className="panel scat-grid">
         <svg className="fluid scat" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Shots taken against points per shot, one dot per player">
           {yt.map((v) => (
             <g key={v}>

@@ -124,6 +124,7 @@ function Detail({ g, base, teamName }: { g: GameSummary; base: string; teamName:
           <Link href={`${base}/games/${g.key}#team`}>Team numbers</Link>
           <Link href={`${base}/games/${g.key}#box`}>Box score</Link>
           <Link href={`${base}/games/${g.key}#flow`}>Game flow</Link>
+          {g.hasClosing && <Link href={`${base}/games/${g.key}#closing`}>Closing</Link>}
           <Link href={`${base}/games/${g.key}#shots`}>Shots</Link>
         </div>
       </div>

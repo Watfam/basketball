@@ -4,8 +4,8 @@ import { Jt } from "../season/jt";
 import { sg, tone } from "../season/format";
 
 const W = 360;
-const H = 150;
-const PAD = { l: 34, r: 12, t: 12, b: 34 };
+const H = 160;
+const PAD = { l: 34, r: 12, t: 12, b: 44 };
 
 const clock = (c: number) => `${Math.floor(c / 60)}:${String(Math.round(c % 60)).padStart(2, "0")}`;
 
@@ -39,7 +39,7 @@ function Trace({ c, usName, oppName }: { c: Closing; usName: string; oppName: st
       ))}
       <path d={d} className="line" />
       {c.tovAt.map((t, i) => (
-        <rect key={i} x={x(t.c) - 1.5} y={base + 20} width={3} height={7} className={t.side === 0 ? "tu" : "to"} />
+        <rect key={i} x={x(t.c) - 1.5} y={base + 20} width={3} height={6} className={t.side === 0 ? "tu" : "to"} />
       ))}
       <text x={PAD.l} y={H - 1} className="ax t">
         Turnovers: {usName} orange, {oppName} blue
@@ -77,6 +77,7 @@ export function ClosingSection({ c, usName, oppName }: { c: Closing; usName: str
           </small>
         </div>
       </dl>
+      <div className="cl-grid">
       <div className="panel" style={{ padding: "8px 0 0" }}>
         <Trace c={c} usName={usName} oppName={oppName} />
       </div>
@@ -114,6 +115,7 @@ export function ClosingSection({ c, usName, oppName }: { c: Closing; usName: str
           </table>
         </div>
       )}
+      </div>
       <p className="fn">The last five minutes of regulation. The line is our lead after each score; above the middle we are ahead. Filled dots are made free throws, hollow dots are misses.</p>
     </>
   );

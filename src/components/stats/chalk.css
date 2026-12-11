@@ -561,3 +561,11 @@
 .hl details.rematch .rm{margin:0 0 14px}
 .hl details.rematch .rm h3{margin:6px 0 6px;font:400 17px/1 var(--display);letter-spacing:.04em;text-transform:uppercase}
 .hl details.rematch .rm th.hd a{color:inherit}
+
+/* Charts are drawn in a 360-wide box; cap them so text stays near its drawn size, and use the spare width on wide screens */
+.hl .scat, .hl .cl-trace{max-width:480px}
+.hl .scat-grid, .hl .cl-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px 24px;align-items:start}
+.hl .scat-grid .story{margin:0}
+@media (min-width:900px){
+  .hl .scat-grid, .hl .cl-grid{grid-template-columns:minmax(0,480px) minmax(0,1fr)}
+}

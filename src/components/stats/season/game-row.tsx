@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { GameAnalysis, StatLine } from "@/lib/stats/game";
 import { killShotsOf } from "@/lib/stats/team-stats";
+import { closingOf } from "@/lib/stats/closing";
 import { dlabel, marginTrace, side, sg, tint } from "./format";
 
 /** The few numbers a game row and its detail need, small enough to hand to a client component. */
@@ -12,6 +13,8 @@ export interface GameSummary {
   date: string | null;
   overtime: boolean;
   timed: boolean;
+  /** The game reaches the last five minutes of Q4, so it has a Closing section. */
+  hasClosing: boolean;
   us: number;
   opp: number;
   qus: number[];
@@ -35,6 +38,7 @@ export function summarize(g: GameAnalysis): GameSummary {
     date: g.date,
     overtime: g.overtime,
     timed: g.log.hasClock,
+    hasClosing: closingOf(g) !== null,
     us: g.us,
     opp: g.opp,
     qus: g.quarters.us,
