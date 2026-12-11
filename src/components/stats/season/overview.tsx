@@ -2,9 +2,12 @@ import Link from "next/link";
 import type { SeasonAnalysis } from "@/lib/stats/season";
 import { seasonInsights } from "@/lib/stats/insights";
 import { KILL_SHOT, killShots, teamProfile } from "@/lib/stats/team-stats";
+import { closingSeason } from "@/lib/stats/closing";
+import { turnoverLedger } from "@/lib/stats/extras";
 import { Term } from "../term";
 import { GameRowBody, summarize } from "./game-row";
 import { PlayerCard } from "./player-card";
+import { ClosingTime, TurnoverLedger } from "./extras";
 import { Section, tabHref } from "./section";
 import { c1, dlabel, sg1, tone } from "./format";
 
@@ -29,6 +32,8 @@ export function Overview({ season, base, teamName }: { season: SeasonAnalysis; b
   const insights = seasonInsights(season).map((i) => ({ ...i, text: i.text.replace("the Quarters tab", "the Periods tab") }));
   const kills = killShots(season.games);
   const prof = teamProfile(season);
+  const closing = closingSeason(season.games);
+  const ledger = turnoverLedger(season.games);
   const newest = [...season.games].reverse();
   const qa = season.quarterAvg;
   const qmax = Math.max(1, ...qa.us, ...qa.opp);
@@ -224,6 +229,9 @@ export function Overview({ season, base, teamName }: { season: SeasonAnalysis; b
           <Term k="killshot">{kills.for} for us</Term>, {kills.against} against, across {kills.gamesWith} {kills.gamesWith === 1 ? "game" : "games"}. Tap one to open that game.
         </p>
       </Section>
+
+      <ClosingTime data={closing} base={base} />
+      <TurnoverLedger data={ledger} base={base} />
 
       <Section id="ov-pl" title="Players to know" note="The top scorers. Full table and cards are in Players.">
         <div className="four">

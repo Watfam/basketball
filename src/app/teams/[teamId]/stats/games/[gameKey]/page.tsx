@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { loadTeamStats } from "@/lib/stats/load";
 import { checkAgainstBox } from "@/lib/stats/validate";
 import { droughtsOf } from "@/lib/stats/droughts";
+import { closingOf } from "@/lib/stats/closing";
 import { KILL_SHOT, killShotsOf } from "@/lib/stats/team-stats";
 import { PageHeader, HeaderLink } from "@/components/ui/page-header";
 import { DeleteGame } from "@/components/stats/delete-game";
@@ -43,6 +44,7 @@ export default async function GameStatsPage({ params }: { params: Promise<{ team
       : g.timed
         ? "This game was tracked without a game clock, so charts follow the order of events. Player minutes come from the box score."
         : "This game was tracked without a game clock and no box score was added, so charts follow the order of events and there are no minutes. Re-import with the box score to add them.",
+    closing: closingOf(g),
     facts: {
       biggestLead: g.biggestLead,
       leadChanges: g.leadChanges,

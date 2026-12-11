@@ -14,6 +14,7 @@ import { Box } from "./box";
 import { GameChart, type Mode } from "./chart";
 import { Find, type FindTab, type RunFilter } from "./find";
 import { Plays } from "./plays";
+import { ClosingSection } from "./closing";
 
 const MAX_PICK = 5;
 const JUMPS: [string, string][] = [
@@ -21,6 +22,7 @@ const JUMPS: [string, string][] = [
   ["team", "Team"],
   ["box", "Box score"],
   ["flow", "Game flow"],
+  ["closing", "Closing"],
   ["shots", "Shots"],
 ];
 
@@ -296,7 +298,7 @@ export function GameView({ data, teamName, children }: { data: GameData; teamNam
           </button>
         )}
         <div className="jump">
-          {JUMPS.map(([id, label]) => (
+          {JUMPS.filter(([id]) => id !== "closing" || data.closing).map(([id, label]) => (
             <a key={id} href={`#${id}`} className={active === id ? "on" : undefined}>
               {label}
             </a>
@@ -362,6 +364,12 @@ export function GameView({ data, teamName, children }: { data: GameData; teamNam
         <SubHead title="Plays" note="Tap any line to move the chart there." />
         <Plays m={m} endSec={endSec} onJump={jumpToPlay} />
       </Section>
+
+      {data.closing && (
+        <Section id="closing" title="Closing time" note="The last five minutes of the fourth quarter.">
+          <ClosingSection c={data.closing} usName={abbr(usName)} oppName={abbr(oppName)} />
+        </Section>
+      )}
 
       <Section id="shots" title="Shots" note={shotNote}>
         <ShotsView shots={shotList} players={explorerPlayers} games={explorerGames} usName={usName} oppName={oppName} hidePeriod />

@@ -1,6 +1,7 @@
 import type { FlowPoint, Run, StatLine } from "@/lib/stats/game";
 import type { GameLog } from "@/lib/stats/types";
 import type { Drought } from "@/lib/stats/droughts";
+import type { Closing } from "@/lib/stats/closing";
 import { buildTimeline, findLineup, posAt, spanByEvents, spanBySeconds, windowStats, type Mix, type Span, type Timeline, type WindowStats } from "@/lib/stats/timeline";
 import type { PeriodId } from "@/lib/stats/periods";
 import { clamp } from "../season/format";
@@ -21,6 +22,8 @@ export interface GameData {
   eyebrow: string;
   trust: { ok: boolean; text: string } | null;
   note: string | null;
+  /** The last five minutes of regulation; null when the game has no clock or is too short. */
+  closing: Closing | null;
   facts: { biggestLead: { us: number; opp: number }; leadChanges: number; ties: number; timeAhead: { us: number; opp: number } | null; kills: { us: number; opp: number }; killShot: number };
 }
 

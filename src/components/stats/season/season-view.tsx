@@ -10,7 +10,10 @@ import { fix, pct, signed } from "@/lib/stats/derive";
 import { playersByPeriod, teamByPeriod } from "@/lib/stats/periods";
 import { fmtDate } from "@/components/stats/ui";
 import { Term } from "@/components/stats/term";
+import { ftSplit, luckCounts, rematches, usageMap } from "@/lib/stats/extras";
 import { ShotsView } from "./shots-view";
+import { AtTheLine, RematchCompare, UsageScatter } from "./extras";
+import { ShotLuck } from "./shot-luck";
 import { PeriodsView } from "./periods";
 import { LineupsView } from "./lineups";
 import { SeasonChrome, normalizeTab } from "./chrome";
@@ -85,6 +88,7 @@ export function SeasonView({ base, teamName, season, sp }: { base: string; teamN
             <p className="note">Tap a game for its line score and what happened, then open the game page for the score, what drove it, team numbers, box score, flow and shots.</p>
           </div>
           <GamesList games={[...season.games].reverse().map(summarize)} base={base} teamName={teamName} />
+          <RematchCompare data={rematches(season.games)} base={base} />
         </section>
       )}
 
@@ -130,6 +134,7 @@ export function SeasonView({ base, teamName, season, sp }: { base: string; teamN
           ...cols.map((c) => ({ id: c.id, label: PERIOD_LABEL[c.id] ?? c.label, rows: withHref(playersByPeriod(inScope, c.id)), team: c.us, opp: c.opp })),
         ];
         const prof = sitOn ? teamProfile(view) : null;
+        const usage = usageMap(view.players, view.team);
         return (
           <>
             <Section
@@ -229,6 +234,14 @@ export function SeasonView({ base, teamName, season, sp }: { base: string; teamN
                 </Section>
               </div>
             )}
+            <div className="tv-hide">
+              <AtTheLine data={ftSplit(view.games)} base={base} />
+            </div>
+            {usage && (
+              <div className="tv-hide">
+                <UsageScatter map={usage} base={base} />
+              </div>
+            )}
           </>
         );
       })()}
@@ -237,9 +250,12 @@ export function SeasonView({ base, teamName, season, sp }: { base: string; teamN
         const shotGames = situationGames(inScope, situation);
         const allShots = shotGames.flatMap((g) => g.shots);
         return (
-          <Section id="sh" first title="Shots" note={`${allShots.length} shots across ${shotGames.length} games${sitOn ? `, ${describeSituation(situation)}` : ""}. Opponent shots are located but not tied to a player.`}>
-            <ShotsView key={`${keys.join(",")}|${situation.importance}|${situation.lead}`} shots={allShots} players={explorerPlayers} games={explorerGames} usName={teamName} oppName="Opponents" />
-          </Section>
+          <>
+            <Section id="sh" first title="Shots" note={`${allShots.length} shots across ${shotGames.length} games${sitOn ? `, ${describeSituation(situation)}` : ""}. Opponent shots are located but not tied to a player.`}>
+              <ShotsView key={`${keys.join(",")}|${situation.importance}|${situation.lead}`} shots={allShots} players={explorerPlayers} games={explorerGames} usName={teamName} oppName="Opponents" />
+            </Section>
+            <ShotLuck counts={luckCounts(allShots)} games={shotGames.length} />
+          </>
         );
       })()}
     </main>

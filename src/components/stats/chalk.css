@@ -534,3 +534,30 @@
 .hl details.more .more-b{display:grid;gap:10px}
 .hl details.more .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .hl details.more .lbl{margin:0 4px 0 0}
+
+/* Closing time, who should shoot, shot luck, played-twice compare */
+.hl .scat .gl, .hl .cl-trace .gl{stroke:var(--line);stroke-width:1}
+.hl .scat .ax, .hl .cl-trace .ax{font:700 9.5px var(--body);fill:var(--mute);font-variant-numeric:tabular-nums}
+.hl .scat .ax.t, .hl .cl-trace .ax.t{font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-size:8.5px}
+.hl .scat .avg{stroke:var(--ink);stroke-width:1.2;stroke-dasharray:5 4}
+.hl .scat .dot{fill:var(--us);stroke:var(--surface);stroke-width:1.5}
+.hl .scat .dot.sm{fill:var(--surface);stroke:var(--us);stroke-width:1.5;stroke-dasharray:3 2}
+.hl .scat .jn{font:400 12px var(--display);fill:var(--surface);pointer-events:none;letter-spacing:.02em}
+.hl .scat .jn.sm{fill:var(--us-ink)}
+.hl .scat a:hover .dot{stroke:var(--ink)}
+.hl .cl-trace .ahead{fill:var(--good-soft);opacity:.55}
+.hl .cl-trace .behind{fill:var(--bad-soft);opacity:.55}
+.hl .cl-trace .zero{stroke:var(--ink);stroke-width:1}
+.hl .cl-trace .line{fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round}
+.hl .cl-trace .tu{fill:var(--us)}
+.hl .cl-trace .to{fill:var(--them)}
+.hl .ftdots{display:inline-flex;gap:4px;vertical-align:middle}
+.hl .ftdots i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--ink);box-sizing:border-box}
+.hl .ftdots i.m{background:var(--ink)}
+.hl .bl{display:inline-flex;align-items:center;gap:2px;font-weight:700}
+.hl .bl input{width:44px;font:inherit;text-align:right;padding:3px 4px;border:1px solid var(--line2);border-radius:2px;background:var(--surface);color:var(--ink)}
+.hl details.rematch{margin:18px 0 0;border-top:3px solid var(--ink);padding:0 0 4px}
+.hl details.rematch>summary{padding:12px 0;font:400 21px/1 var(--display);letter-spacing:.04em;color:var(--ink)}
+.hl details.rematch .rm{margin:0 0 14px}
+.hl details.rematch .rm h3{margin:6px 0 6px;font:400 17px/1 var(--display);letter-spacing:.04em;text-transform:uppercase}
+.hl details.rematch .rm th.hd a{color:inherit}
