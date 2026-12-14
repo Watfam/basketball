@@ -63,3 +63,11 @@ export function addDefense(frames: Frame[], id: DefenseId): Frame[] {
     return { ...f, defense: [...f.defense, { id, man, coverage: "manual" as const, manualPos: pos }] };
   });
 }
+
+/** One defender on every offensive player, in every frame: X1 on O1, X2 on O2 and so on. Where they stand comes from the coverage, so they sit goal-side of their man and follow him through the play. */
+export function matchDefense(frames: Frame[]): Frame[] {
+  return frames.map((f) => ({
+    ...f,
+    defense: f.offense.map((o) => ({ id: `X${o.id.slice(1)}` as DefenseId, man: o.id, coverage: "auto" as const })),
+  }));
+}

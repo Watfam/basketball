@@ -1,0 +1,162 @@
+"use client";
+
+import { LINE_COLOR_HEX } from "@/components/plays/play-court";
+import { haptic } from "@/lib/haptics";
+import { DEFENSE_LINE_TYPES, LINE_TYPE_NAME } from "@/lib/plays/marks";
+import { effectiveStep, isTimed, stepsOf, type Lag } from "@/lib/plays/sequence";
+import type { DrawnLine, LineType } from "@/lib/plays/types";
+
+const OFFENSE_TYPES: LineType[] = ["cut", "dribble", "pass", "screen", "handoff", "shot"];
+
+function Chip({ active, onClick, children, label }: { active: boolean; onClick: () => void; children: React.ReactNode; label?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        haptic("tap");
+        onClick();
+      }}
+      aria-pressed={active}
+      aria-label={label}
+      className={`flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full border px-2.5 text-[11px] font-extrabold transition-colors ${
+        active ? "border-accent bg-accent/10 text-accent" : "border-line-strong text-foreground-mute hover:text-foreground-dim"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-11 shrink-0 text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">{label}</span>
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">{children}</div>
+    </div>
+  );
+}
+
+/** Everything a coach can change about one line after it is drawn: what it is, when it plays, and its shape. */
+export function LineInspector({
+  line,
+  lines,
+  onType,
+  onStep,
+  onLag,
+  onStraighten,
+  onDelete,
+  onClose,
+}: {
+  line: DrawnLine;
+  lines: DrawnLine[];
+  onType: (type: LineType) => void;
+  onStep: (step: number | "new") => void;
+  onLag: (lag: 0 | Lag) => void;
+  onStraighten: () => void;
+  onDelete: () => void;
+  onClose: () => void;
+}) {
+  const types = line.color === "defense" ? DEFENSE_LINE_TYPES : OFFENSE_TYPES;
+  const list = types.includes(line.type) ? types : [line.type, ...types];
+  const timed = isTimed(line);
+  const steps = stepsOf(lines);
+  const step = effectiveStep(lines, line);
+  const top = Math.max(1, ...steps);
+  const lag = line.lag ?? 0;
+
+  return (
+    <div className="shrink-0 space-y-1 border-t border-line bg-raised px-3 py-2">
+      <div className="flex items-center gap-2">
+        <span className="flex items-center gap-1.5 text-xs font-bold text-foreground-dim">
+          <span className="h-2.5 w-2.5 rounded-full" style={{ background: LINE_COLOR_HEX[line.color] }} />
+          {LINE_TYPE_NAME[line.type]}
+        </span>
+        <div className="ml-auto flex items-center gap-1">
+          {line.points.length > 2 && (
+            <button
+              type="button"
+              onClick={() => {
+                haptic("tap");
+                onStraighten();
+              }}
+              className="rounded-full border border-line-strong px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-foreground-dim hover:border-accent hover:text-accent"
+            >
+              Straighten
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onDelete}
+            aria-label="Delete this line"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-foreground-mute hover:text-danger"
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M3 6h18" />
+              <path d="M8 6V4h8v2" />
+              <path d="M19 6l-1 14H6L5 6" />
+            </svg>
+          </button>
+          <button type="button" onClick={onClose} aria-label="Done with this line" className="flex h-8 w-8 items-center justify-center rounded-full text-foreground-mute hover:text-foreground">
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <Row label="Type">
+        {list.map((t) => (
+          <Chip key={t} active={line.type === t} onClick={() => onType(t)}>
+            {LINE_TYPE_NAME[t]}
+          </Chip>
+        ))}
+      </Row>
+      {timed && (
+        <>
+          <Row label="Step">
+            {Array.from({ length: top }, (_, i) => i + 1).map((n) => (
+              <Chip key={n} active={step === n} onClick={() => onStep(n)} label={`Play on step ${n}`}>
+                {n}
+              </Chip>
+            ))}
+            <Chip active={false} onClick={() => onStep("new")}>
+              + New step
+            </Chip>
+          </Row>
+          <Row label="Starts">
+            <Chip active={lag === 0} onClick={() => onLag(0)}>
+              With the step
+            </Chip>
+            <Chip active={lag === 0.25} onClick={() => onLag(0.25)}>
+              ¼ in
+            </Chip>
+            <Chip active={lag === 0.5} onClick={() => onLag(0.5)}>
+              ½ in
+            </Chip>
+          </Row>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Shown when several lines are picked: set how they run relative to each other. */
+export function PickBar({ count, onTogether, onOrder, onClear }: { count: number; onTogether: () => void; onOrder: () => void; onClear: () => void }) {
+  const ready = count >= 2;
+  const btn = "rounded-full border border-line-strong px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wide disabled:opacity-35";
+  return (
+    <div className="flex shrink-0 items-center gap-2 border-t border-line bg-raised px-3 py-2">
+      <span className="text-xs font-bold text-foreground-dim">{count === 0 ? "Tap lines to pick them" : `${count} picked`}</span>
+      <div className="ml-auto flex items-center gap-1.5">
+        <button type="button" disabled={!ready} onClick={onTogether} className={`${btn} text-foreground-dim enabled:hover:border-accent enabled:hover:text-accent`}>
+          Run together
+        </button>
+        <button type="button" disabled={!ready} onClick={onOrder} className={`${btn} text-foreground-dim enabled:hover:border-accent enabled:hover:text-accent`}>
+          In the order I tapped
+        </button>
+        <button type="button" onClick={onClear} className={`${btn} text-foreground-mute`}>
+          Clear
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -1,7 +1,8 @@
 import { findMovementLine } from "./frames";
 import { lerp, pointAlongPath, type Point } from "./geometry";
-import { BALL_LINE_TYPES, MOVE_LINE_TYPES } from "./marks";
+import { BALL_LINE_TYPES, DEFENSE_MOVE_LINE_TYPES, OFFENSE_MOVE_LINE_TYPES } from "./marks";
 import { resolveDefense } from "./resolve";
+import { hasExplicitTiming, timeWindow } from "./sequence";
 import type { Frame } from "./types";
 
 /** Nominal (unscaled by speed) durations from the spec. */
@@ -66,21 +67,6 @@ function windowed(raw: number, start: number, end: number): number {
 }
 
 /**
- * The sub-window of the transition that beat `beat` gets, given the full set of beats actually in
- * play this step. Consecutive beats overlap by half a beat's width so the motion reads as one
- * continuous action rather than stop-and-go — the same idea as the old fixed move-then-pass split,
- * generalized from exactly two slots to however many beats are actually used.
- */
-function beatWindow(beat: number, allBeats: number[]): [number, number] {
-  const sorted = [...new Set(allBeats)].sort((a, b) => a - b);
-  const k = sorted.length;
-  if (k <= 1) return [0, 1];
-  const i = sorted.indexOf(beat);
-  const span = 1 / (k + 0.5);
-  return [i * span, Math.min(1, (i + 1.5) * span)];
-}
-
-/**
  * The frame to render at a point in the transition from `from` to `to`: a player glides along the
  * path he arrived on (his drawn line) if `to` recorded one, otherwise a straight interpolation; a
  * formula-driven defender is passed through unchanged so his coverage keeps reacting live to the
@@ -97,7 +83,6 @@ function beatWindow(beat: number, allBeats: number[]): [number, number] {
  * defaults to beat 1 (the front of the step) except an untagged pass, which still defaults to right
  * after whatever's moving, matching the plain two-slot behavior when nothing is tagged at all.
  */
-const MOVE_TYPES = MOVE_LINE_TYPES;
 
 export function interpolateFrame(from: Frame, to: Frame, rawT: number): { frame: Frame; ballOverride?: Point } {
   // `arrivals`/`ballArrival` are the fast path — set automatically by nextFrame() for anything built
@@ -111,27 +96,27 @@ export function interpolateFrame(from: Frame, to: Frame, rawT: number): { frame:
   const fromDefResolved = resolveDefense(from);
 
   const offensePaths = new Map<string, Point[]>();
-  const offenseBeats = new Map<string, number>();
+  const offenseSlots = new Map<string, { step: number; lag: number }>();
   for (const o of to.offense) {
     const fromPos = from.offense.find((f) => f.id === o.id)?.pos;
-    const line = fromPos ? findMovementLine(from.lines, to.lines, MOVE_TYPES, fromPos, o.pos) : undefined;
+    const line = fromPos ? findMovementLine(from.lines, to.lines, OFFENSE_MOVE_LINE_TYPES, fromPos, o.pos) : undefined;
     const path = line?.points ?? to.arrivals?.[o.id];
     if (path) {
       offensePaths.set(o.id, path);
-      offenseBeats.set(o.id, line?.beat ?? 1);
+      offenseSlots.set(o.id, { step: line?.beat ?? 1, lag: line?.lag ?? 0 });
     }
   }
 
   const defensePaths = new Map<string, Point[]>();
-  const defenseBeats = new Map<string, number>();
+  const defenseSlots = new Map<string, { step: number; lag: number }>();
   for (const d of from.defense) {
     const toDef = to.defense.find((x) => x.id === d.id);
     const fromPos = fromDefResolved.find((r) => r.id === d.id)?.pos;
-    const line = toDef?.coverage === "manual" && toDef.manualPos && fromPos ? findMovementLine(from.lines, to.lines, MOVE_TYPES, fromPos, toDef.manualPos) : undefined;
+    const line = toDef?.coverage === "manual" && toDef.manualPos && fromPos ? findMovementLine(from.lines, to.lines, DEFENSE_MOVE_LINE_TYPES, fromPos, toDef.manualPos) : undefined;
     const path = line?.points ?? to.arrivals?.[d.id];
     if (path) {
       defensePaths.set(d.id, path);
-      defenseBeats.set(d.id, line?.beat ?? 1);
+      defenseSlots.set(d.id, { step: line?.beat ?? 1, lag: line?.lag ?? 0 });
     }
   }
 
@@ -148,7 +133,7 @@ export function interpolateFrame(from: Frame, to: Frame, rawT: number): { frame:
       return fromPos ? fromPos.x !== o.pos.x || fromPos.y !== o.pos.y : false;
     }) || defensePaths.size > 0;
 
-  const anyExplicitBeat = [...from.lines, ...to.lines].some((l) => l.beat !== undefined);
+  const anyExplicitBeat = hasExplicitTiming([...from.lines, ...to.lines]);
 
   let moveT: number;
   let ballT: number;
@@ -164,14 +149,21 @@ export function interpolateFrame(from: Frame, to: Frame, rawT: number): { frame:
     offenseT = () => moveT;
     defenseT = () => moveT;
   } else {
-    const movementBeats = [...offenseBeats.values(), ...defenseBeats.values()];
-    const defaultBallBeat = movementBeats.length ? Math.max(...movementBeats) + 1 : 1;
-    const ballBeat = ballLine?.beat ?? defaultBallBeat;
-    const allBeats = hasBallMove ? [...movementBeats, ballBeat] : movementBeats;
-    offenseT = (id) => windowed(rawT, ...beatWindow(offenseBeats.get(id) ?? 1, allBeats));
-    defenseT = (id) => windowed(rawT, ...beatWindow(defenseBeats.get(id) ?? 1, allBeats));
+    const movement = [...offenseSlots.values(), ...defenseSlots.values()];
+    const defaultBallStep = movement.length ? Math.max(...movement.map((m) => m.step)) + 1 : 1;
+    const ballSlot = { step: ballLine?.beat ?? defaultBallStep, lag: ballLine?.lag ?? 0 };
+    const all = hasBallMove ? [...movement, ballSlot] : movement;
+    const first = { step: 1, lag: 0 };
+    offenseT = (id) => {
+      const slot = offenseSlots.get(id) ?? first;
+      return windowed(rawT, ...timeWindow(slot.step, slot.lag, all));
+    };
+    defenseT = (id) => {
+      const slot = defenseSlots.get(id) ?? first;
+      return windowed(rawT, ...timeWindow(slot.step, slot.lag, all));
+    };
     moveT = ease(rawT); // only reached by a plain lerp fallback below (no drawn path at all to sequence)
-    ballT = windowed(rawT, ...beatWindow(ballBeat, allBeats));
+    ballT = windowed(rawT, ...timeWindow(ballSlot.step, ballSlot.lag, all));
   }
 
   const offense = to.offense.map((o) => {

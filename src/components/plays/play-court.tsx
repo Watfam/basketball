@@ -2,17 +2,18 @@
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { Region } from "@/lib/plays/bounds";
-import { distance, length, simplifyPath, smoothPath, sub, trimEnd, unit, zigzagAlongPath, type Point } from "@/lib/plays/geometry";
+import { distance, length, pointAlongPath, simplifyPath, smoothPath, sub, trimEnd, unit, zigzagAlongPath, type Point } from "@/lib/plays/geometry";
 import { resolveDefense } from "@/lib/plays/resolve";
-import { LABEL_FONT, labelAt, labelBox, labelCaption, lineTag, lineTrimFor, snapToHoop } from "@/lib/plays/marks";
+import { LABEL_FONT, defenseStroke, isDefenseLine, labelAt, labelBox, labelCaption, lineTag, lineTrimFor, snapToHoop } from "@/lib/plays/marks";
+import { snapToSpot } from "@/lib/plays/spots";
 import { COURT_LENGTH, COURT_WIDTH, DEFENDED_HOOP, type DefenseId, type DrawnLine, type Frame, type FrameLabel, type LineType, type OffenseId } from "@/lib/plays/types";
 
-export type Tool = "move" | "pass" | "handoff" | "cut" | "dribble" | "screen" | "shot" | "label" | "sub" | "erase";
+export type Tool = "move" | LineType | "label" | "sub" | "erase";
 
 /** Pressing one of these on a player drags him along; the rest (ball and shot lines) leave him standing. */
-const DRAG_PLAYER_TOOLS: Tool[] = ["cut", "dribble", "screen"];
+const DRAG_PLAYER_TOOLS: Tool[] = ["cut", "dribble", "screen", "slide", "closeout", "trap", "help", "recover"];
 
-const LINE_COLOR_HEX = { offense: "#dc2626", defense: "#1e3a8a", black: "#111827" } as const;
+export const LINE_COLOR_HEX = { offense: "#dc2626", defense: "#1e3a8a", black: "#111827" } as const;
 const OFFENSE_FILL = "#dc2626";
 const DEFENSE_FILL = "#17306b";
 const DEFENSE_NUMBER = "#F2B705";
@@ -32,6 +33,10 @@ const LIFT_FEET = 3.4;
 const TAP_SLOP = 0.6; // feet of finger movement that still counts as a tap, not a drag
 /** How far (in feet) a point can sit off the simplified path and still get dropped — small enough to keep a real bend, large enough that ordinary finger/mouse jitter in an intended-straight drag never survives. */
 const SIMPLIFY_EPSILON = 1.2;
+/** Two taps on the same bend point inside this long remove it. */
+const DOUBLE_TAP_MS = 380;
+/** A segment shorter than this gets no add-a-bend handle: it would sit on top of its own end handles. */
+const MIN_BEND_SEGMENT = 5;
 
 function clientToCourt(svg: SVGSVGElement, clientX: number, clientY: number): Point {
   const pt = svg.createSVGPoint();
@@ -148,29 +153,33 @@ function ArrowDefs() {
 // the line layer — an arrowhead placed right at the destination is really there, just invisible
 // under an opaque circle. Trimming the path back first is what makes the arrow (or the screen's
 // T-bar) actually show up next to the token instead of vanishing underneath it.
-function LinePath({ line, selected }: { line: DrawnLine; selected?: boolean }) {
+function LinePath({ line, selected, step, picked }: { line: DrawnLine; selected?: boolean; step?: number; picked?: boolean }) {
   const color = LINE_COLOR_HEX[line.color];
   const trimmed = trimEnd(line.points, lineTrimFor(line.type));
   const tag = lineTag(line);
   const start = trimmed[0];
   const end = trimmed[trimmed.length - 1];
 
-  const halo = selected ? (
-    <path d={line.type === "dribble" ? zigzagAlongPath(trimmed) : smoothPath(trimmed)} fill="none" stroke="#f2560a" strokeWidth={1.1} strokeLinecap="round" opacity={0.35} />
+  const halo = selected || picked ? (
+    <path d={line.type === "dribble" ? zigzagAlongPath(trimmed) : smoothPath(trimmed)} fill="none" stroke="#f2560a" strokeWidth={1.1} strokeLinecap="round" opacity={picked && !selected ? 0.55 : 0.35} />
   ) : null;
+  const badge = step !== undefined && trimmed.length > 1 ? <StepBadge step={step} pos={pointAlongPath(trimmed, 0.3)} color={color} /> : null;
 
   if (line.type === "dribble") {
     return (
       <g>
         {halo}
         <path d={zigzagAlongPath(trimmed)} fill="none" stroke={color} strokeWidth={0.35} strokeLinejoin="round" strokeLinecap="round" markerEnd={`url(#arrow-${line.color})`} />
+        {badge}
       </g>
     );
   }
 
   const d = smoothPath(trimmed);
-  const dash = line.type === "pass" ? "1.4 1.1" : line.type === "shot" ? "0.05 0.95" : undefined;
-  const marker = line.type === "pass" || line.type === "cut" || line.type === "handoff" || line.type === "shot" ? `url(#arrow-${line.color})` : undefined;
+  const def = defenseStroke(line.type);
+  const dash = def?.dash ? `${def.dash[0]} ${def.dash[1]}` : line.type === "pass" ? "1.4 1.1" : line.type === "shot" ? "0.05 0.95" : undefined;
+  const marker = def || line.type === "pass" || line.type === "cut" || line.type === "handoff" || line.type === "shot" ? `url(#arrow-${line.color})` : undefined;
+  const width = def ? def.width : line.type === "shot" ? 0.6 : line.type === "handoff" ? 0.5 : 0.35;
 
   let screenCap: React.ReactNode = null;
   if (line.type === "screen") {
@@ -185,9 +194,23 @@ function LinePath({ line, selected }: { line: DrawnLine; selected?: boolean }) {
   return (
     <g>
       {halo}
-      <path d={d} fill="none" stroke={color} strokeWidth={line.type === "shot" ? 0.6 : line.type === "handoff" ? 0.5 : 0.35} strokeDasharray={dash} strokeLinecap="round" markerEnd={marker} />
+      <path d={d} fill="none" stroke={color} strokeWidth={width} strokeDasharray={dash} strokeLinecap="round" markerEnd={marker} />
       {screenCap}
       {tag && <LineTag text={tag.text} pos={tag.pos} color={color} />}
+      {badge}
+    </g>
+  );
+}
+
+/** Which step a line plays on, so a coach can read the order straight off the court. */
+function StepBadge({ step, pos, color }: { step: number; pos: Point; color: string }) {
+  const text = Number.isInteger(step) ? String(step) : String(Math.floor(step) + 1);
+  return (
+    <g pointerEvents="none">
+      <circle cx={pos.x} cy={pos.y} r={1.05} fill="#fff" stroke={color} strokeWidth={0.3} />
+      <text x={pos.x} y={pos.y} textAnchor="middle" dominantBaseline="central" fontSize={1.35} fontWeight={900} fill={color}>
+        {text}
+      </text>
     </g>
   );
 }
@@ -276,6 +299,13 @@ export function PlayCourt({
   interactive = true,
   region,
   highlightId = null,
+  multiSelect = false,
+  pickedLineIds,
+  onToggleLine,
+  onRemoveLinePoint,
+  stepBadges,
+  snapSpots = false,
+  locked = false,
 }: {
   frame: Frame;
   tool: Tool;
@@ -308,6 +338,18 @@ export function PlayCourt({
   region?: Region;
   /** Follow one player: he keeps full color and gets a ring, everyone else fades back. For a kid learning one spot ("what does the 4 do here?") this is the whole point of the play viewer; null shows everyone normally. */
   highlightId?: OffenseId | DefenseId | null;
+  /** Move tool: tapping a line toggles it in the picked set instead of selecting just that one. */
+  multiSelect?: boolean;
+  pickedLineIds?: string[];
+  onToggleLine?: (id: string) => void;
+  /** Double-tapping a bend point of the selected line. */
+  onRemoveLinePoint?: (lineId: string, index: number) => void;
+  /** Line id to the step it plays on; lines missing from it show no badge. */
+  stepBadges?: Record<string, number>;
+  /** Line ends and dropped players land on the nearest named spot (wing, elbow, corner…) when one is close. */
+  snapSpots?: boolean;
+  /** Players stay put in Move: a tap still opens them, a drag does not carry them. */
+  locked?: boolean;
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const gesture = useRef<{
@@ -321,6 +363,7 @@ export function PlayCourt({
   const dragDrawGesture = useRef<{ kind: "offense" | "defense"; id: string; points: Point[] } | null>(null);
   const labelGesture = useRef<{ id: string; startClient: Point; startPos: Point; moved: boolean; drag: boolean } | null>(null);
   const placeGesture = useRef<Point | null>(null);
+  const lastBendTap = useRef<{ lineId: string; index: number; at: number } | null>(null);
   const [labelDrag, setLabelDrag] = useState<{ id: string; pos: Point } | null>(null);
   const [drawing, setDrawing] = useState<{ points: Point[] } | null>(null);
   const [dragEndpoint, setDragEndpoint] = useState<{ lineId: string; which: "start" | "end" | "mid"; index: number; insert: boolean; point: Point } | null>(null);
@@ -437,15 +480,18 @@ export function PlayCourt({
           return;
         }
       }
-      // A still-straight 2-point line has no interior point to grab yet — its dashed midpoint handle
-      // (see AddPointHandle) is where dragging inserts a real one, turning it curved on the spot.
-      if (selected.points.length === 2 && onEditLineMidpoint) {
-        const mid = midpoint(selected.points[0], selected.points[1]);
-        if (distance(p, mid) < HANDLE_HIT_R) {
-          lineGesture.current = { lineId: selected.id, which: "mid", index: 1, insert: true };
-          setDragEndpoint({ lineId: selected.id, which: "mid", index: 1, insert: true, point: mid });
-          tryCapture(svg, e.pointerId, false);
-          return;
+      // Every segment has a dashed midpoint handle (see AddPointHandle): dragging it inserts a real
+      // bend there, so a line can keep being reshaped after it already has curves.
+      if (onEditLineMidpoint) {
+        for (let i = 0; i < selected.points.length - 1; i++) {
+          if (distance(selected.points[i], selected.points[i + 1]) < MIN_BEND_SEGMENT) continue;
+          const mid = midpoint(selected.points[i], selected.points[i + 1]);
+          if (distance(p, mid) < HANDLE_HIT_R) {
+            lineGesture.current = { lineId: selected.id, which: "mid", index: i + 1, insert: true };
+            setDragEndpoint({ lineId: selected.id, which: "mid", index: i + 1, insert: true, point: mid });
+            tryCapture(svg, e.pointerId, false);
+            return;
+          }
         }
       }
     }
@@ -467,6 +513,10 @@ export function PlayCourt({
     }
 
     const tapped = nearestLine(p);
+    if (multiSelect && tapped) {
+      onToggleLine?.(tapped.id);
+      return;
+    }
     onSelectLine?.(tapped?.id ?? null);
   }
 
@@ -512,13 +562,14 @@ export function PlayCourt({
     if (!g) return;
     const scale = pxPerFoot(svg);
     const movedPx = Math.hypot(e.clientX - g.startClient.x, e.clientY - g.startClient.y);
+    if (locked) return;
     if (!g.moved && movedPx / scale > TAP_SLOP) {
       g.moved = true;
       onDragStateChange({ kind: g.kind, id: g.id });
     }
     if (g.moved) {
       const p = clientToCourt(svg, e.clientX, e.clientY);
-      onMovePlayer(g.id as OffenseId | DefenseId, p);
+      onMovePlayer(g.id as OffenseId | DefenseId, snapSpots ? snapToSpot(p) : p);
     }
   }
 
@@ -527,14 +578,14 @@ export function PlayCourt({
     const end = d.points[d.points.length - 1];
     // A shot ends on the rim, not on a player; everything else snaps to whoever it lands on.
     const snapEnd = tool === "shot" ? null : nearestPlayer(end);
-    const finalEnd = tool === "shot" ? snapToHoop(end) : snapEnd ? snapEnd.pos : end;
+    const finalEnd = tool === "shot" ? snapToHoop(end) : snapEnd ? snapEnd.pos : snapSpots ? snapToSpot(end) : end;
     // simplifyPath collapses a dead-straight (if slightly jittery) drag all the way to its own two
     // endpoints, and a genuinely curved one down to just its real bends — not one stored, individually
     // draggable point per ~0.6 ft sample, which is what made a real drag render jagged and left a
     // selected line with far more edit handles than anyone could actually grab and use.
     const points = simplifyPath([...d.points.slice(0, -1), finalEnd], SIMPLIFY_EPSILON);
     const startHit = nearestPlayer(d.points[0], DRAW_START_HIT_R);
-    const color: DrawnLine["color"] = startHit ? (startHit.kind === "offense" ? "offense" : "defense") : "black";
+    const color: DrawnLine["color"] = isDefenseLine(tool as LineType) ? "defense" : startHit ? (startHit.kind === "offense" ? "offense" : "defense") : "black";
     onAddLine({ type: tool as LineType, color, points });
   }
 
@@ -556,9 +607,9 @@ export function PlayCourt({
       if (dd.points.length >= 2) {
         const rawEnd = dd.points[dd.points.length - 1];
         const snapEnd = nearestPlayer(rawEnd, HIT_R, dd.id);
-        const finalEnd = snapEnd ? snapEnd.pos : rawEnd;
+        const finalEnd = snapEnd ? snapEnd.pos : snapSpots ? snapToSpot(rawEnd) : rawEnd;
         const points = simplifyPath([...dd.points.slice(0, -1), finalEnd], SIMPLIFY_EPSILON);
-        const color: DrawnLine["color"] = dd.kind === "offense" ? "offense" : "defense";
+        const color: DrawnLine["color"] = isDefenseLine(tool as LineType) || dd.kind === "defense" ? "defense" : "offense";
         onDragDrawPlayer?.(dd.id as OffenseId | DefenseId, finalEnd, { type: tool as LineType, color, points });
       }
       return;
@@ -594,9 +645,24 @@ export function PlayCourt({
         onEditLineEndpoint?.(lg.lineId, "start", snap ? snap.pos : p);
       } else if (lg.which === "end") {
         const snap = nearestPlayer(p);
-        onEditLineEndpoint?.(lg.lineId, "end", snap ? snap.pos : p);
+        onEditLineEndpoint?.(lg.lineId, "end", snap ? snap.pos : snapSpots ? snapToSpot(p) : p);
       } else {
-        onEditLineMidpoint?.(lg.lineId, lg.index, p, lg.insert);
+        const line = frame.lines.find((l) => l.id === lg.lineId);
+        const origin = line?.points[lg.index];
+        const isTap = !lg.insert && origin && distance(p, origin) < TAP_SLOP;
+        const prev = lastBendTap.current;
+        if (isTap) {
+          const now = e.timeStamp;
+          if (prev && prev.lineId === lg.lineId && prev.index === lg.index && now - prev.at < DOUBLE_TAP_MS) {
+            lastBendTap.current = null;
+            onRemoveLinePoint?.(lg.lineId, lg.index);
+          } else {
+            lastBendTap.current = { lineId: lg.lineId, index: lg.index, at: now };
+          }
+        } else {
+          lastBendTap.current = null;
+          onEditLineMidpoint?.(lg.lineId, lg.index, p, lg.insert);
+        }
       }
       setDragEndpoint(null);
       return;
@@ -644,15 +710,23 @@ export function PlayCourt({
                     : line.points.map((pt, i) => (i === index ? point : pt));
             live = { ...line, points };
           }
-          return <LinePath key={line.id} line={live} selected={tool === "move" && selectedLineId === line.id} />;
+          return (
+            <LinePath
+              key={line.id}
+              line={live}
+              selected={tool === "move" && selectedLineId === line.id}
+              picked={tool === "move" && !!pickedLineIds?.includes(line.id)}
+              step={stepBadges?.[line.id]}
+            />
+          );
         })}
       </g>
       {drawPreview && drawPreview.points.length > 1 && (
-        <LinePath line={{ id: "preview", type: tool as LineType, color: "black", points: drawPreview.points }} />
+        <LinePath line={{ id: "preview", type: tool as LineType, color: isDefenseLine(tool as LineType) ? "defense" : "black", points: drawPreview.points }} />
       )}
       {dragDrawPreview && dragDrawPreview.points.length > 1 && (
         <LinePath
-          line={{ id: "drag-preview", type: tool as LineType, color: dragDrawPreview.kind === "offense" ? "offense" : "defense", points: dragDrawPreview.points }}
+          line={{ id: "drag-preview", type: tool as LineType, color: isDefenseLine(tool as LineType) || dragDrawPreview.kind === "defense" ? "defense" : "offense", points: dragDrawPreview.points }}
         />
       )}
       {tool === "move" &&
@@ -666,12 +740,17 @@ export function PlayCourt({
           const endPt = dragEndpoint?.lineId === sel.id && dragEndpoint.which === "end" ? dragEndpoint.point : sel.points[sel.points.length - 1];
           const interiorHandles = sel.points.slice(1, -1).map((pt, i) => <LineHandle key={i + 1} point={pointAt(i + 1, pt)} color={color} />);
           const liveInsert = dragEndpoint?.lineId === sel.id && dragEndpoint.which === "mid" && dragEndpoint.insert ? dragEndpoint.point : null;
+          const bendHandles = liveInsert
+            ? [<LineHandle key="live" point={liveInsert} color={color} />]
+            : sel.points.slice(0, -1).flatMap((pt, i) =>
+                distance(pt, sel.points[i + 1]) < MIN_BEND_SEGMENT ? [] : [<AddPointHandle key={`add${i}`} point={midpoint(pt, sel.points[i + 1])} color={color} />],
+              );
           return (
             <g>
               <LineHandle point={startPt} color={color} />
               <LineHandle point={endPt} color={color} />
               {interiorHandles}
-              {sel.points.length === 2 && (liveInsert ? <LineHandle point={liveInsert} color={color} /> : <AddPointHandle point={midpoint(sel.points[0], sel.points[1])} color={color} />)}
+              {bendHandles}
             </g>
           );
         })()}

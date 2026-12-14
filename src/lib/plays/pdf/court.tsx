@@ -9,7 +9,7 @@
  */
 import { Circle, Defs, G, Line, Marker, Path, Rect, Svg, Text } from "@react-pdf/renderer";
 import { smoothPath, sub, trimEnd, unit, zigzagAlongPath, type Point } from "../geometry";
-import { LABEL_FONT, labelBox, labelCaption, lineTag, lineTrimFor } from "../marks";
+import { LABEL_FONT, defenseStroke, labelBox, labelCaption, lineTag, lineTrimFor } from "../marks";
 import { COURT_LENGTH, COURT_WIDTH, DEFENDED_HOOP, type DrawnLine, type Frame, type FrameLabel } from "../types";
 import { resolveDefense, type ResolvedDefender } from "../resolve";
 import type { Region } from "../bounds";
@@ -123,8 +123,9 @@ function LineShape({ line }: { line: DrawnLine }) {
   }
 
   const d = smoothPath(trimmed);
-  const dash = line.type === "pass" ? "1.6 1.3" : line.type === "shot" ? "0.05 1" : undefined;
-  const marker = line.type === "pass" || line.type === "cut" || line.type === "handoff" || line.type === "shot" ? `url(#arrow-${line.color})` : undefined;
+  const def = defenseStroke(line.type);
+  const dash = def?.dash ? `${def.dash[0]} ${def.dash[1]}` : line.type === "pass" ? "1.6 1.3" : line.type === "shot" ? "0.05 1" : undefined;
+  const marker = def || line.type === "pass" || line.type === "cut" || line.type === "handoff" || line.type === "shot" ? `url(#arrow-${line.color})` : undefined;
   const tag = lineTag(line);
 
   let screenCap = null;
@@ -140,7 +141,7 @@ function LineShape({ line }: { line: DrawnLine }) {
 
   return (
     <G>
-      <Path d={d} fill="none" stroke={color} strokeWidth={line.type === "shot" ? 0.7 : line.type === "handoff" ? 0.55 : 0.4} strokeDasharray={dash} strokeLinecap="round" markerEnd={marker} />
+      <Path d={d} fill="none" stroke={color} strokeWidth={def ? def.width + 0.05 : line.type === "shot" ? 0.7 : line.type === "handoff" ? 0.55 : 0.4} strokeDasharray={dash} strokeLinecap="round" markerEnd={marker} />
       {screenCap}
       {tag && <LineTag text={tag.text} pos={tag.pos} />}
     </G>

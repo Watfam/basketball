@@ -14,6 +14,8 @@ export type Formation = {
   category: "offense" | "defense";
   description: string;
   offense: { id: OffenseId; pos: Point }[];
+  /** Who starts with the ball, when the alignment implies one (an inbounder, say). */
+  ballHolder?: OffenseId;
   /** Only set for a defensive shell — the man assignment here is a formality (coverage is always "manual"); the shell's own shape is what the position teaches, not who guards whom. */
   defense?: { id: DefenseId; pos: Point; man: OffenseId }[];
 };
@@ -34,6 +36,28 @@ export const FORMATIONS: Formation[] = [
     category: "offense",
     description: "Five spots on the perimeter, the lane completely open for a drive or a cut.",
     offense: FIVE_OUT_OFFENSE,
+  },
+  {
+    id: "4-out-1-in",
+    name: "4-Out 1-In",
+    category: "offense",
+    description: "Four on the perimeter, one big on the block — the post gets the ball with room to work.",
+    offense: [o("O1", 25, 32), o("O2", 44.5, 21), o("O3", 5.5, 21), o("O4", 47, 3.5), o("O5", 19.5, 7)],
+  },
+  {
+    id: "1-4-high",
+    name: "1-4 High",
+    category: "offense",
+    description: "A point guard up top and four across the free-throw line extended — a quick, flat entry into the offense.",
+    offense: [o("O1", 25, 34), o("O2", 6, 19), o("O3", 19, 19), o("O4", 31, 19), o("O5", 44, 19)],
+  },
+  {
+    id: "press-break",
+    name: "Press break",
+    category: "offense",
+    description: "Full court: inbounder out of bounds, two safeties up to the sides, a middle man at half court, a deep outlet.",
+    offense: [o("O1", 25, 85.6), o("O2", 14, 72), o("O3", 36, 72), o("O4", 25, 60), o("O5", 25, 46)],
+    ballHolder: "O1",
   },
   {
     id: "horns",
@@ -135,7 +159,7 @@ export function formationFrame(formation: Formation, base: Frame): Frame {
     });
   }
 
-  const ballHolder = presentOffense.has(base.ballHolder) ? base.ballHolder : (offense[0]?.id ?? base.ballHolder);
+  const ballHolder = formation.ballHolder && presentOffense.has(formation.ballHolder) ? formation.ballHolder : presentOffense.has(base.ballHolder) ? base.ballHolder : (offense[0]?.id ?? base.ballHolder);
 
   return { offense, defense, ballHolder, lines: [], note: formation.description, arrivals: undefined, ballArrival: undefined };
 }

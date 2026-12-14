@@ -5,7 +5,7 @@
  */
 import { smoothPath, trimEnd, unit, sub, zigzagAlongPath, type Point } from "../geometry";
 import { COURT_LENGTH, COURT_WIDTH, DEFENDED_HOOP, type DrawnLine, type Frame, type FrameLabel } from "../types";
-import { LABEL_FONT, labelBox, labelCaption, lineTag, lineTrimFor } from "../marks";
+import { LABEL_FONT, defenseStroke, labelBox, labelCaption, lineTag, lineTrimFor } from "../marks";
 import type { Region } from "../bounds";
 import type { ResolvedDefender } from "../resolve";
 
@@ -97,9 +97,10 @@ export function lineSvg(line: DrawnLine): string {
   }
 
   const d = smoothPath(trimmed);
-  const dash = line.type === "pass" ? ' stroke-dasharray="1.4 1.1"' : line.type === "shot" ? ' stroke-dasharray="0.05 0.95"' : "";
-  const marker = line.type === "pass" || line.type === "cut" || line.type === "handoff" || line.type === "shot" ? ` marker-end="url(#arrow-${line.color})"` : "";
-  const width = line.type === "shot" ? 0.6 : line.type === "handoff" ? 0.5 : 0.35;
+  const def = defenseStroke(line.type);
+  const dash = def?.dash ? ` stroke-dasharray="${def.dash[0]} ${def.dash[1]}"` : line.type === "pass" ? ' stroke-dasharray="1.4 1.1"' : line.type === "shot" ? ' stroke-dasharray="0.05 0.95"' : "";
+  const marker = def || line.type === "pass" || line.type === "cut" || line.type === "handoff" || line.type === "shot" ? ` marker-end="url(#arrow-${line.color})"` : "";
+  const width = def ? def.width : line.type === "shot" ? 0.6 : line.type === "handoff" ? 0.5 : 0.35;
   const tag = lineTag(line);
   const tagSvg = !tag
     ? ""

@@ -1,9 +1,20 @@
 "use client";
 
+import { useState } from "react";
 import { haptic } from "@/lib/haptics";
+import { DEFENSE_LINE_TYPES, OFFENSE_MOVE_LINE_TYPES, BALL_LINE_TYPES } from "@/lib/plays/marks";
+import type { LineType } from "@/lib/plays/types";
 import type { Tool } from "@/components/plays/play-court";
 
-const TOOLS: { key: Tool; label: string }[] = [
+/** Which palette a line tool lives on; Move, Label, Sub in and Erase belong to neither. */
+function sideOf(tool: Tool): "offense" | "defense" | null {
+  const t = tool as LineType;
+  if (DEFENSE_LINE_TYPES.includes(t)) return "defense";
+  if (OFFENSE_MOVE_LINE_TYPES.includes(t) || BALL_LINE_TYPES.includes(t) || tool === "shot") return "offense";
+  return null;
+}
+
+const OFFENSE_TOOLS: { key: Tool; label: string }[] = [
   { key: "move", label: "Move" },
   { key: "pass", label: "Pass" },
   { key: "handoff", label: "Handoff" },
@@ -13,6 +24,17 @@ const TOOLS: { key: Tool; label: string }[] = [
   { key: "shot", label: "Shot" },
   { key: "label", label: "Label" },
   { key: "sub", label: "Sub in" },
+  { key: "erase", label: "Erase" },
+];
+
+const DEFENSE_TOOLS: { key: Tool; label: string }[] = [
+  { key: "move", label: "Move" },
+  { key: "slide", label: "Slide" },
+  { key: "closeout", label: "Closeout" },
+  { key: "trap", label: "Jump / trap" },
+  { key: "help", label: "Help" },
+  { key: "recover", label: "Recover" },
+  { key: "label", label: "Label" },
   { key: "erase", label: "Erase" },
 ];
 
@@ -81,6 +103,43 @@ function ToolIcon({ tool, className }: { tool: Tool; className?: string }) {
           <path d="M15.5 4.5 19 8" />
         </svg>
       );
+    case "slide":
+      return (
+        <svg {...common}>
+          <path d="M4 12h14" />
+          <path d="M14 8l4 4-4 4" />
+          <path d="M7 8v8M10 9v6" strokeWidth={1.2} />
+        </svg>
+      );
+    case "closeout":
+      return (
+        <svg {...common}>
+          <path d="M4 19 16 7" strokeWidth={3} />
+          <path d="M11 6h7v7" />
+        </svg>
+      );
+    case "trap":
+      return (
+        <svg {...common}>
+          <path d="M4 5l8 7M4 19l8-7" />
+          <circle cx="16" cy="12" r="3.2" />
+        </svg>
+      );
+    case "help":
+      return (
+        <svg {...common}>
+          <path d="M4 18 18 6" strokeDasharray="3 2.4" />
+          <path d="M12 6h6v6" />
+          <path d="M5 8c2-2 4-2 6 0" strokeWidth={1.2} />
+        </svg>
+      );
+    case "recover":
+      return (
+        <svg {...common}>
+          <path d="M19 6C9 6 6 11 6 17" strokeDasharray="0.1 3.2" strokeWidth={2.6} />
+          <path d="M3 14l3 4 3-4" />
+        </svg>
+      );
     case "erase":
       return (
         <svg {...common}>
@@ -92,11 +151,35 @@ function ToolIcon({ tool, className }: { tool: Tool; className?: string }) {
 }
 
 export function Toolbar({ tool, onSelect }: { tool: Tool; onSelect: (t: Tool) => void }) {
+  const [side, setSide] = useState<"offense" | "defense">(sideOf(tool) ?? "offense");
+  // A tool picked from somewhere else (the player sheet) pulls the palette over to its side with it.
+  const shown = sideOf(tool) ?? side;
+  const TOOLS = shown === "defense" ? DEFENSE_TOOLS : OFFENSE_TOOLS;
   return (
     <nav
       aria-label="Drawing tool"
       className="shrink-0 border-t border-line bg-background/95 pb-[max(0.4rem,env(safe-area-inset-bottom))] backdrop-blur"
     >
+      <div className="mx-auto flex w-full max-w-lg gap-1.5 px-3 pt-1.5 pb-1 wide:px-3">
+        {(["offense", "defense"] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={shown === k}
+            onClick={() => {
+              haptic("tap");
+              setSide(k);
+              const current = sideOf(tool);
+              if (current && current !== k) onSelect("move");
+            }}
+            className={`flex-1 rounded-full border py-1 text-[10px] font-extrabold uppercase tracking-wide transition-colors ${
+              shown === k ? "border-accent bg-accent/10 text-accent" : "border-line-strong text-foreground-mute hover:text-foreground-dim"
+            }`}
+          >
+            {k === "offense" ? "Offense" : "Defense"}
+          </button>
+        ))}
+      </div>
       <div className="mx-auto grid w-full max-w-lg grid-cols-5 gap-x-1 gap-y-0 px-1.5 wide:grid-cols-2 wide:gap-1.5 wide:px-3">
         {TOOLS.map((t) => {
           const active = tool === t.key;

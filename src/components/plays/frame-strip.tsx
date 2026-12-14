@@ -161,7 +161,7 @@ export function FrameStrip({
       {formationsOpen && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setFormationsOpen(false)} />
-          <div className="absolute bottom-full right-3 z-20 mb-2 w-48 rounded-lg border border-line bg-surface p-1 shadow-lg">
+          <div className="absolute bottom-full right-3 z-20 mb-2 max-h-[60vh] w-48 overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-lg">
             <p className="px-2.5 pb-1 pt-1.5 text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">Offense</p>
             {FORMATIONS.filter((f) => f.category === "offense").map((f) => (
               <button

@@ -8,6 +8,7 @@ import { saveScoutDiagram, deleteScoutDiagram } from "@/app/actions/team";
 import type { ScoutSectionKey } from "@/lib/scouting/report";
 import { FilmPlayer } from "@/components/plays/film-player";
 import { FrameStrip } from "@/components/plays/frame-strip";
+import { LineInspector, PickBar } from "@/components/plays/line-inspector";
 import { PlayCourt, type Tool } from "@/components/plays/play-court";
 import { PlayerSheet } from "@/components/plays/player-sheet";
 import { LabelSheet, type LabelDraft } from "@/components/plays/label-sheet";
@@ -21,13 +22,15 @@ import type { Point } from "@/lib/plays/geometry";
 import { duplicateFrameAt, movePlayerAcrossFrames, movePlayerAndFollow, nextFrame, removeFrameAt } from "@/lib/plays/frames";
 import { formationFrame, type Formation } from "@/lib/plays/formations";
 import { addLabel, removeLabel, updateLabel } from "@/lib/plays/marks";
+import { addTimedLine, effectiveStep, hasExplicitTiming, inTappedOrder, isTimed, removeTimedLine, runTogether, setLineLag, setLineStep, stepsOf, type Lag, type NewLineMode } from "@/lib/plays/sequence";
 import { mirrorFrames } from "@/lib/plays/mirror";
 import { resolveDefense } from "@/lib/plays/resolve";
-import { addDefense, addOffense, removeDefense, removeOffense } from "@/lib/plays/roster";
-import { DEFENSE_IDS, EXAMPLE_PLAY, OFFENSE_IDS, type DefenseId, type DrawnLine, type Frame, type FrameLabel, type LineColor, type OffenseId } from "@/lib/plays/types";
+import { addDefense, addOffense, matchDefense, removeDefense, removeOffense } from "@/lib/plays/roster";
+import { DEFENSE_IDS, EXAMPLE_PLAY, OFFENSE_IDS, type DefenseId, type DrawnLine, type Frame, type FrameLabel, type LineType, type OffenseId } from "@/lib/plays/types";
 import { haptic } from "@/lib/haptics";
 
-const HISTORY_LIMIT = 20;
+/** Effectively unlimited: a snapshot is just a pointer to the same frame objects with one thing changed, so keeping a long session costs little. */
+const HISTORY_LIMIT = 1000;
 
 let lineSeq = 0;
 function nextLineId() {
@@ -70,6 +73,11 @@ export function PlayDesigner({
   const [tool, setTool] = useState<Tool>("move");
   const [selected, setSelected] = useState<OffenseId | DefenseId | null>(null);
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
+  const [multi, setMulti] = useState(false);
+  const [pickedIds, setPickedIds] = useState<string[]>([]);
+  const [snap, setSnap] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [newLineMode, setNewLineMode] = useState<NewLineMode>("auto");
   // A label being placed (pos only) or edited (id). Nothing lands on the court until the sheet saves.
   const [labelSheet, setLabelSheet] = useState<{ kind: FrameLabel["kind"]; pos?: Point; id?: string } | null>(null);
   const [dragging, setDragging] = useState<{ kind: "offense" | "defense"; id: string } | null>(null);
@@ -106,6 +114,13 @@ export function PlayDesigner({
 
   const frame = frames[activeIndex];
   const selectedLine = selectedLineId ? frame.lines.find((l) => l.id === selectedLineId) : undefined;
+  // Step badges appear once a frame has more than one step, or the coach has set timing by hand.
+  const stepBadges = (() => {
+    if (stepsOf(frame.lines).length < 2 && !hasExplicitTiming(frame.lines)) return undefined;
+    const out: Record<string, number> = {};
+    for (const l of frame.lines) if (isTimed(l)) out[l.id] = effectiveStep(frame.lines, l);
+    return out;
+  })();
 
   // The whole point of design mode: every touch on the court means move or
   // draw, never scroll the page underneath it.
@@ -128,6 +143,7 @@ export function PlayDesigner({
   function goToFrame(i: number) {
     setActiveIndex(i);
     setSelectedLineId(null);
+    setPickedIds([]);
   }
 
   /** Snapshots `frames` for Undo before a mutation — call once per user gesture, never inside a loop of continuous updates (a drag records one snapshot at pickup, not one per pointermove tick). */
@@ -173,13 +189,14 @@ export function PlayDesigner({
 
   function addLine(line: Omit<DrawnLine, "id">) {
     recordHistory();
-    updateActive((f) => ({ ...f, lines: [...f.lines, { ...line, id: nextLineId() }] }));
+    updateActive((f) => ({ ...f, lines: addTimedLine(f.lines, { ...line, id: nextLineId() }, newLineMode) }));
   }
 
   function eraseLine(id: string) {
     recordHistory();
-    updateActive((f) => ({ ...f, lines: f.lines.filter((l) => l.id !== id) }));
+    updateActive((f) => ({ ...f, lines: removeTimedLine(f.lines, id) }));
     setSelectedLineId((s) => (s === id ? null : s));
+    setPickedIds((ids) => ids.filter((x) => x !== id));
   }
 
   /** A line's color is fixed once drawn — only ever set at creation, never re-derived from proximity when you drag a handle afterward. */
@@ -216,7 +233,7 @@ export function PlayDesigner({
     haptic("tap");
     setFrames((fs) => {
       const moved = movePlayerAcrossFrames(fs, activeIndex, id, finalPos);
-      return moved.map((f, i) => (i === activeIndex ? { ...f, lines: [...f.lines, { ...line, id: nextLineId() }] } : f));
+      return moved.map((f, i) => (i === activeIndex ? { ...f, lines: addTimedLine(f.lines, { ...line, id: nextLineId() }, newLineMode) } : f));
     });
   }
 
@@ -238,10 +255,54 @@ export function PlayDesigner({
     updateActive((f) => removeLabel(f, id));
   }
 
-  function setLineBeat(lineId: string, beat: number) {
+  function changeLineType(lineId: string, type: LineType) {
+    recordHistory();
+    updateActive((f) => ({ ...f, lines: f.lines.map((l) => (l.id === lineId ? { ...l, type } : l)) }));
+  }
+
+  function straightenLine(lineId: string) {
+    recordHistory();
+    updateActive((f) => ({
+      ...f,
+      lines: f.lines.map((l) => (l.id === lineId && l.points.length > 2 ? { ...l, points: [l.points[0], l.points[l.points.length - 1]] } : l)),
+    }));
+  }
+
+  function removeLinePoint(lineId: string, index: number) {
     recordHistory();
     haptic("tap");
-    updateActive((f) => ({ ...f, lines: f.lines.map((l) => (l.id === lineId ? { ...l, beat } : l)) }));
+    updateActive((f) => ({
+      ...f,
+      lines: f.lines.map((l) => (l.id === lineId && index > 0 && index < l.points.length - 1 ? { ...l, points: l.points.filter((_, i) => i !== index) } : l)),
+    }));
+  }
+
+  function changeLineStep(lineId: string, step: number | "new") {
+    recordHistory();
+    updateActive((f) => ({ ...f, lines: setLineStep(f.lines, lineId, step) }));
+  }
+
+  function changeLineLag(lineId: string, lag: 0 | Lag) {
+    recordHistory();
+    updateActive((f) => ({ ...f, lines: setLineLag(f.lines, lineId, lag) }));
+  }
+
+  function togglePicked(id: string) {
+    haptic("tap");
+    setPickedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+  }
+
+  function groupPicked(how: "together" | "order") {
+    recordHistory();
+    haptic("tap");
+    updateActive((f) => ({ ...f, lines: how === "together" ? runTogether(f.lines, pickedIds) : inTappedOrder(f.lines, pickedIds) }));
+  }
+
+  function toggleMulti() {
+    haptic("tap");
+    setMulti((m) => !m);
+    setPickedIds([]);
+    setSelectedLineId(null);
   }
 
   function setCoverage(id: DefenseId, coverage: Coverage) {
@@ -331,6 +392,12 @@ export function PlayDesigner({
     haptic("tap");
     recordHistory();
     setFrames((fs) => (role === "offense" ? addOffense(fs, id as OffenseId) : addDefense(fs, id as DefenseId)));
+  }
+
+  function lineUpDefense() {
+    haptic("tap");
+    recordHistory();
+    setFrames((fs) => matchDefense(fs));
   }
 
   function removePlayer(role: "offense" | "defense", id: OffenseId | DefenseId) {
@@ -594,6 +661,9 @@ export function PlayDesigner({
               <p className="text-[11px] font-extrabold uppercase tracking-wide text-foreground-mute">Roster — up to 5 a side</p>
               <RosterRow label="Offense" ids={OFFENSE_IDS} onCourt={frames[0].offense.map((o) => o.id)} color="offense" onAdd={(id) => addPlayer("offense", id)} onRemove={(id) => removePlayer("offense", id)} />
               <RosterRow label="Defense" ids={DEFENSE_IDS} onCourt={frames[0].defense.map((d) => d.id)} color="defense" onAdd={(id) => addPlayer("defense", id)} onRemove={(id) => removePlayer("defense", id)} />
+              <Button variant="secondary" size="sm" onClick={lineUpDefense}>
+                Add matched defense
+              </Button>
               <p className="text-[11px] text-foreground-mute">Applies to the whole play, not just this step — tap a player on court to drop him, tap an empty slot to bring him back.</p>
             </div>
 
@@ -690,6 +760,13 @@ export function PlayDesigner({
           onEditLineEndpoint={editLineEndpoint}
           onDragDrawPlayer={dragDrawPlayer}
           onEditLineMidpoint={editLineMidpoint}
+          onRemoveLinePoint={removeLinePoint}
+          multiSelect={multi}
+          pickedLineIds={pickedIds}
+          onToggleLine={togglePicked}
+          stepBadges={stepBadges}
+          snapSpots={snap}
+          locked={locked}
           onPlaceLabel={(kind, pos) => setLabelSheet({ kind, pos })}
           onTapLabel={(id) => {
             const l = frame.labels?.find((x) => x.id === id);
@@ -701,41 +778,24 @@ export function PlayDesigner({
         />
       </div>
 
-      {selectedLine && (
-        <div className="flex shrink-0 items-center gap-2 border-t border-line bg-raised px-3 py-2">
-          <span className="flex items-center gap-1.5 text-xs font-bold capitalize text-foreground-dim">
-            <span className="h-2.5 w-2.5 rounded-full" style={{ background: LINE_SWATCH[selectedLine.color] }} />
-            {selectedLine.type}
-          </span>
-          <div className="flex flex-1 items-center justify-end gap-1">
-            <span className="mr-1 text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">Plays</span>
-            {[1, 2, 3].map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => setLineBeat(selectedLine.id, n)}
-                className={`flex h-7 w-7 items-center justify-center rounded-full border text-[11px] font-extrabold ${
-                  (selectedLine.beat ?? 1) === n ? "border-accent bg-accent/10 text-accent" : "border-line-strong text-foreground-mute"
-                }`}
-              >
-                {n === 1 ? "1st" : n === 2 ? "2nd" : "3rd"}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={() => eraseLine(selectedLine.id)}
-            aria-label="Delete this line"
-            className="flex h-7 w-7 items-center justify-center rounded-full text-foreground-mute hover:text-danger"
-          >
-            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M3 6h18" />
-              <path d="M8 6V4h8v2" />
-              <path d="M19 6l-1 14H6L5 6" />
-            </svg>
-          </button>
-        </div>
+      {multi ? (
+        <PickBar count={pickedIds.length} onTogether={() => groupPicked("together")} onOrder={() => groupPicked("order")} onClear={() => setPickedIds([])} />
+      ) : (
+        selectedLine && (
+          <LineInspector
+            line={selectedLine}
+            lines={frame.lines}
+            onType={(t) => changeLineType(selectedLine.id, t)}
+            onStep={(n) => changeLineStep(selectedLine.id, n)}
+            onLag={(l) => changeLineLag(selectedLine.id, l)}
+            onStraighten={() => straightenLine(selectedLine.id)}
+            onDelete={() => eraseLine(selectedLine.id)}
+            onClose={() => setSelectedLineId(null)}
+          />
+        )
       )}
+
+      <DrawOptions snap={snap} locked={locked} multi={multi} mode={newLineMode} onSnap={() => setSnap((v) => !v)} onLock={() => setLocked((v) => !v)} onMulti={toggleMulti} onMode={setNewLineMode} />
 
       </div>
 
@@ -779,6 +839,10 @@ export function PlayDesigner({
           onGiveBall={giveBall}
           onNudge={nudgePlayer}
           onSwap={swapPlayers}
+          onPickAction={(t) => {
+            setTool(t);
+            setSelected(null);
+          }}
         />
       )}
     </div>
@@ -824,7 +888,6 @@ function FlipIcon({ className }: { className?: string }) {
 }
 
 const ROSTER_FILL = { offense: "#dc2626", defense: "#17306b" } as const;
-const LINE_SWATCH: Record<LineColor, string> = { offense: "#dc2626", defense: "#1e3a8a", black: "#111827" };
 
 function RosterRow<T extends string>({
   label,
@@ -868,6 +931,54 @@ function RosterRow<T extends string>({
           );
         })}
       </div>
+    </div>
+  );
+}
+
+const MODE_LABEL: Record<NewLineMode, string> = { auto: "Auto", same: "Same step", next: "Next step" };
+
+/** The switches that change how drawing behaves: snap to the named spots, lock players in place, pick several lines, and where a new line lands in the step order. */
+function DrawOptions({
+  snap,
+  locked,
+  multi,
+  mode,
+  onSnap,
+  onLock,
+  onMulti,
+  onMode,
+}: {
+  snap: boolean;
+  locked: boolean;
+  multi: boolean;
+  mode: NewLineMode;
+  onSnap: () => void;
+  onLock: () => void;
+  onMulti: () => void;
+  onMode: (m: NewLineMode) => void;
+}) {
+  const toggle = (on: boolean) =>
+    `shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide transition-colors ${
+      on ? "border-accent bg-accent/10 text-accent" : "border-line-strong text-foreground-mute hover:text-foreground-dim"
+    }`;
+  return (
+    <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-t border-line px-3 py-1.5">
+      <button type="button" aria-pressed={snap} onClick={onSnap} className={toggle(snap)}>
+        Snap to spots
+      </button>
+      <button type="button" aria-pressed={locked} onClick={onLock} className={toggle(locked)}>
+        Lock players
+      </button>
+      <button type="button" aria-pressed={multi} onClick={onMulti} className={toggle(multi)}>
+        Pick lines
+      </button>
+      <span className="mx-1 h-4 w-px shrink-0 bg-line" aria-hidden />
+      <span className="shrink-0 text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">New line</span>
+      {(Object.keys(MODE_LABEL) as NewLineMode[]).map((m) => (
+        <button key={m} type="button" aria-pressed={mode === m} onClick={() => onMode(m)} className={toggle(mode === m)}>
+          {MODE_LABEL[m]}
+        </button>
+      ))}
     </div>
   );
 }

@@ -3,9 +3,39 @@
 import { Sheet } from "@/components/ui/sheet";
 import { haptic } from "@/lib/haptics";
 import { COVERAGES, COVERAGE_LABEL, type Coverage } from "@/lib/plays/coverage";
+import type { Tool } from "@/components/plays/play-court";
+import { LINE_TYPE_NAME } from "@/lib/plays/marks";
 import type { DefenseId, DefensePlayer, Frame, OffenseId } from "@/lib/plays/types";
 
 const PICKABLE_COVERAGES = COVERAGES.filter((c) => c !== "manual");
+
+/** "Draw" row: pick what this player does next, then drag from him on the court to draw it. */
+function ActionRow({ tools, onPick }: { tools: Tool[]; onPick: (t: Tool) => void }) {
+  return (
+    <div className="mb-5">
+      <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-foreground-mute">Draw</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {tools.map((t) => (
+          <button
+            key={t}
+            type="button"
+            onClick={() => {
+              haptic("tap");
+              onPick(t);
+            }}
+            className="min-h-11 rounded-full border border-line-strong bg-surface px-4 text-[13px] font-bold text-foreground hover:border-accent hover:text-accent"
+          >
+            {LINE_TYPE_NAME[t as keyof typeof LINE_TYPE_NAME]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const DEFENDER_ACTIONS: Tool[] = ["slide", "closeout", "trap", "help", "recover"];
+const MOVER_ACTIONS: Tool[] = ["cut", "dribble", "screen"];
+const BALL_ACTIONS: Tool[] = ["pass", "handoff", "shot"];
 
 function NudgePad({ onNudge }: { onNudge: (dx: number, dy: number) => void }) {
   const btn = "flex h-10 w-10 items-center justify-center rounded-lg border border-line-strong text-foreground-dim hover:border-accent hover:text-accent";
@@ -42,6 +72,7 @@ export function PlayerSheet({
   onGiveBall,
   onNudge,
   onSwap,
+  onPickAction,
 }: {
   frame: Frame;
   selected: OffenseId | DefenseId;
@@ -52,6 +83,7 @@ export function PlayerSheet({
   onGiveBall: (id: OffenseId) => void;
   onNudge: (id: OffenseId | DefenseId, dx: number, dy: number) => void;
   onSwap: (a: OffenseId | DefenseId, b: OffenseId | DefenseId) => void;
+  onPickAction: (tool: Tool) => void;
 }) {
   const defender = frame.defense.find((d) => d.id === selected) as DefensePlayer | undefined;
   const sameSideIds = (defender ? frame.defense.map((d) => d.id) : frame.offense.map((o) => o.id)).filter((id) => id !== selected);
@@ -90,6 +122,7 @@ export function PlayerSheet({
   if (defender) {
     return (
       <Sheet title={`${defender.id} — guarding ${defender.man}`} onClose={onClose} opener={opener} done={false}>
+        <ActionRow tools={DEFENDER_ACTIONS} onPick={onPickAction} />
         <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-foreground-mute">Guarding</p>
         <div className="mt-2 flex flex-wrap gap-2">
           {frame.offense.map((o) => o.id).map((o) => (
@@ -141,6 +174,7 @@ export function PlayerSheet({
   const hasBall = frame.ballHolder === offenseId;
   return (
     <Sheet title={offenseId} onClose={onClose} opener={opener} done={false}>
+      <ActionRow tools={hasBall ? [...MOVER_ACTIONS, ...BALL_ACTIONS] : MOVER_ACTIONS} onPick={onPickAction} />
       <button
         type="button"
         disabled={hasBall}

@@ -16,8 +16,8 @@ export const DEFENSE_IDS: DefenseId[] = ["X1", "X2", "X3", "X4", "X5"];
 export type OffensePlayer = { id: OffenseId; pos: Point };
 export type DefensePlayer = { id: DefenseId; man: OffenseId; coverage: Coverage; manualPos?: Point };
 
-/** "handoff" moves the ball like a pass but over a few feet; "shot" is the ball going up at the rim and moves nobody. */
-export type LineType = "pass" | "cut" | "dribble" | "screen" | "handoff" | "shot";
+/** "handoff" moves the ball like a pass but over a few feet; "shot" is the ball going up at the rim and moves nobody. "slide", "closeout", "trap", "help" and "recover" are the defender's own moves. */
+export type LineType = "pass" | "cut" | "dribble" | "screen" | "handoff" | "shot" | "slide" | "closeout" | "trap" | "help" | "recover";
 export type LineColor = "offense" | "defense" | "black";
 
 export type DrawnLine = {
@@ -28,6 +28,8 @@ export type DrawnLine = {
   points: Point[];
   /** Which beat of this step the move plays on — 1, 2 or 3. Absent means 1 (the default: everyone not explicitly delayed moves together, at the front of the step). Only changes playback timing within one transition; never affects the static diagram. */
   beat?: number;
+  /** Starts a quarter or half of the way into its step instead of right at the front, so two moves can overlap ("he cuts, THEN the screener slips"). Absent means no lag. */
+  lag?: 0.25 | 0.5;
 };
 
 /** Writing on the court for one step: a plain text note, or a substitution ("12 in for 3"). Per step, never carried into the next one. */

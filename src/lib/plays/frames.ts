@@ -1,5 +1,5 @@
 import { distance, type Point } from "./geometry";
-import { BALL_LINE_TYPES, MOVE_LINE_TYPES } from "./marks";
+import { BALL_LINE_TYPES, DEFENSE_MOVE_LINE_TYPES, OFFENSE_MOVE_LINE_TYPES } from "./marks";
 import { resolveDefense } from "./resolve";
 import type { DefenseId, DrawnLine, Frame, OffenseId } from "./types";
 
@@ -10,9 +10,9 @@ function linesOfType(lines: DrawnLine[], types: DrawnLine["type"][]): DrawnLine[
   return lines.filter((l) => types.includes(l.type));
 }
 
-/** The frame's movement lines (cut/dribble/screen) that start near `pos`, closest first. */
-function movementLinesNear(lines: DrawnLine[], pos: Point): DrawnLine[] {
-  return linesOfType(lines, MOVE_LINE_TYPES)
+/** The frame's movement lines of the given types that start near `pos`, closest first. */
+function movementLinesNear(lines: DrawnLine[], pos: Point, types: DrawnLine["type"][]): DrawnLine[] {
+  return linesOfType(lines, types)
     .filter((l) => distance(l.points[0], pos) <= NEAR)
     .sort((a, b) => distance(a.points[0], pos) - distance(b.points[0], pos));
 }
@@ -161,7 +161,7 @@ export function movePlayerAndFollow(frames: Frame[], index: number, id: OffenseI
 }
 
 /**
- * Copies the current frame and moves each player to the end of any cut, dribble or screen line that
+ * Copies the current frame and moves each player to the end of any cut, dribble or screen line (or, for a defender, slide, closeout, trap, help or recover line) that
  * starts within about 3 ft of him — including a formula-driven defender, checked against wherever his
  * coverage currently has him standing, not just a Manual one. A pass or handoff line starting at the ball handler
  * hands the ball to whichever offensive player ends up nearest its end. The new frame starts with no
@@ -171,7 +171,7 @@ export function nextFrame(current: Frame): Frame {
   const arrivals: NonNullable<Frame["arrivals"]> = {};
 
   const offense = current.offense.map((o) => {
-    const line = movementLinesNear(current.lines, o.pos)[0];
+    const line = movementLinesNear(current.lines, o.pos, OFFENSE_MOVE_LINE_TYPES)[0];
     if (!line) return { ...o };
     arrivals[o.id] = line.points;
     return { ...o, pos: line.points[line.points.length - 1] };
@@ -180,7 +180,7 @@ export function nextFrame(current: Frame): Frame {
   const resolved = resolveDefense(current);
   const defense = current.defense.map((d) => {
     const rd = resolved.find((r) => r.id === d.id)!;
-    const line = movementLinesNear(current.lines, rd.pos)[0];
+    const line = movementLinesNear(current.lines, rd.pos, DEFENSE_MOVE_LINE_TYPES)[0];
     if (!line) return { ...d };
     arrivals[d.id] = line.points;
     return { ...d, coverage: "manual" as const, manualPos: line.points[line.points.length - 1] };
