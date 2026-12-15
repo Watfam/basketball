@@ -7,7 +7,7 @@ const line = (o: Partial<StatLine>): StatLine => ({ ...emptyLine(), gp: 1, ...o 
 
 function build(): MeetingInput {
   const games = Array.from({ length: 8 }, (_, i) => ({ key: `g${i}`, opponent: `Opp${i}`, date: `2026-12-${String(i + 1).padStart(2, "0")}`, location: "home" as const, result: "W" as const, us: 50, opp: 40 }));
-  const mk = (id: string, jersey: string, f: (i: number) => Partial<StatLine>) => ({ id, jersey, name: `P${jersey}`, games: games.map((g, i) => ({ key: g.key, line: line(f(i)) })) });
+  const mk = (id: string, jersey: string, f: (i: number) => Partial<StatLine>) => ({ id, jersey, name: `P${jersey}`, fullName: `P${jersey}`, first: `P${jersey}`, games: games.map((g, i) => ({ key: g.key, line: line(f(i)) })) });
   return {
     games,
     players: [

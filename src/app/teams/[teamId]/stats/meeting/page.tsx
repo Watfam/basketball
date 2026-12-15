@@ -1,4 +1,4 @@
-import { loadTeamStats } from "@/lib/stats/load";
+import { loadRosterEntries, loadTeamStats } from "@/lib/stats/load";
 import { meetingInput } from "@/lib/stats/meeting";
 import { PageHeader } from "@/components/ui/page-header";
 import { NotReady } from "@/components/stats/ui";
@@ -12,8 +12,8 @@ export default async function PlayerMeetingPage({
   searchParams: Promise<{ player?: string }>;
 }) {
   const [{ teamId }, { player }] = await Promise.all([params, searchParams]);
-  const { teamName, load, season } = await loadTeamStats(teamId);
-  const input = meetingInput(season);
+  const [{ teamName, load, season }, roster] = await Promise.all([loadTeamStats(teamId), loadRosterEntries(teamId)]);
+  const input = meetingInput(season, roster);
 
   return (
     <div className="flex flex-1 flex-col">

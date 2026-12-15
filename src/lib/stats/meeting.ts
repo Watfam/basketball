@@ -1,5 +1,6 @@
 import { addLine, emptyLine, type Shot, type StatLine } from "./game";
 import { derive, fix } from "./derive";
+import { matchRoster, type RosterEntry } from "./roster-match";
 import type { SeasonAnalysis } from "./season";
 import { DEFAULT_FILTER, filterShots, summarize, zoneStats, type ShotFilter } from "./shots";
 import { ZONES, type ZoneId } from "./zones";
@@ -23,7 +24,12 @@ export interface MeetingGame {
 export interface MeetingPlayer {
   id: string;
   jersey: string;
+  /** As it appears in the game log, "R. Smith". */
   name: string;
+  /** Roster name when the roster has him, otherwise the log name. */
+  fullName: string;
+  /** Full first name from the roster, otherwise the initial from the log. */
+  first: string;
   games: { key: string; line: StatLine }[];
 }
 
@@ -35,13 +41,17 @@ export interface MeetingInput {
   shots: Shot[];
 }
 
-export function meetingInput(s: SeasonAnalysis): MeetingInput {
+export function meetingInput(s: SeasonAnalysis, roster: RosterEntry[] = []): MeetingInput {
+  const matched = new Map(matchRoster(s.players.map((p) => ({ id: p.id, jersey: p.jersey, name: p.name })), roster).map((m) => [m.player.id, m.member]));
   const jerseyNo = (j: string) => (/^\d+$/.test(j) ? Number(j) : 999);
   return {
     games: s.games.map((g) => ({ key: g.key, opponent: g.opponent, date: g.date, location: g.location, result: g.result, us: g.us, opp: g.opp })),
     players: s.players
       .filter((p) => p.line.gp > 0)
-      .map((p) => ({ id: p.id, jersey: p.jersey, name: p.name, games: p.games.filter((g) => g.line.gp > 0) }))
+      .map((p) => {
+        const full = matched.get(p.id)?.name.trim() || p.name;
+        return { id: p.id, jersey: p.jersey, name: p.name, fullName: full, first: full.split(/\s+/)[0], games: p.games.filter((g) => g.line.gp > 0) };
+      })
       .sort((a, b) => jerseyNo(a.jersey) - jerseyNo(b.jersey) || a.name.localeCompare(b.name)),
     shots: s.games.flatMap((g) => g.shots.filter((x) => x.side === 0).map((x) => ({ ...x, lineup: [] }))),
   };
@@ -185,8 +195,8 @@ export function compare(input: MeetingInput, playerId: string, keys: Set<string>
   });
 }
 
-export function sentenceFor(c: Compared): string {
-  const where = c.rank === null ? "" : `, ${c.ties > 1 ? "tied for " : ""}${ordinal(c.rank)} of ${c.of} on the team`;
+export function sentenceFor(c: Compared, withRank = true): string {
+  const where = c.rank === null || !withRank ? "" : `, ${c.ties > 1 ? "tied for " : ""}${ordinal(c.rank)} of ${c.of} on the team`;
   return `${c.display} ${c.label}${where}`;
 }
 

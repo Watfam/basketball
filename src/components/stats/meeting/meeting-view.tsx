@@ -50,7 +50,7 @@ function Panel({ eyebrow, title, aside, children }: { eyebrow?: string; title: s
   );
 }
 
-function Tile({ label, term, value, sub, rank }: { label: string; term?: string; value: string; sub?: string; rank?: Compared }) {
+function Tile({ label, term, value, sub, rank, showRank }: { label: string; term?: string; value: string; sub?: string; rank?: Compared; showRank: boolean }) {
   const tone = rank?.tier === "top" ? "text-data-positive" : rank?.tier === "bottom" ? "text-danger" : "text-foreground-mute";
   return (
     <div className="rounded-2xl border border-line bg-surface px-4 py-3">
@@ -58,13 +58,13 @@ function Tile({ label, term, value, sub, rank }: { label: string; term?: string;
       <p className="font-display text-4xl leading-none text-foreground tabular-nums">{value}</p>
       <p className="mt-1 flex items-center gap-2 text-xs font-semibold text-foreground-mute tabular-nums">
         {sub && <span>{sub}</span>}
-        {rank && rank.rank !== null && <span className={`font-extrabold ${tone}`}>{rank.ties > 1 ? "T-" : ""}{ordinal(rank.rank)} of {rank.of}</span>}
+        {showRank && rank && rank.rank !== null && <span className={`font-extrabold ${tone}`}>{rank.ties > 1 ? "T-" : ""}{ordinal(rank.rank)} of {rank.of}</span>}
       </p>
     </div>
   );
 }
 
-function Talking({ title, tone, rows, empty }: { title: string; tone: "good" | "grow"; rows: Compared[]; empty: string }) {
+function Talking({ title, tone, rows, empty, showRank }: { title: string; tone: "good" | "grow"; rows: Compared[]; empty: string; showRank: boolean }) {
   return (
     <Card className="space-y-2 px-4 py-4">
       <p className={`text-[11px] font-extrabold uppercase tracking-[0.14em] ${tone === "good" ? "text-data-positive" : "text-danger"}`}>{title}</p>
@@ -80,7 +80,7 @@ function Talking({ title, tone, rows, empty }: { title: string; tone: "good" | "
                   {r.name[0].toUpperCase() + r.name.slice(1)}
                 </p>
                 <p className="text-sm text-foreground-dim tabular-nums">
-                  {sentenceFor(r)} <span className="text-foreground-mute">(team {r.teamDisplay}{r.detail ? `, his ${r.detail}` : ""})</span>
+                  {sentenceFor(r, showRank)} <span className="text-foreground-mute">(team {r.teamDisplay}{r.detail ? `, his ${r.detail}` : ""})</span>
                 </p>
               </div>
             </li>
@@ -122,6 +122,7 @@ export function MeetingView({ input, initialPlayer, teamName }: { input: Meeting
   const [mode, setMode] = useState<Mode>("game");
   const [trendKey, setTrendKey] = useState<TrendKey>("pts");
   const [chart, setChart] = useState<ChartView>("heat");
+  const [showRank, setShowRank] = useState(true);
 
   const player = input.players.find((p) => p.id === playerId);
   const keys = useMemo(() => windowKeys(input.games, win), [input.games, win]);
@@ -151,7 +152,7 @@ export function MeetingView({ input, initialPlayer, teamName }: { input: Meeting
   const div = mode === "game" ? gp : 1;
   const num = (v: number) => (mode === "game" ? fix(v / div) : String(Math.round(v)));
   const playedOf = `${line.gp} of ${keys.size}`;
-  const firstName = player.name.split(" ")[0];
+  const firstName = player.first;
   const small = keys.size < 6;
 
   return (
@@ -160,12 +161,13 @@ export function MeetingView({ input, initialPlayer, teamName }: { input: Meeting
         <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1" role="group" aria-label="Pick a player">
           {input.players.map((p) => (
             <Chip key={p.id} on={p.id === playerId} onClick={() => pick(p.id)}>
-              #{p.jersey} {p.name.split(" ")[0]}
+              #{p.jersey} {p.first}
             </Chip>
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Segmented<Window> label="Which games" value={win} onChange={setWin} options={WINDOWS} />
+          <Segmented<"on" | "off"> label="Rankings" value={showRank ? "on" : "off"} onChange={(v) => setShowRank(v === "on")} options={[{ value: "on", label: "Rankings on" }, { value: "off", label: "Rankings off" }]} />
           <Segmented<Mode> label="Numbers" value={mode} onChange={setMode} options={[{ value: "game", label: "Per game" }, { value: "total", label: "Season totals" }]} />
         </div>
       </div>
@@ -175,7 +177,7 @@ export function MeetingView({ input, initialPlayer, teamName }: { input: Meeting
           {teamName} - {win === "all" ? "Season" : WINDOWS.find((w) => w.value === win)!.label}
         </Eyebrow>
         <h1 className="font-display text-5xl uppercase leading-[0.95] tracking-wide text-foreground sm:text-6xl">
-          <span className="text-accent">#{player.jersey}</span> {player.name}
+          <span className="text-accent">#{player.jersey}</span> {player.fullName}
         </h1>
         <p className="mt-2 text-sm font-bold uppercase tracking-wide text-foreground-mute">
           Played {playedOf} games
@@ -189,26 +191,26 @@ export function MeetingView({ input, initialPlayer, teamName }: { input: Meeting
         <>
           <Panel eyebrow={mode === "game" ? "Per game" : "Season totals"} title="The numbers">
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 wide:grid-cols-6">
-              <Tile label="Points" term="pts" value={num(line.pts)} sub={mode === "game" ? `${line.pts} total` : `${fix(line.pts / gp)} a game`} rank={byKey.get("pts")} />
-              <Tile label="Rebounds" term="reb" value={num(d.reb)} sub={`${line.oreb} off, ${line.dreb} def`} rank={byKey.get("reb")} />
-              <Tile label="Assists" term="ast" value={num(line.ast)} sub={`${fix(d.astTov, 2)} assists per turnover`} rank={byKey.get("ast")} />
-              <Tile label="Steals" term="stl" value={num(line.stl)} rank={byKey.get("stl")} />
-              <Tile label="Blocks" term="blk" value={num(line.blk)} rank={byKey.get("blk")} />
-              <Tile label="Turnovers" term="tov" value={num(line.tov)} sub={`${pct(d.tovPct, 1)} of possessions`} />
+              <Tile label="Points" term="pts" value={num(line.pts)} sub={mode === "game" ? `${line.pts} total` : `${fix(line.pts / gp)} a game`} showRank={showRank} rank={byKey.get("pts")} />
+              <Tile label="Rebounds" term="reb" value={num(d.reb)} sub={`${line.oreb} off, ${line.dreb} def`} showRank={showRank} rank={byKey.get("reb")} />
+              <Tile label="Assists" term="ast" value={num(line.ast)} sub={`${fix(d.astTov, 2)} assists per turnover`} showRank={showRank} rank={byKey.get("ast")} />
+              <Tile label="Steals" term="stl" value={num(line.stl)} showRank={showRank} rank={byKey.get("stl")} />
+              <Tile label="Blocks" term="blk" value={num(line.blk)} showRank={showRank} rank={byKey.get("blk")} />
+              <Tile showRank={showRank} label="Turnovers" term="tov" value={num(line.tov)} sub={`${pct(d.tovPct, 1)} of possessions`} />
             </div>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 wide:grid-cols-6">
-              <Tile label="FG%" term="fgpct" value={pct(d.fgPct)} sub={`${line.fgm}-${line.fga}`} rank={byKey.get("fg")} />
-              <Tile label="3P%" term="tppct" value={pct(d.tpPct)} sub={`${line.tpm}-${line.tpa}`} rank={byKey.get("tp")} />
-              <Tile label="FT%" term="ftpct" value={pct(d.ftPct)} sub={`${line.ftm}-${line.fta}`} rank={byKey.get("ft")} />
-              <Tile label="eFG%" term="efg" value={pct(d.efg, 1)} sub={`${fix(d.pps, 2)} points a shot`} />
-              <Tile label="TS%" term="ts" value={pct(d.ts, 1)} rank={byKey.get("ts")} />
-              <Tile label="Rebound %" term="rebpct" value={pct(d.rebPct, 1)} sub={`${pct(d.orbPctOn, 0)} off, ${pct(d.drbPctOn, 0)} def`} rank={byKey.get("rebpct")} />
+              <Tile label="FG%" term="fgpct" value={pct(d.fgPct)} sub={`${line.fgm}-${line.fga}`} showRank={showRank} rank={byKey.get("fg")} />
+              <Tile label="3P%" term="tppct" value={pct(d.tpPct)} sub={`${line.tpm}-${line.tpa}`} showRank={showRank} rank={byKey.get("tp")} />
+              <Tile label="FT%" term="ftpct" value={pct(d.ftPct)} sub={`${line.ftm}-${line.fta}`} showRank={showRank} rank={byKey.get("ft")} />
+              <Tile showRank={showRank} label="eFG%" term="efg" value={pct(d.efg, 1)} sub={`${fix(d.pps, 2)} points a shot`} />
+              <Tile label="TS%" term="ts" value={pct(d.ts, 1)} showRank={showRank} rank={byKey.get("ts")} />
+              <Tile label="Rebound %" term="rebpct" value={pct(d.rebPct, 1)} sub={`${pct(d.orbPctOn, 0)} off, ${pct(d.drbPctOn, 0)} def`} showRank={showRank} rank={byKey.get("rebpct")} />
             </div>
           </Panel>
 
           <div className="grid gap-3 wide:grid-cols-2">
-            <Talking title={`What ${firstName} does well`} tone="good" rows={strengths} empty={`Nothing stands out above the rest of the team yet. Most of ${firstName}'s numbers sit in the middle of the group.`} />
-            <Talking title={`Where ${firstName} can grow`} tone="grow" rows={growth} empty={`Nothing sits at the bottom of the team. ${firstName} is not trailing the group in any area.`} />
+            <Talking showRank={showRank} title={`What ${firstName} does well`} tone="good" rows={strengths} empty={`Nothing stands out above the rest of the team yet. Most of ${firstName}'s numbers sit in the middle of the group.`} />
+            <Talking showRank={showRank} title={`Where ${firstName} can grow`} tone="grow" rows={growth} empty={`Nothing sits at the bottom of the team. ${firstName} is not trailing the group in any area.`} />
           </div>
 
           <Panel eyebrow="Game by game" title="Trend" aside={<span className="text-xs font-semibold text-foreground-mute">Bars: each game. Line: three-game average.</span>}>
@@ -245,7 +247,7 @@ export function MeetingView({ input, initialPlayer, teamName }: { input: Meeting
             )}
           </Panel>
 
-          <Panel eyebrow="Compared with teammates" title="Against the team" aside={<span className="text-xs font-semibold text-foreground-mute">Best is to the right. The tick is the team average.</span>}>
+          {showRank && <Panel eyebrow="Compared with teammates" title="Against the team" aside={<span className="text-xs font-semibold text-foreground-mute">Best is to the right. The tick is the team average.</span>}>
             <Card className="divide-y divide-line px-4">
               {rows.map((r) => (
                 <div key={r.key} className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-1 py-3 sm:grid-cols-[6.5rem_6.5rem_minmax(0,1fr)_6rem]">
@@ -262,7 +264,7 @@ export function MeetingView({ input, initialPlayer, teamName }: { input: Meeting
                 </div>
               ))}
             </Card>
-          </Panel>
+          </Panel>}
 
           {shoot && (
             <Panel
