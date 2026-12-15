@@ -177,10 +177,19 @@ export function interpolateFrame(from: Frame, to: Frame, rawT: number): { frame:
   // coverage/man assignment, smoothly, for the whole glide — the next frame's own assignment (e.g. a
   // coverage the coach deliberately changed) takes over only at the instant that frame is actually
   // reached, not at the first frame of the transition toward it.
+  const toDefResolved = resolveDefense(to);
   const defense = from.defense.map((d) => {
     const path = defensePaths.get(d.id);
-    if (!path) return d;
-    return { ...d, coverage: "manual" as const, manualPos: pointAlongPath(path, defenseT(d.id)) };
+    if (path) return { ...d, coverage: "manual" as const, manualPos: pointAlongPath(path, defenseT(d.id)) };
+    // A hand-placed defender whose spot changed with no line drawn for it (carried along by his man, or
+    // nudged) glides there like everyone else; left alone he would hold still and then snap on arrival.
+    const toDef = to.defense.find((x) => x.id === d.id);
+    if (toDef && (d.coverage === "manual" || toDef.coverage === "manual")) {
+      const a = fromDefResolved.find((r) => r.id === d.id)?.pos;
+      const b = toDefResolved.find((r) => r.id === d.id)?.pos;
+      if (a && b && (Math.abs(a.x - b.x) > 0.01 || Math.abs(a.y - b.y) > 0.01)) return { ...d, coverage: "manual" as const, manualPos: lerp(a, b, defenseT(d.id)) };
+    }
+    return d;
   });
 
   // Same reasoning as defense: who "has the ball" for coverage purposes (e.g. Auto's on-ball check)

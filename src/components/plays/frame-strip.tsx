@@ -32,6 +32,73 @@ export function FrameStrip({
   const [menuFor, setMenuFor] = useState<number | null>(null);
   const [formationsOpen, setFormationsOpen] = useState(false);
   const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const press = useRef<{ from: number; timer: ReturnType<typeof setTimeout> | null; x: number; live: boolean; target: number } | null>(null);
+  const swallowClick = useRef(false);
+  const stopScroll = useRef((e: TouchEvent) => e.preventDefault());
+  const [drag, setDrag] = useState<{ from: number; target: number } | null>(null);
+
+  const targetAt = (x: number, fallback: number) => {
+    const rects = chipRefs.current.map((el) => el?.getBoundingClientRect());
+    let best = fallback;
+    let bestD = Infinity;
+    rects.forEach((r, i) => {
+      if (!r) return;
+      const d = Math.abs(x - (r.left + r.width / 2));
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    return best;
+  };
+
+  /** Press and hold a step, then slide it along the rail to a new place. A plain tap still just selects it. */
+  const onChipDown = (e: React.PointerEvent<HTMLButtonElement>, i: number) => {
+    if (frames.length < 2) return;
+    const el = e.currentTarget;
+    const pointerId = e.pointerId;
+    const timer = setTimeout(() => {
+      if (!press.current) return;
+      press.current.live = true;
+      swallowClick.current = true;
+      haptic("tap");
+      window.addEventListener("touchmove", stopScroll.current, { passive: false });
+      try {
+        el.setPointerCapture(pointerId);
+      } catch {
+        // Capture only keeps the drag alive off the chip; not essential.
+      }
+      setDrag({ from: i, target: i });
+    }, 280);
+    press.current = { from: i, timer, x: e.clientX, live: false, target: i };
+  };
+  const onChipMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const p = press.current;
+    if (!p) return;
+    if (!p.live) {
+      if (Math.abs(e.clientX - p.x) > 8 && p.timer) {
+        clearTimeout(p.timer);
+        press.current = null;
+      }
+      return;
+    }
+    const target = targetAt(e.clientX, p.from);
+    if (target !== p.target) {
+      p.target = target;
+      setDrag({ from: p.from, target });
+    }
+  };
+  const onChipUp = () => {
+    const p = press.current;
+    press.current = null;
+    if (!p) return;
+    if (p.timer) clearTimeout(p.timer);
+    window.removeEventListener("touchmove", stopScroll.current);
+    if (p.live) {
+      setDrag(null);
+      if (p.target !== p.from) onMoveFrame(p.from, p.target);
+    }
+  };
 
   // Keeps the active step reachable without hunting for it — a play with many steps scrolls the rail
   // past where you'd expect otherwise, especially right after Add/Duplicate picks a new far-right step.
@@ -58,15 +125,23 @@ export function FrameStrip({
                   chipRefs.current[i] = el;
                 }}
                 type="button"
+                onPointerDown={(e) => onChipDown(e, i)}
+                onPointerMove={onChipMove}
+                onPointerUp={onChipUp}
+                onPointerCancel={onChipUp}
                 onClick={() => {
+                  if (swallowClick.current) {
+                    swallowClick.current = false;
+                    return;
+                  }
                   haptic("tap");
                   onSelect(i);
                   setMenuFor(null);
                 }}
                 aria-current={i === activeIndex ? "true" : undefined}
-                className={`flex h-11 w-11 items-center justify-center rounded-lg border text-sm font-extrabold ${
-                  i === activeIndex ? "border-accent bg-accent/10 text-accent" : "border-line bg-surface text-foreground-dim"
-                }`}
+                className={`flex h-11 w-11 touch-pan-x select-none items-center justify-center rounded-lg border text-sm font-extrabold transition-transform ${
+                  drag?.from === i ? "scale-110 border-accent bg-accent/20 text-accent shadow-md" : i === activeIndex ? "border-accent bg-accent/10 text-accent" : "border-line bg-surface text-foreground-dim"
+                } ${drag && drag.target === i && drag.from !== i ? "ring-2 ring-accent/50" : ""}`}
               >
                 {i + 1}
               </button>
