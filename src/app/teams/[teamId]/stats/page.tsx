@@ -20,6 +20,7 @@ export default async function StatsPage({
 
   const header = (
     <PageHeader back={{ href: `/teams/${teamId}`, label: teamName }} width="wide">
+      <HeaderLink href={`${base}/meeting`}>Player meeting</HeaderLink>
       <HeaderLink tone="accent" href={`${base}/import`}>
         Import a game
       </HeaderLink>
