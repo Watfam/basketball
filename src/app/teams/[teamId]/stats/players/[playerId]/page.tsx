@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadTeamStats } from "@/lib/stats/load";
-import { derive, fix, pct, signed } from "@/lib/stats/derive";
+import { derive, fix, pct, signed, teamReboundOnOff } from "@/lib/stats/derive";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, Eyebrow } from "@/components/ui/card";
 import { ShotExplorer } from "@/components/stats/shot-explorer";
@@ -48,6 +48,34 @@ export default async function PlayerStatsPage({ params }: { params: Promise<{ te
           <StatTile term="tovpct" label="TO%" value={pct(d.tovPct, 1)} sub={`${fix(p.line.tov / gp)} a game`} />
           <StatTile label="AST/TO" value={fix(d.astTov)} sub={`${p.line.ast} ast, ${p.line.tov} to`} />
         </div>
+
+        {p.line.ro + p.line.rd > 0 && (
+          <Card className="space-y-2 px-4 py-3 text-sm leading-relaxed text-foreground">
+            <Eyebrow>Rebounding while on the floor</Eyebrow>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div>
+                <div className="font-display text-2xl text-foreground">{pct(d.rebPct, 1)}</div>
+                <div className="text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">of all misses</div>
+              </div>
+              <div>
+                <div className="font-display text-2xl text-foreground">{pct(d.orbPctOn, 1)}</div>
+                <div className="text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">{p.line.oreb} of {p.line.ro} our misses</div>
+              </div>
+              <div>
+                <div className="font-display text-2xl text-foreground">{pct(d.drbPctOn, 1)}</div>
+                <div className="text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">{p.line.dreb} of {p.line.rd} their misses</div>
+              </div>
+            </div>
+            {(() => {
+              const r = teamReboundOnOff(season.team, p.line);
+              return r.on !== null && r.off !== null ? (
+                <p>
+                  The team comes up with {pct(r.on, 0)} of the misses with {p.name.split(" ")[0]} in and {pct(r.off, 0)} with him out.
+                </p>
+              ) : null;
+            })()}
+          </Card>
+        )}
 
         {onOff && onOff.netOn !== null && (
           <Card className="px-4 py-3 text-sm leading-relaxed text-foreground">

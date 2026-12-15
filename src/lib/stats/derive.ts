@@ -18,9 +18,9 @@ export interface Derived {
   used: number;
   /** Turnovers per team possession while he was on the floor. */
   tovPct: number | null;
-  /** His share of every rebound that came up while he was on the floor, at both ends. */
+  /** His rebounds per missed shot, by either team, while he was on the floor. */
   rebPct: number | null;
-  /** The same, for rebounds off our misses only (offensive) and off theirs only (defensive). */
+  /** The same split by end: off our misses (offensive) and off theirs (defensive). */
   orbPctOn: number | null;
   drbPctOn: number | null;
   mpg: number | null;
@@ -49,6 +49,16 @@ export function derive(l: StatLine): Derived {
     drbPctOn: div(l.dreb, l.rd),
     mpg: l.timedGp > 0 ? l.sec / 60 / l.timedGp : null,
   };
+}
+
+/**
+ * How often our team came up with the board, as a share of every missed shot, with him on the floor and
+ * with him off it. This catches what his own count cannot: the boxing out and positioning that lets a
+ * teammate have the ball. Off is null until there are a few misses to judge from.
+ */
+export function teamReboundOnOff(team: StatLine, l: StatLine): { on: number | null; off: number | null; chancesOff: number } {
+  const chancesOff = team.ro + team.rd - (l.ro + l.rd);
+  return { on: div(l.tb, l.ro + l.rd), off: chancesOff >= 10 ? div(team.tb - l.tb, chancesOff) : null, chancesOff };
 }
 
 export type ViewMode = "total" | "game" | "per24";

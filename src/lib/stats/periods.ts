@@ -1,4 +1,4 @@
-import { addLine, bump, emptyLine, possWeight, rebEnd, type GameAnalysis, type StatLine } from "./game";
+import { addLine, bump, emptyLine, missEnd, possWeight, type GameAnalysis, type StatLine } from "./game";
 import type { LogEvent } from "./types";
 
 export type PeriodId = "q1" | "q2" | "q3" | "q4" | "h1" | "h2" | "ot" | "all";
@@ -58,11 +58,14 @@ export function periodTeam(g: GameAnalysis, id: PeriodId): PeriodTeam {
   if (!gameHasPeriod(g, id)) return { us, opp };
   us.gp = 1;
   opp.gp = 1;
-  for (const e of g.log.events) {
+  const evs = g.log.events;
+  for (let i = 0; i < evs.length; i++) {
+    const e = evs[i];
     if (!inPeriod(id, e.q)) continue;
     const pts = pointsOf(e);
-    const end = rebEnd(e);
-    if (end) (e.s === 0 ? us : opp)[end === "o" ? "ro" : "rd"]++;
+    const end = missEnd(evs, i);
+    if (end) us[end === "o" ? "ro" : "rd"]++;
+    if (e.s === 0 && (e.k === "oreb" || e.k === "dreb")) us.tb++;
     if (e.s === 0) {
       bump(us, e.k, e);
       us.tp += possWeight(e.k);
@@ -87,10 +90,12 @@ export function periodPlayers(g: GameAnalysis, id: PeriodId): Record<string, Sta
     const dur = Math.max(0, st.start - st.end);
     for (const pid of st.players) lineOf(pid).sec += dur;
   }
-  for (const e of events) {
+  for (let i = 0; i < events.length; i++) {
+    const e = events[i];
     if (!inPeriod(id, e.q)) continue;
-    const end = rebEnd(e);
+    const end = missEnd(events, i);
     if (end) for (const pid of stints[e.l]?.players ?? []) lineOf(pid)[end === "o" ? "ro" : "rd"]++;
+    if (e.s === 0 && (e.k === "oreb" || e.k === "dreb")) for (const pid of stints[e.l]?.players ?? []) lineOf(pid).tb++;
     const pts = pointsOf(e);
     if (pts > 0) {
       for (const pid of stints[e.l]?.players ?? []) {

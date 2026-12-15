@@ -106,17 +106,15 @@ test("a player's possessions on the floor add up across quarters to the game fig
   }
 });
 
-test("rebounds available to a player add up across quarters and every board is counted at the right end", () => {
+test("rebound chances add up across quarters, and every board we take came off a miss", () => {
   for (const g of games) {
     const qs = (["q1", "q2", "q3", "q4", "ot"] as PeriodId[]).map((id) => periodPlayers(g, id));
     for (const [pid, line] of Object.entries(g.lines)) {
-      assert.equal(qs.reduce((a, q) => a + (q[pid]?.ro ?? 0), 0), line.ro, `${pid} ro`);
-      assert.equal(qs.reduce((a, q) => a + (q[pid]?.rd ?? 0), 0), line.rd, `${pid} rd`);
-      assert.ok(line.oreb + line.dreb <= line.ro + line.rd, `${pid} cannot take more boards than came up`);
+      for (const k of ["ro", "rd", "tb"] as const) assert.equal(qs.reduce((a, q) => a + (q[pid]?.[k] ?? 0), 0), line[k], `${pid} ${k}`);
+      assert.ok(line.oreb <= line.ro && line.dreb <= line.rd, `${pid} cannot rebound more than the misses there were`);
     }
-    const t = periodTeam(g, "q1");
-    assert.equal(g.team.ro, g.team.oreb + g.oppTeam.dreb);
-    assert.equal(g.team.rd, g.team.dreb + g.oppTeam.oreb);
-    assert.ok(t.us.ro >= 0);
+    const qt = (["q1", "q2", "q3", "q4", "ot"] as PeriodId[]).map((id) => periodTeam(g, id).us);
+    for (const k of ["ro", "rd", "tb"] as const) assert.equal(qt.reduce((a, l) => a + l[k], 0), g.team[k], `team ${k}`);
+    assert.equal(g.team.tb, g.team.oreb + g.team.dreb);
   }
 });
