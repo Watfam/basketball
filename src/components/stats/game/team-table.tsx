@@ -3,7 +3,7 @@
 import { Fragment, memo, useState } from "react";
 import type { WindowStats } from "@/lib/stats/timeline";
 import type { PeriodId } from "@/lib/stats/periods";
-import { pct, possessions, signed } from "@/lib/stats/derive";
+import { pct, possessions, signed, tovRate } from "@/lib/stats/derive";
 import { Term } from "../term";
 import { Seg } from "../season/controls";
 import { sideOf, type GameModel, type Side } from "./model";
@@ -38,7 +38,7 @@ const GROUPS: { name: string; sub?: string; rows: Row[] }[] = [
     sub: "what decides most games",
     rows: [
       { label: "Shooting, eFG%", term: "efg", key: true, f: (s) => div(s.fgm + 0.5 * s.tpm, s.fga), d: 1, kind: "pp", fmt: p1 },
-      { label: "Ball security, turnover rate", term: "tovpct", key: true, f: (s) => div(s.tov, s.fga + 0.44 * s.fta + s.tov), d: -1, kind: "pp", fmt: p1 },
+      { label: "Ball security, turnover rate", term: "tovpct", key: true, f: (s) => tovRate(s), d: -1, kind: "pp", fmt: p1 },
       { label: "Second chances, off. reb %", term: "orbpct", key: true, f: (s, t) => div(s.oreb, s.oreb + t.dreb), d: 1, kind: "pp", fmt: p1 },
       { label: "Getting to the line, FTA per FGA", term: "ftr", key: true, f: (s) => div(s.fta, s.fga), d: 1, kind: "two", fmt: (v) => v.toFixed(2) },
     ],

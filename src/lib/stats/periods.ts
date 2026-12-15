@@ -1,4 +1,4 @@
-import { addLine, bump, emptyLine, type GameAnalysis, type StatLine } from "./game";
+import { addLine, bump, emptyLine, possWeight, type GameAnalysis, type StatLine } from "./game";
 import type { LogEvent } from "./types";
 
 export type PeriodId = "q1" | "q2" | "q3" | "q4" | "h1" | "h2" | "ot" | "all";
@@ -63,6 +63,7 @@ export function periodTeam(g: GameAnalysis, id: PeriodId): PeriodTeam {
     const pts = pointsOf(e);
     if (e.s === 0) {
       bump(us, e.k, e);
+      us.tp += possWeight(e.k);
       us.pf += pts;
     } else {
       bump(opp, e.k, e);
@@ -94,7 +95,11 @@ export function periodPlayers(g: GameAnalysis, id: PeriodId): Record<string, Sta
         else l.pa += pts;
       }
     }
-    if (e.s === 0 && e.p) bump(lineOf(e.p), e.k, e);
+    if (e.s === 0) {
+      const w = possWeight(e.k);
+      if (w) for (const pid of stints[e.l]?.players ?? []) lineOf(pid).tp += w;
+      if (e.p) bump(lineOf(e.p), e.k, e);
+    }
   }
   if (g.log.hasClock) for (const l of Object.values(out)) if (l.sec > 0) l.timedGp = 1;
   return out;

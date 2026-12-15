@@ -48,7 +48,7 @@ const COLS: C[] = [
   { k: "ftp", l: "FT%", t: "ftpct", get: (l) => div(l.ftm, l.fta), show: rate },
   { k: "efg", l: "eFG%", t: "efg", gs: true, get: (l) => div(l.fgm + 0.5 * l.tpm, l.fga), show: rate },
   { k: "ts", l: "TS%", t: "ts", get: (l) => div(l.pts, 2 * (l.fga + 0.44 * l.fta)), show: rate },
-  { k: "tor", l: "TO%", t: "tovpct", get: (l) => div(l.tov, l.fga + 0.44 * l.fta + l.tov), show: rate },
+  { k: "tor", l: "TO%", t: "tovpct", get: (l) => div(l.tov, l.tp), show: rate },
   { k: "pm", l: "+/-", t: "pm", gs: true, clk: true, get: (l) => (l.pf || l.pa ? l.pf - l.pa : null), show: (_, v) => (v === null ? "–" : sg(v)) },
 ];
 
@@ -254,7 +254,7 @@ export const Box = memo(function Box({ m, ws, sel, selId, onPeriod }: { m: GameM
       )}
       <p className="fn pad">
         {showPm && "Plus-minus is the score while that player was on the floor; the shading follows it. "}
-        TS% = points ÷ (2 × (FGA + 0.44 × FTA)). TO% = turnovers ÷ (FGA + 0.44 × FTA + turnovers). Tap a heading to sort, or the arrow beside it; the heading opens its definition.{" "}
+        TS% = points ÷ (2 × (FGA + 0.44 × FTA)). TO% = his turnovers ÷ our possessions while he was on the floor. Tap a heading to sort, or the arrow beside it; the heading opens its definition.{" "}
         <button type="button" className="lk" onClick={() => frame?.openGuide(null)}>
           Open the Stat guide
         </button>

@@ -93,3 +93,15 @@ test("second-chance and turnover points are bounded by the score and add up acro
   const dec4 = games[3];
   assert.ok(chancePoints(dec4).us.second > 0);
 });
+
+test("a player's possessions on the floor add up across quarters to the game figure", () => {
+  for (const g of games) {
+    const qs = (["q1", "q2", "q3", "q4", "ot"] as PeriodId[]).map((id) => periodPlayers(g, id));
+    for (const [pid, line] of Object.entries(g.lines)) {
+      const sum = qs.reduce((a, q) => a + (q[pid]?.tp ?? 0), 0);
+      assert.ok(Math.abs(sum - line.tp) < 1e-9, `${pid} tp`);
+    }
+    const team = (["q1", "q2", "q3", "q4", "ot"] as PeriodId[]).reduce((a, id) => a + periodTeam(g, id).us.tp, 0);
+    assert.ok(Math.abs(team - g.team.tp) < 1e-9, "team tp");
+  }
+});

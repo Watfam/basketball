@@ -50,6 +50,11 @@ export const emptyLine = (): StatLine => ({
   tp: 0,
 });
 
+/** How much one of our events adds to our possession count: shots and turnovers end one, a free throw trip is 0.44, an offensive rebound gives one back. */
+export function possWeight(k: EventKind): number {
+  return k === "fg2" || k === "fg3" || k === "tov" ? 1 : k === "ft" ? 0.44 : k === "oreb" ? -1 : 0;
+}
+
 export function addLine(a: StatLine, b: StatLine): StatLine {
   const out = emptyLine();
   for (const k of Object.keys(out) as (keyof StatLine)[]) out[k] = a[k] + b[k];
@@ -233,7 +238,7 @@ export function analyzeGame(
   // Our possessions each player was on the floor for: shots, free throw trips and turnovers, less offensive rebounds.
   for (const e of events) {
     if (e.s !== 0) continue;
-    const w = e.k === "fg2" || e.k === "fg3" || e.k === "tov" ? 1 : e.k === "ft" ? 0.44 : e.k === "oreb" ? -1 : 0;
+    const w = possWeight(e.k);
     if (!w) continue;
     team.tp += w;
     for (const id of stints[e.l]?.players ?? []) lineOf(id).tp += w;
