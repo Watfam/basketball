@@ -160,6 +160,27 @@ export function movePlayerAndFollow(frames: Frame[], index: number, id: OffenseI
   });
 }
 
+const clampToCourt = (p: Point): Point => ({ x: Math.min(49.5, Math.max(0.5, p.x)), y: Math.min(86, Math.max(-2, p.y)) });
+
+/**
+ * Moves an offensive player and carries any hand-placed (Manual) defender guarding him by the same
+ * distance, so the gap between them stays what it was. A formula-driven defender needs nothing: his
+ * spot is worked out from his man, so he already follows. A defender is never dragged by this.
+ */
+export function movePlayerWithDefender(frames: Frame[], index: number, id: OffenseId | DefenseId, toPos: Point): Frame[] {
+  const fromPos = framePos(frames[index], id);
+  let next = movePlayerAcrossFrames(frames, index, id, toPos);
+  if (!fromPos || !id.startsWith("O")) return next;
+  const dx = toPos.x - fromPos.x;
+  const dy = toPos.y - fromPos.y;
+  if (dx === 0 && dy === 0) return next;
+  for (const d of frames[index].defense) {
+    if (d.man !== id || d.coverage !== "manual" || !d.manualPos) continue;
+    next = movePlayerAcrossFrames(next, index, d.id, clampToCourt({ x: d.manualPos.x + dx, y: d.manualPos.y + dy }));
+  }
+  return next;
+}
+
 /**
  * Copies the current frame and moves each player to the end of any cut, dribble or screen line (or, for a defender, slide, closeout, trap, help or recover line) that
  * starts within about 3 ft of him — including a formula-driven defender, checked against wherever his
@@ -181,7 +202,17 @@ export function nextFrame(current: Frame): Frame {
   const defense = current.defense.map((d) => {
     const rd = resolved.find((r) => r.id === d.id)!;
     const line = movementLinesNear(current.lines, rd.pos, DEFENSE_MOVE_LINE_TYPES)[0];
-    if (!line) return { ...d };
+    if (!line) {
+      const manFrom = current.offense.find((o) => o.id === d.man)?.pos;
+      const manTo = offense.find((o) => o.id === d.man)?.pos;
+      if (d.coverage !== "manual" || !d.manualPos || !manFrom || !manTo) return { ...d };
+      const dx = manTo.x - manFrom.x;
+      const dy = manTo.y - manFrom.y;
+      if (dx === 0 && dy === 0) return { ...d };
+      const manPath = arrivals[d.man];
+      if (manPath) arrivals[d.id] = manPath.map((pt) => clampToCourt({ x: pt.x - manFrom.x + d.manualPos!.x, y: pt.y - manFrom.y + d.manualPos!.y }));
+      return { ...d, manualPos: clampToCourt({ x: d.manualPos.x + dx, y: d.manualPos.y + dy }) };
+    }
     arrivals[d.id] = line.points;
     return { ...d, coverage: "manual" as const, manualPos: line.points[line.points.length - 1] };
   });
@@ -235,4 +266,22 @@ export function removeFrameAt(frames: Frame[], index: number): Frame[] {
     next[index] = { ...next[index], arrivals: undefined, ballArrival: undefined };
   }
   return next;
+}
+
+/**
+ * Moves the frame at `from` so it sits at `to`. The frames whose predecessor changed lose their
+ * recorded arrival paths (those described coming from a different frame) and fall back to a plain
+ * glide, the same as after a delete. Everything else is untouched.
+ */
+export function moveFrame(frames: Frame[], from: number, to: number): Frame[] {
+  if (from === to || from < 0 || to < 0 || from >= frames.length || to >= frames.length) return frames;
+  const before = frames.map((f, i) => ({ f, prev: frames[i - 1] }));
+  const order = frames.map((_, i) => i);
+  order.splice(to, 0, order.splice(from, 1)[0]);
+  return order.map((src, i) => {
+    const fr = frames[src];
+    const prev = i > 0 ? frames[order[i - 1]] : undefined;
+    if (before[src].prev === prev) return fr;
+    return { ...fr, arrivals: undefined, ballArrival: undefined };
+  });
 }

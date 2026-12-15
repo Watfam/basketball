@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { duplicateFrameAt, movePlayerAcrossFrames, movePlayerAndFollow, nextFrame, reattachArrival, reattachLines, removeFrameAt } from "./frames.ts";
+import { duplicateFrameAt, moveFrame, movePlayerAcrossFrames, movePlayerWithDefender, movePlayerAndFollow, nextFrame, reattachArrival, reattachLines, removeFrameAt } from "./frames.ts";
 import type { DrawnLine, Frame } from "./types.ts";
 
 const base: Frame = {
@@ -251,4 +251,62 @@ test("movePlayerAndFollow leaves an offensive player's later steps to the hold c
   const next = movePlayerAndFollow(frames, 0, "O1", { x: 20, y: 20 });
   assert.deepEqual(next[1].offense.find((o) => o.id === "O1")!.pos, { x: 20, y: 20 });
   assert.deepEqual(next[2].offense.find((o) => o.id === "O1")!.pos, { x: 50, y: 50 });
+});
+
+const guarded: Frame = {
+  offense: [
+    { id: "O1", pos: { x: 20, y: 60 } },
+    { id: "O2", pos: { x: 35, y: 60 } },
+  ],
+  defense: [
+    { id: "X1", man: "O1", coverage: "manual", manualPos: { x: 20, y: 56 } },
+    { id: "X2", man: "O2", coverage: "manual", manualPos: { x: 35, y: 56 } },
+  ],
+  ballHolder: "O1",
+  lines: [{ id: "c", type: "cut", color: "offense", points: [{ x: 20, y: 60 }, { x: 28, y: 48 }] }],
+  note: "",
+};
+
+test("a hand-placed defender keeps his gap when his man cuts into the next frame", () => {
+  const next = nextFrame(guarded);
+  const x1 = next.defense.find((d) => d.id === "X1")!;
+  assert.deepEqual(x1.manualPos, { x: 28, y: 44 });
+  assert.deepEqual(next.arrivals?.X1?.[0], { x: 20, y: 56 });
+  assert.deepEqual(next.arrivals?.X1?.[1], { x: 28, y: 44 });
+  assert.deepEqual(next.defense.find((d) => d.id === "X2")!.manualPos, { x: 35, y: 56 });
+});
+
+test("moving an offensive player carries the manual defender on him, but moving a defender leaves the offense alone", () => {
+  const moved = movePlayerWithDefender([guarded], 0, "O1", { x: 24, y: 64 });
+  assert.deepEqual(moved[0].offense[0].pos, { x: 24, y: 64 });
+  assert.deepEqual(moved[0].defense[0].manualPos, { x: 24, y: 60 });
+  assert.deepEqual(moved[0].defense[1].manualPos, { x: 35, y: 56 });
+  const onlyDef = movePlayerWithDefender([guarded], 0, "X1", { x: 22, y: 50 });
+  assert.deepEqual(onlyDef[0].offense[0].pos, { x: 20, y: 60 });
+});
+
+test("reordering frames moves one and drops arrival paths that no longer follow their predecessor", () => {
+  const a = { ...guarded, note: "a" };
+  const b: Frame = { ...nextFrame(a), note: "b", lines: [{ id: "c2", type: "cut", color: "offense", points: [{ x: 28, y: 48 }, { x: 30, y: 40 }] }] };
+  const c: Frame = { ...nextFrame(b), note: "c" };
+  assert.ok(b.arrivals && c.arrivals);
+  const out = moveFrame([a, b, c], 2, 0);
+  assert.deepEqual(out.map((f) => f.note), ["c", "a", "b"]);
+  assert.equal(out[0].arrivals, undefined);
+  assert.equal(out[1].arrivals, undefined);
+  assert.equal(out[2].arrivals, b.arrivals);
+  const same = moveFrame([a, b, c], 0, 1);
+  assert.deepEqual(same.map((f) => f.note), ["b", "a", "c"]);
+  assert.equal(moveFrame([a, b, c], 1, 1)[1], b);
+});
+
+test("reordering leaves a frame's arrivals when its predecessor is unchanged", () => {
+  const a = { ...guarded, note: "a" };
+  const b: Frame = { ...nextFrame(a), note: "b", lines: [{ id: "c2", type: "cut", color: "offense", points: [{ x: 28, y: 48 }, { x: 30, y: 40 }] }] };
+  const c: Frame = { ...nextFrame(b), note: "c" };
+  const out = moveFrame([a, b, c], 2, 1);
+  assert.deepEqual(out.map((f) => f.note), ["a", "c", "b"]);
+  assert.equal(out[0], a);
+  assert.equal(out[1].arrivals, undefined);
+  assert.equal(out[2].arrivals, undefined);
 });

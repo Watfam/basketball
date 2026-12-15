@@ -12,6 +12,7 @@ export function FrameStrip({
   onAddFrame,
   onDuplicateFrame,
   onDeleteFrame,
+  onMoveFrame,
   onInsertFormation,
   onPlay,
   onNoteChange,
@@ -22,6 +23,7 @@ export function FrameStrip({
   onAddFrame: () => void;
   onDuplicateFrame: (i: number) => void;
   onDeleteFrame: (i: number) => void;
+  onMoveFrame: (from: number, to: number) => void;
   onInsertFormation: (formation: Formation) => void;
   onPlay: () => void;
   onNoteChange: (note: string) => void;
@@ -141,6 +143,30 @@ export function FrameStrip({
               className="block w-full rounded-md px-2.5 py-1.5 text-left text-xs font-bold text-foreground hover:bg-raised"
             >
               Duplicate
+            </button>
+            <button
+              type="button"
+              disabled={menuFor === 0}
+              onClick={() => {
+                haptic("tap");
+                onMoveFrame(menuFor, menuFor - 1);
+                setMenuFor(null);
+              }}
+              className="block w-full rounded-md px-2.5 py-1.5 text-left text-xs font-bold text-foreground hover:bg-raised disabled:opacity-40"
+            >
+              Move earlier
+            </button>
+            <button
+              type="button"
+              disabled={menuFor >= frames.length - 1}
+              onClick={() => {
+                haptic("tap");
+                onMoveFrame(menuFor, menuFor + 1);
+                setMenuFor(null);
+              }}
+              className="block w-full rounded-md px-2.5 py-1.5 text-left text-xs font-bold text-foreground hover:bg-raised disabled:opacity-40"
+            >
+              Move later
             </button>
             <button
               type="button"

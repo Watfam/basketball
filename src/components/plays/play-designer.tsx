@@ -19,7 +19,7 @@ import { FormError, Input, TextArea } from "@/components/ui/field";
 import { computeContentBounds } from "@/lib/plays/bounds";
 import type { Coverage } from "@/lib/plays/coverage";
 import type { Point } from "@/lib/plays/geometry";
-import { duplicateFrameAt, movePlayerAcrossFrames, movePlayerAndFollow, nextFrame, removeFrameAt } from "@/lib/plays/frames";
+import { duplicateFrameAt, moveFrame, movePlayerAcrossFrames, movePlayerAndFollow, movePlayerWithDefender, nextFrame, removeFrameAt } from "@/lib/plays/frames";
 import { formationFrame, type Formation } from "@/lib/plays/formations";
 import { addLabel, removeLabel, updateLabel } from "@/lib/plays/marks";
 import { addTimedLine, effectiveStep, hasExplicitTiming, inTappedOrder, isTimed, removeTimedLine, runTogether, setLineLag, setLineStep, stepsOf, type Lag, type NewLineMode } from "@/lib/plays/sequence";
@@ -77,6 +77,8 @@ export function PlayDesigner({
   const [pickedIds, setPickedIds] = useState<string[]>([]);
   const [snap, setSnap] = useState(false);
   const [locked, setLocked] = useState(false);
+  const [ghostOn, setGhostOn] = useState(true);
+  const [defenderFollows, setDefenderFollows] = useState(true);
   const [newLineMode, setNewLineMode] = useState<NewLineMode>("auto");
   // A label being placed (pos only) or edited (id). Nothing lands on the court until the sheet saves.
   const [labelSheet, setLabelSheet] = useState<{ kind: FrameLabel["kind"]; pos?: Point; id?: string } | null>(null);
@@ -184,7 +186,13 @@ export function PlayDesigner({
   }
 
   function movePlayer(id: OffenseId | DefenseId, pos: Point) {
-    setFrames((fs) => (scouting ? movePlayerAndFollow(fs, activeIndex, id, pos) : movePlayerAcrossFrames(fs, activeIndex, id, pos)));
+    setFrames((fs) =>
+      scouting && id.startsWith("X")
+        ? movePlayerAndFollow(fs, activeIndex, id, pos)
+        : defenderFollows
+          ? movePlayerWithDefender(fs, activeIndex, id, pos)
+          : movePlayerAcrossFrames(fs, activeIndex, id, pos),
+    );
   }
 
   function addLine(line: Omit<DrawnLine, "id">) {
@@ -366,6 +374,14 @@ export function PlayDesigner({
     setFrames((fs) => removeFrameAt(fs, index));
     setActiveIndex((i) => Math.min(i > index ? i - 1 : i, newLength - 1));
     setSelectedLineId(null);
+    setSelected(null);
+  }
+
+  function moveFrameTo(from: number, to: number) {
+    if (from === to || to < 0 || to >= frames.length) return;
+    recordHistory();
+    setFrames((fs) => moveFrame(fs, from, to));
+    goToFrame(to);
     setSelected(null);
   }
 
@@ -767,6 +783,7 @@ export function PlayDesigner({
           stepBadges={stepBadges}
           snapSpots={snap}
           locked={locked}
+          ghost={ghostOn && activeIndex > 0 ? frames[activeIndex - 1] : undefined}
           onPlaceLabel={(kind, pos) => setLabelSheet({ kind, pos })}
           onTapLabel={(id) => {
             const l = frame.labels?.find((x) => x.id === id);
@@ -795,7 +812,7 @@ export function PlayDesigner({
         )
       )}
 
-      <DrawOptions snap={snap} locked={locked} multi={multi} mode={newLineMode} onSnap={() => setSnap((v) => !v)} onLock={() => setLocked((v) => !v)} onMulti={toggleMulti} onMode={setNewLineMode} />
+      <DrawOptions snap={snap} locked={locked} ghost={ghostOn} follow={defenderFollows} onGhost={() => setGhostOn((v) => !v)} onFollow={() => setDefenderFollows((v) => !v)} multi={multi} mode={newLineMode} onSnap={() => setSnap((v) => !v)} onLock={() => setLocked((v) => !v)} onMulti={toggleMulti} onMode={setNewLineMode} />
 
       </div>
 
@@ -810,6 +827,7 @@ export function PlayDesigner({
         onAddFrame={addFrame}
         onDuplicateFrame={duplicateFrame}
         onDeleteFrame={deleteFrame}
+        onMoveFrame={moveFrameTo}
         onInsertFormation={insertFormation}
         onPlay={() => setMode("film")}
         onNoteChange={setNote}
@@ -941,8 +959,12 @@ const MODE_LABEL: Record<NewLineMode, string> = { auto: "Auto", same: "Same step
 function DrawOptions({
   snap,
   locked,
+  ghost,
+  follow,
   multi,
   mode,
+  onGhost,
+  onFollow,
   onSnap,
   onLock,
   onMulti,
@@ -950,8 +972,12 @@ function DrawOptions({
 }: {
   snap: boolean;
   locked: boolean;
+  ghost: boolean;
+  follow: boolean;
   multi: boolean;
   mode: NewLineMode;
+  onGhost: () => void;
+  onFollow: () => void;
   onSnap: () => void;
   onLock: () => void;
   onMulti: () => void;
@@ -968,6 +994,12 @@ function DrawOptions({
       </button>
       <button type="button" aria-pressed={locked} onClick={onLock} className={toggle(locked)}>
         Lock players
+      </button>
+      <button type="button" aria-pressed={ghost} onClick={onGhost} className={toggle(ghost)}>
+        Last step
+      </button>
+      <button type="button" aria-pressed={follow} onClick={onFollow} className={toggle(follow)}>
+        Defenders follow
       </button>
       <button type="button" aria-pressed={multi} onClick={onMulti} className={toggle(multi)}>
         Pick lines

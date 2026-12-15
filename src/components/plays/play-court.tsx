@@ -137,6 +137,17 @@ function CourtMarkings() {
   );
 }
 
+function GhostToken({ pos, label, color }: { pos: Point; label: string; color: string }) {
+  return (
+    <g>
+      <circle cx={pos.x} cy={pos.y} r={PLAYER_R} fill={color} fillOpacity={0.35} stroke={color} strokeWidth={0.25} strokeDasharray="0.7 0.5" />
+      <text x={pos.x} y={pos.y} textAnchor="middle" dominantBaseline="central" fontSize={PLAYER_R * 1.05} fontWeight={800} fill={color}>
+        {label}
+      </text>
+    </g>
+  );
+}
+
 function ArrowDefs() {
   return (
     <defs>
@@ -306,6 +317,7 @@ export function PlayCourt({
   stepBadges,
   snapSpots = false,
   locked = false,
+  ghost,
 }: {
   frame: Frame;
   tool: Tool;
@@ -350,6 +362,8 @@ export function PlayCourt({
   snapSpots?: boolean;
   /** Players stay put in Move: a tap still opens them, a drag does not carry them. */
   locked?: boolean;
+  /** The step before this one, drawn faintly under the players so you can see where everyone came from. */
+  ghost?: Frame;
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const gesture = useRef<{
@@ -754,6 +768,17 @@ export function PlayCourt({
             </g>
           );
         })()}
+
+      {ghost && (
+        <g pointerEvents="none" opacity={0.32} aria-hidden>
+          {ghost.offense.map((o) => (
+            <GhostToken key={o.id} pos={o.pos} label={o.id.slice(1)} color={OFFENSE_FILL} />
+          ))}
+          {resolveDefense(ghost).map((d) => (
+            <GhostToken key={d.id} pos={d.pos} label={d.id.slice(1)} color={DEFENSE_FILL} />
+          ))}
+        </g>
+      )}
 
       {frame.offense.map((o) => {
         const liveDrag = liveDragDrawPos("offense", o.id);
