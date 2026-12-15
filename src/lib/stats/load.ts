@@ -19,11 +19,13 @@ export interface TeamStats {
 /** Signed-in coach's view of a team's game stats. Redirects to login, 404s on an unknown team. */
 export async function loadTeamStats(teamId: string): Promise<TeamStats> {
   const supabase = await createClient();
-  const [{ data: { user } }, { data: team }] = await Promise.all([
+  const [{ data: { user } }, { data: team, error: teamError }] = await Promise.all([
     supabase.auth.getUser(),
     supabase.schema("hoops").from("teams").select("id, name").eq("id", teamId).maybeSingle(),
   ]);
   if (!user) redirect("/login");
+  // A failed lookup is not a missing team; surface it instead of showing a misleading "nothing at this address".
+  if (teamError) throw new Error(`Could not load the team: ${teamError.message}`);
   if (!team) notFound();
 
   const load = await loadStoredGames(supabase.schema("hoops"), teamId);
