@@ -49,6 +49,7 @@ const COLS: Col[] = [
   { k: "min", l: "MIN", t: "min", tv: true, sv: (l, _n, nt, pg) => (pg ? (nt > 0 ? l.sec / nt : 0) : l.sec), f: (l, _n, nt, pg) => (l.sec ? mins(pg ? l.sec / Math.max(1, nt) : l.sec) : "–") },
   { k: "pts", l: "PTS", t: "pts", bold: true, sv: (l, n, _nt, pg) => (pg ? l.pts / n : l.pts), f: (l, n, _nt, pg) => cnt(l.pts, n, pg) },
   { k: "reb", l: "REB", t: "reb", sv: (l, n, _nt, pg) => (l.oreb + l.dreb) / (pg ? n : 1), f: (l, n, _nt, pg) => cnt(l.oreb + l.dreb, n, pg) },
+  { k: "rebp", l: "REB%", t: "rebpct", sv: (l) => rate(l.oreb + l.dreb, l.ro + l.rd), f: (l) => pc(l.oreb + l.dreb, l.ro + l.rd) },
   { k: "ast", l: "AST", t: "ast", sv: (l, n, _nt, pg) => l.ast / (pg ? n : 1), f: (l, n, _nt, pg) => cnt(l.ast, n, pg) },
   { k: "stl", l: "STL", t: "stl", sv: (l, n, _nt, pg) => l.stl / (pg ? n : 1), f: (l, n, _nt, pg) => cnt(l.stl, n, pg) },
   { k: "blk", l: "BLK", t: "blk", sv: (l, n, _nt, pg) => l.blk / (pg ? n : 1), f: (l, n, _nt, pg) => cnt(l.blk, n, pg) },
@@ -201,7 +202,7 @@ export function PlayersView({ periods, untimed, note }: { periods: PlayerPeriod[
                   {COLS.map((c) => {
                     const cls = `${c.gs ? "gs" : ""}${c.tv ? " tv-hide" : ""}`.trim() || undefined;
                     if (c.k === "gp") return <td key={c.k}>{tl.gp || ""}</td>;
-                    if (c.k === "min") return <td key={c.k} className={cls}>–</td>;
+                    if (c.k === "min" || c.k === "rebp") return <td key={c.k} className={cls}>–</td>;
                     if (c.k === "pm") {
                       const v = (tl.pf - tl.pa) / (pg ? g : 1);
                       return (
@@ -223,7 +224,7 @@ export function PlayersView({ periods, untimed, note }: { periods: PlayerPeriod[
                     {COLS.map((c) => {
                       const cls = `${c.gs ? "gs" : ""}${c.tv ? " tv-hide" : ""}`.trim() || undefined;
                       if (c.k === "gp") return <td key={c.k}>{ol.gp || ""}</td>;
-                      if (c.k === "min" || c.k === "pm" || c.k === "ast")
+                      if (c.k === "min" || c.k === "pm" || c.k === "ast" || c.k === "rebp")
                         return (
                           <td key={c.k} className={cls}>
                             –
