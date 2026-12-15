@@ -36,7 +36,7 @@ export default async function PlayerStatsPage({ params }: { params: Promise<{ te
 
         <div className="grid grid-cols-3 gap-2">
           <StatTile label="Points" value={fix(p.line.pts / gp)} />
-          <StatTile label="Rebounds" value={fix(d.reb / gp)} />
+          <StatTile term="rebpct" label="Rebounds" value={fix(d.reb / gp)} sub={`${pct(d.rebPct, 1)} of boards while on`} />
           <StatTile label="Assists" value={fix(p.line.ast / gp)} />
           <StatTile term="fgpct" label="FG%" value={pct(d.fgPct)} sub={`${p.line.fgm}-${p.line.fga}`} />
           <StatTile term="tppct" label="3P%" value={pct(d.tpPct)} sub={`${p.line.tpm}-${p.line.tpa}`} />

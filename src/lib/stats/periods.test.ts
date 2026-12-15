@@ -105,3 +105,18 @@ test("a player's possessions on the floor add up across quarters to the game fig
     assert.ok(Math.abs(team - g.team.tp) < 1e-9, "team tp");
   }
 });
+
+test("rebounds available to a player add up across quarters and every board is counted at the right end", () => {
+  for (const g of games) {
+    const qs = (["q1", "q2", "q3", "q4", "ot"] as PeriodId[]).map((id) => periodPlayers(g, id));
+    for (const [pid, line] of Object.entries(g.lines)) {
+      assert.equal(qs.reduce((a, q) => a + (q[pid]?.ro ?? 0), 0), line.ro, `${pid} ro`);
+      assert.equal(qs.reduce((a, q) => a + (q[pid]?.rd ?? 0), 0), line.rd, `${pid} rd`);
+      assert.ok(line.oreb + line.dreb <= line.ro + line.rd, `${pid} cannot take more boards than came up`);
+    }
+    const t = periodTeam(g, "q1");
+    assert.equal(g.team.ro, g.team.oreb + g.oppTeam.dreb);
+    assert.equal(g.team.rd, g.team.dreb + g.oppTeam.oreb);
+    assert.ok(t.us.ro >= 0);
+  }
+});

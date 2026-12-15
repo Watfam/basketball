@@ -18,6 +18,11 @@ export interface Derived {
   used: number;
   /** Turnovers per team possession while he was on the floor. */
   tovPct: number | null;
+  /** His share of every rebound that came up while he was on the floor, at both ends. */
+  rebPct: number | null;
+  /** The same, for rebounds off our misses only (offensive) and off theirs only (defensive). */
+  orbPctOn: number | null;
+  drbPctOn: number | null;
   mpg: number | null;
 }
 
@@ -39,6 +44,9 @@ export function derive(l: StatLine): Derived {
     astTov: div(l.ast, l.tov),
     used: l.fga + 0.44 * l.fta + l.tov,
     tovPct: div(l.tov, l.tp),
+    rebPct: div(l.oreb + l.dreb, l.ro + l.rd),
+    orbPctOn: div(l.oreb, l.ro),
+    drbPctOn: div(l.dreb, l.rd),
     mpg: l.timedGp > 0 ? l.sec / 60 / l.timedGp : null,
   };
 }

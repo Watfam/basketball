@@ -26,6 +26,9 @@ export interface StatLine {
   pa: number;
   /** Our possessions while on the floor (the whole game for the team line). */
   tp: number;
+  /** Rebounds that were up for grabs at each end while on the floor: ro = our misses (our offensive plus their defensive boards), rd = their misses (our defensive plus their offensive boards). */
+  ro: number;
+  rd: number;
 }
 
 export const emptyLine = (): StatLine => ({
@@ -48,7 +51,15 @@ export const emptyLine = (): StatLine => ({
   pf: 0,
   pa: 0,
   tp: 0,
+  ro: 0,
+  rd: 0,
 });
+
+/** Which end a rebound was at: "o" when it came off our miss, "d" when it came off theirs, null for anything that is not a rebound. */
+export function rebEnd(e: Pick<LogEvent, "k" | "s">): "o" | "d" | null {
+  if (e.k !== "oreb" && e.k !== "dreb") return null;
+  return (e.k === "oreb") === (e.s === 0) ? "o" : "d";
+}
 
 /** How much one of our events adds to our possession count: shots and turnovers end one, a free throw trip is 0.44, an offensive rebound gives one back. */
 export function possWeight(k: EventKind): number {
@@ -242,6 +253,14 @@ export function analyzeGame(
     if (!w) continue;
     team.tp += w;
     for (const id of stints[e.l]?.players ?? []) lineOf(id).tp += w;
+  }
+
+  // Every rebound, ours or theirs, was available to whoever was on the floor for it.
+  for (const e of events) {
+    const end = rebEnd(e);
+    if (!end) continue;
+    team[end === "o" ? "ro" : "rd"]++;
+    for (const id of stints[e.l]?.players ?? []) lineOf(id)[end === "o" ? "ro" : "rd"]++;
   }
 
   // Score, plus-minus and the flow of the game.

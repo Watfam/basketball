@@ -17,3 +17,11 @@ test("a player's rate is his turnovers per team possession while he was on the f
   assert.equal(derive(l).tovPct, 0.2);
   assert.equal(derive(emptyLine()).tovPct, null);
 });
+
+test("rebound share is his boards over every board that came up while he was on", () => {
+  const l = line({ oreb: 2, dreb: 6, ro: 10, rd: 30 });
+  assert.equal(derive(l).rebPct, 0.2);
+  assert.equal(derive(l).orbPctOn, 0.2);
+  assert.equal(derive(l).drbPctOn, 0.2);
+  assert.equal(derive(emptyLine()).rebPct, null);
+});

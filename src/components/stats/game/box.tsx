@@ -36,6 +36,7 @@ const COLS: C[] = [
   { k: "sec", l: "MIN", t: "min", clk: true, get: (l) => (l.sec > 0 ? l.sec : null), show: (_, v) => (v === null ? "–" : mmss(v)) },
   { k: "pts", l: "PTS", t: "pts", bold: true, get: (l) => l.pts, show: num },
   { k: "reb", l: "REB", t: "reb", get: (l) => l.oreb + l.dreb, show: num },
+  { k: "rbp", l: "REB%", t: "rebpct", get: (l) => div(l.oreb + l.dreb, l.ro + l.rd), show: rate },
   { k: "ast", l: "AST", t: "ast", get: (l) => l.ast, show: num },
   { k: "stl", l: "STL", t: "stl", get: (l) => l.stl, show: num },
   { k: "blk", l: "BLK", t: "blk", get: (l) => l.blk, show: num },

@@ -41,6 +41,7 @@ export const GLOSSARY: Record<string, Entry> = {
   ortg: { name: "Points per 100 possessions", plain: "Efficiency. Offense is points we score every 100 times we have the ball; defense is the same for the other team.", guide: "At this level, around 90 is average. Offense higher and defense lower is better." },
   pythag: { name: "Pythagorean win %", plain: "The win percentage a team 'should' have based on points scored and allowed. A team that wins close games and loses blowouts will see a gap between this and the real record.", formula: "PF^11.5 / (PF^11.5 + PA^11.5)", guide: "With only a few games this is a rough read." },
   tovpct: { name: "Turnover rate", plain: "How often a possession ends in a giveaway. For the team and for lineups it is turnovers per possession, with offensive rebounds taken out so second chances do not make the rate look better than it is. For a player it is his turnovers per team possession while he was on the floor, so it is not about his own shots. It runs about a fifth of the team rate because the team rate counts all five players. Lower is better for us and higher is better when it is the other team.", formula: "Team: TO / (shots - offensive rebounds + TO + 0.44 x FT attempts). Player: his TO / the team possessions while he was in", guide: "Under 20% is good at a high level. JV teams often run 25% to 35%, so compare against your own earlier games and the opponent." },
+  rebpct: { name: "Rebound %", plain: "Of every rebound that came up while he was on the floor, at either end, the share he got himself. It measures how well he takes the rebounds that are there, so a player who sees few misses is not ranked below one who plays when more shots are missed.", formula: "His rebounds / (rebounds by either team while he was in)", guide: "With ten players on the floor an even share is 10%. A guard around 8% to 10% is solid and a big at 18% or more is a real rebounder. Compare players at the same position, and note that a rebound nobody recorded (out of bounds, team rebounds not logged) is left out." },
   orbpct: { name: "Offensive rebound %", plain: "Share of your own misses that you grab back.", guide: "30% is strong." },
   ftr: { name: "Free throw rate", plain: "Free throw attempts per field goal attempt. It shows how often you get to the line.", formula: "FTA / FGA" },
   p3r: { name: "Three-point rate", plain: "Share of all shots that are threes. Describes style, not quality." },
@@ -58,12 +59,12 @@ export const GLOSSARY: Record<string, Entry> = {
   plays: { name: "Plays", plain: "Shots and turnovers recorded while a group was on the floor. It shows who actually plays in each quarter." },
 };
 
-export const TABLE_GUIDE = ["pts", "reb", "ast", "stl", "blk", "tov", "fg", "fgpct", "tppct", "ftpct", "efg", "tovpct", "ts", "pm", "min"];
+export const TABLE_GUIDE = ["pts", "reb", "rebpct", "ast", "stl", "blk", "tov", "fg", "fgpct", "tppct", "ftpct", "efg", "tovpct", "ts", "pm", "min"];
 
 /** How the Stat guide groups its entries; anything not listed lands under "Other". */
 export const GUIDE_GROUPS: [string, string[]][] = [
   ["Scoring", ["pts", "fg", "fgpct", "tppct", "ftpct", "efg", "ts", "p2", "p3r", "ftr"]],
-  ["Boards", ["reb", "oreb", "orbpct", "secondchance"]],
+  ["Boards", ["reb", "rebpct", "oreb", "orbpct", "secondchance"]],
   ["Ball and defense", ["ast", "astrate", "tov", "tovpct", "stl", "stlrate", "blk", "blkrate", "offtov"]],
   ["Team and pace", ["margin", "close", "pace", "poss", "net", "ortg", "netper100", "pythag", "killshot", "swing", "wherepoints"]],
   ["Playing time", ["min", "gp", "pm", "starters", "plays"]],
