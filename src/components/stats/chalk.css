@@ -569,3 +569,31 @@
 @media (min-width:900px){
   .hl .scat-grid, .hl .cl-grid{grid-template-columns:minmax(0,480px) minmax(0,1fr)}
 }
+
+/* Trends tab */
+.hl .trc{padding:14px 12px 0;scroll-margin-top:96px}
+.hl .trh{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.hl .trh h3{margin:2px 0 0;font:400 30px/1 var(--display);letter-spacing:.03em;text-transform:uppercase}
+.hl .trv{text-align:right}
+.hl .trv b{display:block;font:400 40px/1 var(--display);font-variant-numeric:tabular-nums}
+.hl .trv span{font:800 10.5px var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.hl .trhint{margin:6px 0 4px;font-size:12.5px;color:var(--dim)}
+.hl .trhint .mv{display:inline-block;margin-left:6px}
+.hl .trscroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.hl .trkey{display:flex;flex-wrap:wrap;gap:4px 16px;margin:2px 0 10px;font-size:11px;font-weight:700;color:var(--mute)}
+.hl .trkey span{display:inline-flex;align-items:center;gap:6px}
+.hl .trkey i{display:inline-block}
+.hl .trkey .dw,.hl .trkey .dl{width:10px;height:10px;border-radius:50%}
+.hl .trkey .dw{background:var(--good)}
+.hl .trkey .dl{background:var(--bad)}
+.hl .trkey .rl{width:18px;height:0;border-top:3px solid var(--ink)}
+.hl .trkey .av{width:18px;height:0;border-top:2px dashed var(--dim)}
+.hl .tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));border-top:1px solid var(--line2)}
+.hl .tt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 12px 9px;background:none;border:0;color:var(--ink);box-shadow:inset -1px 0 0 var(--line),inset 0 -1px 0 var(--line)}
+.hl .tt:hover{background:var(--raised)}
+.hl .tt[aria-pressed="true"]{background:var(--raised);box-shadow:inset -1px 0 0 var(--line),inset 0 -1px 0 var(--line),inset 0 3px 0 var(--us)}
+.hl .tt .lbl{font-size:10px}
+.hl .tt b{font:400 30px/1.05 var(--display);font-variant-numeric:tabular-nums}
+.hl .tt .spark{display:block;width:100%;height:26px;margin:2px 0 3px}
+.hl .tt .mv{font-size:11px;font-weight:700;color:var(--mute);min-height:18px}
+.hl .tt .dchip{margin-left:0}

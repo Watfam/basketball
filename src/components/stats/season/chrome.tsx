@@ -6,6 +6,7 @@ import type { Situation } from "@/lib/stats/situation";
 
 export const SEASON_TABS = [
   { id: "overview", label: "Overview" },
+  { id: "trends", label: "Trends" },
   { id: "games", label: "Games" },
   { id: "periods", label: "Periods" },
   { id: "players", label: "Players" },

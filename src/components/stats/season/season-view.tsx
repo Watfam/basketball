@@ -18,6 +18,8 @@ import { PeriodsView } from "./periods";
 import { LineupsView } from "./lineups";
 import { SeasonChrome, normalizeTab } from "./chrome";
 import { Overview } from "./overview";
+import { TrendsView } from "./trends";
+import { teamTrends } from "@/lib/stats/team-trends";
 import { GamesList } from "./games-list";
 import { summarize } from "./game-row";
 import { PlayersView, type PlayerPeriod } from "./players-view";
@@ -80,6 +82,8 @@ export function SeasonView({ base, teamName, season, sp }: { base: string; teamN
       <SeasonChrome base={base} teamName={teamName} gamesTracked={n} tab={tab} gamesParam={gamesParam} situation={situation} filterGames={filterGames} selected={keys} situationNote={situationNote} />
 
       {tab === "overview" && <Overview season={season} base={base} teamName={teamName} />}
+
+      {tab === "trends" && <TrendsView data={teamTrends(season.games)} teamName={teamName} />}
 
       {tab === "games" && (
         <section className="sx first" id="gm">
