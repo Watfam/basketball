@@ -25,7 +25,7 @@ import { summarize } from "./game-row";
 import { PlayersView, type PlayerPeriod } from "./players-view";
 import { Jt } from "./jt";
 import { Section } from "./section";
-import { dlabel, side, tint, tone } from "./format";
+import { dlabel, firstWord, side, tint, tone } from "./format";
 
 const PERIOD_LABEL: Record<string, string> = { q1: "Q1", q2: "Q2", q3: "Q3", q4: "Q4", h1: "1st half", h2: "2nd half", ot: "OT" };
 
@@ -59,7 +59,17 @@ export function SeasonView({ base, teamName, season, sp }: { base: string; teamN
   const view = scoped || sitOn ? analyzeSeason(situationGames(inScope, situation)) : season;
   const where = `${scoped ? (keys.length === 1 ? "this game" : `these ${keys.length} games`) : "this season"}${sitOn ? `, ${describeSituation(situation)}` : ""}`;
 
-  const filterGames = season.games.map((g) => ({ key: g.key, label: `${side(g)} ${g.opponent} ${dlabel(g.date)}`, date: g.date ?? "", result: g.result }));
+  const shortOpp = (name: string) => {
+    const w = firstWord(name);
+    return w.length > 9 ? `${w.slice(0, 8)}.` : w;
+  };
+  const filterGames = season.games.map((g) => ({
+    key: g.key,
+    label: `${side(g)} ${g.opponent} ${dlabel(g.date)}`,
+    short: `${g.location === "away" ? "@" : ""}${shortOpp(g.opponent)} ${dlabel(g.date)}`,
+    date: g.date ?? "",
+    result: g.result,
+  }));
   let situationNote: string | undefined;
   if (sitOn) {
     const c = coverage(inScope, view.games);

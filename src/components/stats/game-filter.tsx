@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
-export type FilterGame = { key: string; label: string; date: string; result: "W" | "L" | "T" };
+export type FilterGame = { key: string; label: string; short: string; date: string; result: "W" | "L" | "T" };
 
 /**
  * Pick which games a view covers: one, several, or all. The choice lives in the address as
@@ -48,8 +48,8 @@ export function GameFilter({ games, selected, path }: { games: FilterGame[]; sel
           </Link>
         ))}
         {[...games].reverse().map((g) => (
-          <Link key={g.key} href={hrefFor(toggle(g.key))} scroll={false} aria-current={on.has(g.key) ? "true" : undefined} title={g.result}>
-            {g.label}
+          <Link key={g.key} href={hrefFor(toggle(g.key))} scroll={false} aria-current={on.has(g.key) ? "true" : undefined} title={`${g.label} (${g.result})`}>
+            {g.short}
           </Link>
         ))}
       </div>
