@@ -2,7 +2,7 @@ import Link from "next/link";
 import { StatsControls, TeamViewStrip } from "../stats-frame";
 import { GameFilter, type FilterGame } from "../game-filter";
 import { SituationFilter } from "../situation-filter";
-import type { Situation } from "@/lib/stats/situation";
+import { describeSituation, isActive, type Situation } from "@/lib/stats/situation";
 
 export const SEASON_TABS = [
   { id: "overview", label: "Overview" },
@@ -62,6 +62,12 @@ export function SeasonChrome({
   const needGames = NEEDS_GAMES.includes(tab);
   const needSit = NEEDS_SITUATION.includes(tab);
 
+  const n = filterGames.length;
+  const gameNote = selected.length === 0 || selected.length === n ? null : selected.length === 1 ? (filterGames.find((g) => g.key === selected[0])?.short ?? "1 game") : `${selected.length} of ${n} games`;
+  const sitNote = isActive(situation) ? describeSituation(situation) : null;
+  const filterParts = [needGames ? gameNote : null, needSit ? sitNote : null].filter(Boolean);
+  const filtersActive = filterParts.length > 0;
+
   return (
     <>
       <div className="top2">
@@ -82,10 +88,16 @@ export function SeasonChrome({
           ))}
         </nav>
         {(needGames || needSit) && (
-          <div className="fbar">
-            {needGames && <GameFilter games={filterGames} selected={selected} path={base} />}
-            {needSit && <SituationFilter situation={situation} path={base} tab={tab} summary={situationNote} />}
-          </div>
+          <details className="fbar" open={filtersActive || undefined}>
+            <summary>
+              <span className="lbl">Filters</span>
+              {filtersActive ? <b>{filterParts.join(" · ")}</b> : <span className="mute">All games, all situations</span>}
+            </summary>
+            <div className="fbar-b">
+              {needGames && <GameFilter games={filterGames} selected={selected} path={base} />}
+              {needSit && <SituationFilter situation={situation} path={base} tab={tab} summary={situationNote} />}
+            </div>
+          </details>
         )}
         <TeamViewStrip />
       </div>

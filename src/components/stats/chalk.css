@@ -329,7 +329,15 @@
 .hl .tabbar button:hover, .hl .tabbar a:hover{color:var(--ink)}
 .hl .tabbar button[aria-selected="true"], .hl .tabbar a[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--us)}
 .hl .tabbar button small{font:800 9px var(--body);letter-spacing:.1em;margin-left:6px;color:var(--mute);vertical-align:3px}
-.hl .fbar{display:flex;flex-direction:column;gap:8px;padding:10px 16px;background:var(--surface);margin:0 -16px;border-top:1px solid var(--line)}
+.hl .fbar{background:var(--surface);margin:0 -16px;border-top:1px solid var(--line)}
+.hl .fbar>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;padding:9px 16px;min-height:38px}
+.hl .fbar>summary::-webkit-details-marker{display:none}
+.hl .fbar>summary::before{content:"+";display:inline-block;width:12px;flex:none;color:var(--mute);font-weight:800}
+.hl .fbar[open]>summary::before{content:"–"}
+.hl .fbar>summary .lbl{flex:none}
+.hl .fbar>summary b{font:800 11.5px var(--body);color:var(--ink);letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hl .fbar>summary .mute{font-size:11.5px;text-transform:none;letter-spacing:0}
+.hl .fbar .fbar-b{display:flex;flex-direction:column;gap:8px;padding:0 16px 10px}
 .hl .fbar .grp{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%}
 .hl .fbar .grp>.lbl{flex:0 0 auto;width:80px;white-space:nowrap}
 .hl .fbar .seg{display:flex;gap:6px;overflow-x:auto;flex-wrap:nowrap;min-width:0;max-width:100%;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:1px}
