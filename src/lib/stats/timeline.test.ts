@@ -21,13 +21,14 @@ test("the whole game as a window equals the game analysis", () => {
     const ws = windowStats(tl, [spanBySeconds(tl, 0, tl.total)]);
     assert.equal(ws.us.pts, g.us);
     assert.equal(ws.opp.pts, g.opp);
+    for (const k of ["tp", "ro", "rd", "tb"] as const) assert.equal(ws.us[k], g.team[k], `${g.key} team ${k}`);
     for (const [id, l] of Object.entries(g.lines)) {
       const w = ws.players[id];
       if (!w) {
         assert.equal(l.fga + l.fta + l.tov + l.oreb + l.dreb + l.ast + l.stl + l.blk, 0, `${g.key} ${id}`);
         continue;
       }
-      for (const k of ["pts", "fgm", "fga", "tpm", "tpa", "ftm", "fta", "oreb", "dreb", "ast", "stl", "tov", "blk"] as const) assert.equal(w[k], l[k], `${g.key} ${id} ${k}`);
+      for (const k of ["pts", "fgm", "fga", "tpm", "tpa", "ftm", "fta", "oreb", "dreb", "ast", "stl", "tov", "blk", "tp", "ro", "rd", "tb"] as const) assert.equal(w[k], l[k], `${g.key} ${id} ${k}`);
       if (g.log.hasClock) {
         assert.equal(w.pf, l.pf, `${g.key} ${id} pf`);
         assert.equal(w.pa, l.pa, `${g.key} ${id} pa`);

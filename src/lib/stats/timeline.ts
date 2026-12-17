@@ -1,4 +1,4 @@
-import { bump, emptyLine, type StatLine } from "./game";
+import { bump, emptyLine, missEnd, possWeight, type StatLine } from "./game";
 import { chanceTags, type ChanceKind } from "./periods";
 import type { GameLog, LogEvent } from "./types";
 import { clock } from "./derive";
@@ -153,7 +153,21 @@ export function windowStats(tl: Timeline, spans: Span[]): WindowStats {
       if (e.s === 0) {
         bump(us, e.k, e);
         if (e.p) bump(of(e.p), e.k, e);
+        const w = possWeight(e.k);
+        if (w) {
+          us.tp += w;
+          for (const id of log.stints[e.l]?.players ?? []) of(id).tp += w;
+        }
       } else bump(opp, e.k, e);
+      const end = missEnd(log.events, p);
+      if (end) {
+        us[end === "o" ? "ro" : "rd"]++;
+        for (const id of log.stints[e.l]?.players ?? []) of(id)[end === "o" ? "ro" : "rd"]++;
+      }
+      if (e.s === 0 && (e.k === "oreb" || e.k === "dreb")) {
+        us.tb++;
+        for (const id of log.stints[e.l]?.players ?? []) of(id).tb++;
+      }
       const pts = pointsOf(e);
       if (pts <= 0) continue;
       const m = mix[e.s];
