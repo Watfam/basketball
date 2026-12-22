@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, type ComponentProps } from "react";
 import { FilmPlayer } from "@/components/plays/film-player";
 import { PlayCourt } from "@/components/plays/play-court";
+import { PlayerLabelsProvider, usePlayerLabels } from "@/components/plays/player-labels";
 import { computeContentBounds } from "@/lib/plays/bounds";
 import { haptic } from "@/lib/haptics";
 import type { LibraryPlay } from "@/lib/plays/library";
@@ -19,7 +20,15 @@ import { useGoBack } from "@/lib/use-go-back";
  * same immersive player the designer uses, rather than a second, different-feeling playback engine.
  * `embedded` is the iPad split-pane use: the playbook list stays on the left, so no back link.
  */
-export function PlayViewer({ play, teamId, canEdit, embedded = false }: { play: LibraryPlay; teamId: string; canEdit: boolean; embedded?: boolean }) {
+export function PlayViewer(props: ComponentProps<typeof PlayViewerInner>) {
+  return (
+    <PlayerLabelsProvider teamId={props.teamId}>
+      <PlayViewerInner {...props} />
+    </PlayerLabelsProvider>
+  );
+}
+
+function PlayViewerInner({ play, teamId, canEdit, embedded = false }: { play: LibraryPlay; teamId: string; canEdit: boolean; embedded?: boolean }) {
   const [frames, setFrames] = useState(play.frames);
   const [fullscreen, setFullscreen] = useState(false);
   const [highlight, setHighlight] = useState<ComponentProps<typeof PlayCourt>["highlightId"]>(null);
@@ -28,6 +37,7 @@ export function PlayViewer({ play, teamId, canEdit, embedded = false }: { play: 
   // Returns to the playbook list exactly as the coach left it (same tab/filter/scroll) when that's
   // really where this screen was opened from this session; a bare link to the list (filters reset)
   // only when there's nothing recorded to go back to — a play opened from a fresh tab or a shared link.
+  const { openSheet: openLabels, mode: labelMode } = usePlayerLabels();
   const goToPlaybook = useGoBack(`/teams/${teamId}/plays`);
 
   function flip() {
@@ -64,6 +74,17 @@ export function PlayViewer({ play, teamId, canEdit, embedded = false }: { play: 
               Edit
             </Link>
           )}
+          <button
+            type="button"
+            onClick={(e) => {
+              haptic("tap");
+              openLabels(e.currentTarget);
+            }}
+            aria-label="Choose how players are shown"
+            className="flex items-center gap-1 rounded-full border border-line-strong px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-foreground-dim hover:border-accent hover:text-accent"
+          >
+            {labelMode === "numbers" ? "1–5" : labelMode === "jersey" ? "Jersey" : "Names"}
+          </button>
           <button
             type="button"
             onClick={flip}

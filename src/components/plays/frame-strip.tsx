@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { haptic } from "@/lib/haptics";
+import { usePlayerLabels } from "@/components/plays/player-labels";
 import { captionFrame } from "@/lib/plays/caption";
 import { FORMATIONS, type Formation } from "@/lib/plays/formations";
 import type { Frame } from "@/lib/plays/types";
@@ -30,7 +31,8 @@ export function FrameStrip({
   onNoteChange: (note: string) => void;
 }) {
   const active = frames[activeIndex];
-  const suggestion = active ? captionFrame(active, frames[activeIndex - 1], frames[activeIndex + 1]) : "";
+  const { say } = usePlayerLabels();
+  const suggestion = active ? say(captionFrame(active, frames[activeIndex - 1], frames[activeIndex + 1])) : "";
   const [menuFor, setMenuFor] = useState<number | null>(null);
   const [formationsOpen, setFormationsOpen] = useState(false);
   const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);

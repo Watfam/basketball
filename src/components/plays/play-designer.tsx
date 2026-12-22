@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ComponentProps } from "react";
 import { resetPlayEditAction, savePlayEditAction, saveMasterOverrideAction } from "@/app/actions/play-edits";
 import { saveScoutDiagram, deleteScoutDiagram } from "@/app/actions/team";
 import type { ScoutSectionKey } from "@/lib/scouting/report";
@@ -12,6 +12,7 @@ import { FrameStrip } from "@/components/plays/frame-strip";
 import { LineInspector, PickBar } from "@/components/plays/line-inspector";
 import { PlayCourt, type Tool } from "@/components/plays/play-court";
 import { PlayerSheet } from "@/components/plays/player-sheet";
+import { PlayerLabelsProvider, usePlayerLabels } from "@/components/plays/player-labels";
 import { LabelSheet, type LabelDraft } from "@/components/plays/label-sheet";
 import { Toolbar } from "@/components/plays/toolbar";
 import { Sheet } from "@/components/ui/sheet";
@@ -46,7 +47,15 @@ function nextLabelId() {
   return `label-${Date.now().toString(36)}-${labelSeq}`;
 }
 
-export function PlayDesigner({
+export function PlayDesigner(props: ComponentProps<typeof PlayDesignerInner>) {
+  return (
+    <PlayerLabelsProvider teamId={props.teamId}>
+      <PlayDesignerInner {...props} />
+    </PlayerLabelsProvider>
+  );
+}
+
+function PlayDesignerInner({
   teamId,
   libraryPlayId,
   initialFrames,
@@ -111,6 +120,7 @@ export function PlayDesigner({
   const snapshot = JSON.stringify({ frames, name, about });
   const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
   const dirty = snapshot !== savedSnapshot;
+  const { openSheet: openLabels, mode: labelMode } = usePlayerLabels();
   const [checksOpen, setChecksOpen] = useState(false);
   const [checksOpener, setChecksOpener] = useState<HTMLElement | null>(null);
   const issues = useMemo(() => checkPlay(frames), [frames]);
@@ -617,6 +627,17 @@ export function PlayDesigner({
             >
               Checks
               <span className={`rounded-full px-1.5 text-[10px] ${issues.length ? "bg-accent text-white" : "bg-raised text-foreground-mute"}`}>{issues.length || "OK"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                haptic("tap");
+                openLabels(e.currentTarget);
+              }}
+              aria-label="Choose how players are shown"
+              className="flex items-center gap-1 rounded-full border border-line-strong px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-foreground-dim hover:border-accent hover:text-accent"
+            >
+              {labelMode === "numbers" ? "1–5" : labelMode === "jersey" ? "Jersey" : "Names"}
             </button>
             <button
               type="button"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { usePlayerLabels } from "@/components/plays/player-labels";
 import type { Region } from "@/lib/plays/bounds";
 import { distance, length, pointAlongPath, simplifyPath, smoothPath, sub, trimEnd, unit, zigzagAlongPath, type Point } from "@/lib/plays/geometry";
 import { resolveDefense } from "@/lib/plays/resolve";
@@ -365,6 +366,7 @@ export function PlayCourt({
   /** The step before this one, drawn faintly under the players so you can see where everyone came from. */
   ghost?: Frame;
 }) {
+  const { labels: tokenLabels } = usePlayerLabels();
   const svgRef = useRef<SVGSVGElement>(null);
   const gesture = useRef<{
     kind: "offense" | "defense";
@@ -772,7 +774,7 @@ export function PlayCourt({
       {ghost && (
         <g pointerEvents="none" opacity={0.32} aria-hidden>
           {ghost.offense.map((o) => (
-            <GhostToken key={o.id} pos={o.pos} label={o.id.slice(1)} color={OFFENSE_FILL} />
+            <GhostToken key={o.id} pos={o.pos} label={tokenLabels[o.id]?.inside ?? o.id.slice(1)} color={OFFENSE_FILL} />
           ))}
           {resolveDefense(ghost).map((d) => (
             <GhostToken key={d.id} pos={d.pos} label={d.id.slice(1)} color={DEFENSE_FILL} />
@@ -794,9 +796,26 @@ export function PlayCourt({
           >
             {highlightId === o.id && <circle cx={pos.x} cy={cy} r={r + 0.75} fill="none" stroke="#ffffff" strokeWidth={0.45} />}
             <circle cx={pos.x} cy={cy} r={r} fill={OFFENSE_FILL} stroke="#450a0a" strokeWidth={0.2} />
-            <text x={pos.x} y={cy} textAnchor="middle" dominantBaseline="central" fontSize={r * 1.05} fontWeight={800} fill="#ffffff">
-              {o.id.slice(1)}
+            <text x={pos.x} y={cy} textAnchor="middle" dominantBaseline="central" fontSize={r * ((tokenLabels[o.id]?.inside ?? "").length > 1 ? 0.82 : 1.05)} fontWeight={800} fill="#ffffff">
+              {tokenLabels[o.id]?.inside ?? o.id.slice(1)}
             </text>
+            {tokenLabels[o.id]?.below && (
+              <text
+                x={pos.x}
+                y={cy + r + 1.15}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={1.45}
+                fontWeight={800}
+                fill="#ffffff"
+                stroke="#1a1209"
+                strokeWidth={0.35}
+                paintOrder="stroke"
+                pointerEvents="none"
+              >
+                {tokenLabels[o.id]?.below}
+              </text>
+            )}
           </g>
         );
       })}
