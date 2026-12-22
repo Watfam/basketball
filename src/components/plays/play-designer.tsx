@@ -9,6 +9,7 @@ import { deleteDiagramAction, saveDiagramAction } from "@/app/actions/diagrams";
 import type { ScoutSectionKey } from "@/lib/scouting/report";
 import { FilmPlayer } from "@/components/plays/film-player";
 import { ChecksSheet } from "@/components/plays/checks-sheet";
+import { SaySheet } from "@/components/plays/say-sheet";
 import { FrameStrip } from "@/components/plays/frame-strip";
 import { BeatLanes } from "@/components/plays/beat-lanes";
 import { LineInspector, PickBar } from "@/components/plays/line-inspector";
@@ -30,6 +31,7 @@ import { duplicateFrameAt, moveFrame, movePlayerAcrossFrames, movePlayerAndFollo
 import { formationFrame, type Formation } from "@/lib/plays/formations";
 import { addLabel, removeLabel, updateLabel } from "@/lib/plays/marks";
 import { setLineSlot } from "@/lib/plays/lanes";
+import type { SayResult } from "@/lib/plays/say";
 import { addTimedLine, effectiveStep, hasExplicitTiming, inTappedOrder, isTimed, removeTimedLine, runTogether, setLineLag, setLineStep, stepsOf, type Lag, type NewLineMode } from "@/lib/plays/sequence";
 import { mirrorFrames } from "@/lib/plays/mirror";
 import { resolveDefense } from "@/lib/plays/resolve";
@@ -138,6 +140,8 @@ function PlayDesignerInner({
   const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
   const dirty = snapshot !== savedSnapshot;
   const { openSheet: openLabels, mode: labelMode } = usePlayerLabels();
+  const [sayOpen, setSayOpen] = useState(false);
+  const [sayOpener, setSayOpener] = useState<HTMLElement | null>(null);
   const [checksOpen, setChecksOpen] = useState(false);
   const [checksOpener, setChecksOpener] = useState<HTMLElement | null>(null);
   const issues = useMemo(() => checkPlay(frames), [frames]);
@@ -330,6 +334,14 @@ function PlayDesignerInner({
   function changeLineLag(lineId: string, lag: 0 | Lag) {
     recordHistory();
     updateActive((f) => ({ ...f, lines: setLineLag(f.lines, lineId, lag) }));
+  }
+
+  function applySay(result: SayResult) {
+    recordHistory();
+    setFrames((fs) => [...fs.slice(0, activeIndex), ...result.frames]);
+    setSelected(null);
+    setSelectedLineId(null);
+    setPickedIds([]);
   }
 
   function moveLineSlot(lineId: string, step: number | "new", lag: 0 | Lag) {
@@ -693,6 +705,17 @@ function PlayDesignerInner({
               type="button"
               onClick={(e) => {
                 haptic("tap");
+                setSayOpener(e.currentTarget);
+                setSayOpen(true);
+              }}
+              className="flex items-center gap-1 rounded-full border border-line-strong px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-foreground-dim hover:border-accent hover:text-accent"
+            >
+              Say it
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                haptic("tap");
                 setChecksOpener(e.currentTarget);
                 setChecksOpen(true);
               }}
@@ -725,6 +748,8 @@ function PlayDesignerInner({
           </div>
         </div>
       </div>
+
+      {sayOpen && <SaySheet base={frame} later={frames.length - 1 - activeIndex} onApply={applySay} onClose={() => setSayOpen(false)} opener={sayOpener} />}
 
       {checksOpen && (
         <ChecksSheet
