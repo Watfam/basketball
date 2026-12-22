@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { resetPlayEditAction, savePlayEditAction, saveMasterOverrideAction } from "@/app/actions/play-edits";
 import { saveScoutDiagram, deleteScoutDiagram } from "@/app/actions/team";
 import type { ScoutSectionKey } from "@/lib/scouting/report";
 import { FilmPlayer } from "@/components/plays/film-player";
+import { ChecksSheet } from "@/components/plays/checks-sheet";
 import { FrameStrip } from "@/components/plays/frame-strip";
 import { LineInspector, PickBar } from "@/components/plays/line-inspector";
 import { PlayCourt, type Tool } from "@/components/plays/play-court";
@@ -17,6 +18,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { FormError, Input, TextArea } from "@/components/ui/field";
 import { computeContentBounds } from "@/lib/plays/bounds";
+import { checkPlay } from "@/lib/plays/checks";
 import type { Coverage } from "@/lib/plays/coverage";
 import type { Point } from "@/lib/plays/geometry";
 import { duplicateFrameAt, moveFrame, movePlayerAcrossFrames, movePlayerAndFollow, movePlayerWithDefender, nextFrame, removeFrameAt } from "@/lib/plays/frames";
@@ -109,6 +111,9 @@ export function PlayDesigner({
   const snapshot = JSON.stringify({ frames, name, about });
   const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
   const dirty = snapshot !== savedSnapshot;
+  const [checksOpen, setChecksOpen] = useState(false);
+  const [checksOpener, setChecksOpener] = useState<HTMLElement | null>(null);
+  const issues = useMemo(() => checkPlay(frames), [frames]);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [leaveOpener, setLeaveOpener] = useState<HTMLElement | null>(null);
   const [scoutDeleteArmed, setScoutDeleteArmed] = useState(false);
@@ -602,6 +607,19 @@ export function PlayDesigner({
             </button>
             <button
               type="button"
+              onClick={(e) => {
+                haptic("tap");
+                setChecksOpener(e.currentTarget);
+                setChecksOpen(true);
+              }}
+              aria-label={issues.length ? `Play checks, ${issues.length} to look at` : "Play checks, all clear"}
+              className="flex items-center gap-1 rounded-full border border-line-strong px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-foreground-dim hover:border-accent hover:text-accent"
+            >
+              Checks
+              <span className={`rounded-full px-1.5 text-[10px] ${issues.length ? "bg-accent text-white" : "bg-raised text-foreground-mute"}`}>{issues.length || "OK"}</span>
+            </button>
+            <button
+              type="button"
               onClick={flip}
               aria-label="Flip to the other side of the court"
               className="flex items-center gap-1 rounded-full border border-line-strong px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-foreground-dim hover:border-accent hover:text-accent"
@@ -612,6 +630,18 @@ export function PlayDesigner({
           </div>
         </div>
       </div>
+
+      {checksOpen && (
+        <ChecksSheet
+          issues={issues}
+          onGo={(step) => {
+            goToFrame(step);
+            setSelected(null);
+          }}
+          onClose={() => setChecksOpen(false)}
+          opener={checksOpener}
+        />
+      )}
 
       {leaveOpen && scouting && (
         <Sheet title="Unsaved changes" onClose={() => setLeaveOpen(false)} opener={leaveOpener}>
