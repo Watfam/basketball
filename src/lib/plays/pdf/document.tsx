@@ -11,6 +11,8 @@ import { PLAYER_COLORS, DEFENSE_COLOR, BALL_COLOR } from "./colors";
 import { groupPlaysBySection, type ExportSection } from "../export/groups";
 import type { ExportData, ExportPlay } from "../export/types";
 import { TEAM_PHILOSOPHY, type PhilosophyPillar } from "../philosophy";
+import { DEFAULT_BOOK_OPTIONS, planPages, type BookOptions, type PagePlan } from "../export/book";
+import { actionFrameIndex, clip } from "@/lib/gameday/sheet";
 
 const NAVY = "#0d1b33";
 
@@ -48,6 +50,25 @@ const styles = StyleSheet.create({
   keysTitle: { fontSize: 9, fontFamily: "Helvetica-Bold", color: NAVY, marginBottom: 5, letterSpacing: 0.5 },
   keyLine: { fontSize: 8.5, color: "#3a4256", marginBottom: 3, lineHeight: 1.3 },
   footer: { position: "absolute", bottom: 24, left: 36, right: 36 },
+  // Two-per-page and call-sheet pages fill the sheet, so they reserve room for the legend instead of sharing it.
+  tightPage: { paddingTop: 36, paddingHorizontal: 36, paddingBottom: 74, fontFamily: "Helvetica", fontSize: 10, color: "#1c2333" },
+  slot: { height: 308, marginBottom: 8, paddingBottom: 8, borderBottom: "1 solid #d8dbe3" },
+  slotTitleRow: { flexDirection: "row", alignItems: "baseline", gap: 8, marginBottom: 2 },
+  slotTitle: { fontSize: 14, fontFamily: "Helvetica-Bold", color: NAVY },
+  slotMeta: { flex: 1, fontSize: 8, color: "#55607a" },
+  slotAbout: { fontSize: 8, color: "#3a4256", lineHeight: 1.3, marginBottom: 5 },
+  slotGrid: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  slotCell: { width: "23.6%", border: "1 solid #d8dbe3", borderRadius: 3, padding: 4 },
+  slotNote: { fontSize: 6.5, color: "#3a4256", marginTop: 2, lineHeight: 1.25 },
+  slotKeys: { marginTop: 5, flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  slotKey: { fontSize: 7, color: "#3a4256", lineHeight: 1.25, width: "31%" },
+  sheetGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  sheetCard: { width: "31.8%", border: "1 solid #d8dbe3", borderRadius: 3, padding: 5 },
+  sheetHead: { flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 2 },
+  sheetNum: { width: 14, height: 14, borderRadius: 7, backgroundColor: NAVY, color: "#fff", fontSize: 7.5, fontFamily: "Helvetica-Bold", textAlign: "center", paddingTop: 3 },
+  sheetName: { flex: 1, fontSize: 9, fontFamily: "Helvetica-Bold", color: NAVY },
+  sheetMeta: { fontSize: 6.5, color: "#8891a3", marginTop: 1 },
+  sheetKey: { fontSize: 7, color: "#3a4256", marginTop: 2, lineHeight: 1.25 },
 });
 
 function Legend() {
@@ -222,80 +243,183 @@ function PhilosophyPage({ team, pillars }: { team: ExportData["team"]; pillars: 
   );
 }
 
-const FRAMES_PER_PAGE = 6;
 const DIAGRAM_HEIGHT = 108;
+const SLOT_DIAGRAM_HEIGHT = 66;
+const SHEET_DIAGRAM_HEIGHT = 84;
 
-function PlayPage({ team, play, index, sectionLabel }: { team: ExportData["team"]; play: ExportPlay; index: number; sectionLabel: string }) {
+type PlayRef = { play: ExportPlay; number: number; sectionLabel: string };
+
+function PlayPage({ team, entry, plan, options }: { team: ExportData["team"]; entry: PlayRef; plan: Extract<PagePlan, { kind: "play" }>; options: BookOptions }) {
+  const { play, number, sectionLabel } = entry;
   const region = computeExportRegion(play.frames);
-  const chunks: typeof play.frames[] = [];
-  for (let i = 0; i < play.frames.length; i += FRAMES_PER_PAGE) chunks.push(play.frames.slice(i, i + FRAMES_PER_PAGE));
+  const frames = play.frames.slice(plan.from, plan.to);
 
   return (
-    <>
-      {chunks.map((chunk, pageIdx) => (
-        <Page key={pageIdx} size="LETTER" style={styles.page}>
-          <View style={styles.header}>
-            <Text style={styles.headerText}>
-              {team.name.toUpperCase()} · {sectionLabel.toUpperCase()}
-            </Text>
-            <Text style={styles.headerText}>
-              Play {index + 1}: {play.name.toUpperCase()}
-              {chunks.length > 1 ? ` (${pageIdx + 1}/${chunks.length})` : ""}
-            </Text>
-          </View>
-          {pageIdx === 0 && (
-            <>
-              <Text style={styles.playTitle}>
-                {play.categoryLabel}: &#8220;{play.name}&#8221;
-              </Text>
-              <Text style={styles.playVs}>{play.vs}</Text>
-              <Text style={styles.playAbout}>{play.about}</Text>
-            </>
-          )}
-          <View style={styles.grid}>
-            {chunk.map((frame, i) => {
-              const stepNum = pageIdx * FRAMES_PER_PAGE + i;
-              return (
-                <View key={stepNum} style={styles.cell} wrap={false}>
-                  <View style={styles.cellCaption}>
-                    <Text style={styles.cellNum}>{stepNum === 0 ? "•" : stepNum}</Text>
-                    <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: NAVY }}>{stepNum === 0 ? "SET" : `STEP ${stepNum}`}</Text>
-                  </View>
-                  <PlayDiagram frame={frame} region={region} height={DIAGRAM_HEIGHT} />
-                  <Text style={styles.cellNote}>{frame.note}</Text>
-                </View>
-              );
-            })}
-          </View>
-          {pageIdx === chunks.length - 1 && play.keys.length > 0 && (
-            <View style={styles.keysBox}>
-              <Text style={styles.keysTitle}>COACHING POINTS</Text>
-              {play.keys.map((k, i) => (
-                <Text key={i} style={styles.keyLine}>
-                  {"•"} {k}
-                </Text>
-              ))}
+    <Page size="LETTER" style={styles.page}>
+      <View style={styles.header}>
+        <Text style={styles.headerText}>
+          {team.name.toUpperCase()} · {sectionLabel.toUpperCase()}
+        </Text>
+        <Text style={styles.headerText}>
+          Play {number}: {play.name.toUpperCase()}
+          {plan.parts > 1 ? ` (${plan.part}/${plan.parts})` : ""}
+        </Text>
+      </View>
+      {plan.part === 1 && (
+        <>
+          <Text style={styles.playTitle}>
+            {play.categoryLabel}: &#8220;{play.name}&#8221;
+          </Text>
+          <Text style={styles.playVs}>{play.vs}</Text>
+          {options.about && <Text style={styles.playAbout}>{play.about}</Text>}
+        </>
+      )}
+      <View style={styles.grid}>
+        {frames.map((frame, i) => {
+          const stepNum = plan.from + i;
+          return (
+            <View key={stepNum} style={styles.cell} wrap={false}>
+              <View style={styles.cellCaption}>
+                <Text style={styles.cellNum}>{stepNum === 0 ? "•" : stepNum}</Text>
+                <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: NAVY }}>{stepNum === 0 ? "SET" : `STEP ${stepNum}`}</Text>
+              </View>
+              <PlayDiagram frame={frame} region={region} height={DIAGRAM_HEIGHT} />
+              {options.notes && <Text style={styles.cellNote}>{frame.note}</Text>}
             </View>
-          )}
-          <View style={styles.footer} fixed>
-            <Legend />
+          );
+        })}
+      </View>
+      {options.keys && plan.part === plan.parts && play.keys.length > 0 && (
+        <View style={styles.keysBox}>
+          <Text style={styles.keysTitle}>COACHING POINTS</Text>
+          {play.keys.map((k, i) => (
+            <Text key={i} style={styles.keyLine}>
+              {"•"} {k}
+            </Text>
+          ))}
+        </View>
+      )}
+      <View style={styles.footer} fixed>
+        <Legend />
+      </View>
+    </Page>
+  );
+}
+
+function PlaySlot({ entry, options }: { entry: PlayRef; options: BookOptions }) {
+  const { play, number } = entry;
+  const region = computeExportRegion(play.frames);
+  return (
+    <View style={styles.slot} wrap={false}>
+      <View style={styles.slotTitleRow}>
+        <Text style={styles.slotTitle}>
+          {number}. {play.name}
+        </Text>
+        <Text style={styles.slotMeta}>
+          {play.categoryLabel.toUpperCase()} · {play.vs}
+        </Text>
+      </View>
+      {options.about && play.about ? <Text style={styles.slotAbout}>{clip(play.about, 170)}</Text> : null}
+      <View style={styles.slotGrid}>
+        {play.frames.map((frame, i) => (
+          <View key={i} style={styles.slotCell} wrap={false}>
+            <View style={styles.cellCaption}>
+              <Text style={styles.cellNum}>{i === 0 ? "•" : i}</Text>
+              <Text style={{ fontSize: 7, fontFamily: "Helvetica-Bold", color: NAVY }}>{i === 0 ? "SET" : `STEP ${i}`}</Text>
+            </View>
+            <PlayDiagram frame={frame} region={region} height={SLOT_DIAGRAM_HEIGHT} />
+            {options.notes && frame.note ? <Text style={styles.slotNote}>{clip(frame.note, 64)}</Text> : null}
           </View>
-        </Page>
+        ))}
+      </View>
+      {options.keys && play.keys.length > 0 && (
+        <View style={styles.slotKeys}>
+          {play.keys.slice(0, 3).map((k, i) => (
+            <Text key={i} style={styles.slotKey}>
+              {"•"} {clip(k, 96)}
+            </Text>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function PairPage({ team, refs, options }: { team: ExportData["team"]; refs: PlayRef[]; options: BookOptions }) {
+  const labels = [...new Set(refs.map((r) => r.sectionLabel))].join(" / ");
+  return (
+    <Page size="LETTER" style={styles.tightPage}>
+      <View style={styles.header}>
+        <Text style={styles.headerText}>
+          {team.name.toUpperCase()} · {labels.toUpperCase()}
+        </Text>
+        <Text style={styles.headerText}>{refs.length > 1 ? `Plays ${refs[0].number}–${refs[1].number}` : `Play ${refs[0].number}`}</Text>
+      </View>
+      {refs.map((r) => (
+        <PlaySlot key={r.play.id} entry={r} options={options} />
       ))}
-    </>
+      <View style={styles.footer} fixed>
+        <Legend />
+      </View>
+    </Page>
+  );
+}
+
+function SheetPage({ team, refs, options }: { team: ExportData["team"]; refs: PlayRef[]; options: BookOptions }) {
+  return (
+    <Page size="LETTER" style={styles.tightPage}>
+      <View style={styles.header}>
+        <Text style={styles.headerText}>{team.name.toUpperCase()} · CALL SHEET</Text>
+        <Text style={styles.headerText}>{refs.length > 1 ? `Plays ${refs[0].number}–${refs[refs.length - 1].number}` : `Play ${refs[0].number}`}</Text>
+      </View>
+      <View style={styles.sheetGrid}>
+        {refs.map(({ play, number }) => {
+          const idx = actionFrameIndex(play.frames);
+          const frame = play.frames[idx];
+          return (
+            <View key={play.id} style={styles.sheetCard} wrap={false}>
+              <View style={styles.sheetHead}>
+                <Text style={styles.sheetNum}>{number}</Text>
+                <Text style={styles.sheetName}>{play.name}</Text>
+              </View>
+              <PlayDiagram frame={frame} region={computeExportRegion([frame])} height={SHEET_DIAGRAM_HEIGHT} />
+              <Text style={styles.sheetMeta}>
+                {play.categoryLabel.toUpperCase()}
+                {play.frames.length > 1 ? `  ·  STEP ${idx + 1} OF ${play.frames.length}` : ""}
+              </Text>
+              {options.keys && play.keys[0] ? <Text style={styles.sheetKey}>{"• "}{clip(play.keys[0], 64)}</Text> : null}
+            </View>
+          );
+        })}
+      </View>
+      <View style={styles.footer} fixed>
+        <Legend />
+      </View>
+    </Page>
   );
 }
 
 export function PlaybookPdfDocument({ data }: { data: ExportData }) {
+  const options = data.options ?? DEFAULT_BOOK_OPTIONS;
   const groups = groupPlaysBySection(data.plays);
-  const ordered = groups.flatMap((g) => g.subgroups.flatMap((sg) => sg.plays.map((play) => ({ play, sectionLabel: g.label }))));
+  const ordered: PlayRef[] = groups.flatMap((g) => g.subgroups.flatMap((sg) => sg.plays.map((play) => ({ play, sectionLabel: g.label })))).map((r, i) => ({ ...r, number: i + 1 }));
+  const pages = planPages(ordered.map((r) => r.play.frames.length), { ...options, philosophy: options.philosophy && data.philosophy !== null });
   return (
     <Document title={`${data.team.name} Playbook`} author={data.team.name}>
-      <CoverPage data={data} groups={groups} />
-      {data.philosophy !== null && <PhilosophyPage team={data.team} pillars={data.philosophy ?? TEAM_PHILOSOPHY} />}
-      {ordered.map(({ play, sectionLabel }, i) => (
-        <PlayPage key={play.id} team={data.team} play={play} index={i} sectionLabel={sectionLabel} />
-      ))}
+      {pages.map((pg, i) => {
+        switch (pg.kind) {
+          case "cover":
+            return <CoverPage key={i} data={data} groups={groups} />;
+          case "philosophy":
+            return <PhilosophyPage key={i} team={data.team} pillars={data.philosophy ?? TEAM_PHILOSOPHY} />;
+          case "play":
+            return <PlayPage key={i} team={data.team} entry={ordered[pg.play]} plan={pg} options={options} />;
+          case "pair":
+            return <PairPage key={i} team={data.team} refs={pg.plays.map((n) => ordered[n])} options={options} />;
+          case "sheet":
+            return <SheetPage key={i} team={data.team} refs={pg.plays.map((n) => ordered[n])} options={options} />;
+        }
+      })}
     </Document>
   );
 }

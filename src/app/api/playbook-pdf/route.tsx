@@ -21,6 +21,7 @@ import { LOGO_DATA_URI } from "@/lib/plays/export/generated/player-bundle";
 import { stripDefense } from "@/lib/plays/export/strip-defense";
 import { PlaybookPdfDocument } from "@/lib/plays/pdf/document";
 import type { ExportData } from "@/lib/plays/export/types";
+import { parseBookOptions } from "@/lib/plays/export/book";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -34,7 +35,8 @@ export async function GET(request: NextRequest) {
     return new NextResponse("Select at least one play first.", { status: 400 });
   }
   const hideSet = new Set((searchParams.get("hideDefense") ?? "").split(",").filter(Boolean));
-  const includePhilosophy = searchParams.get("philosophy") !== "0";
+  const options = parseBookOptions((k) => searchParams.get(k));
+  const includePhilosophy = options.philosophy;
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -95,6 +97,7 @@ export async function GET(request: NextRequest) {
     },
     plays,
     philosophy: includePhilosophy ? (philosophy ?? TEAM_PHILOSOPHY) : null,
+    options,
   };
 
   const buffer = await renderToBuffer(<PlaybookPdfDocument data={data} />);

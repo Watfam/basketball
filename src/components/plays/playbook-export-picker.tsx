@@ -7,7 +7,9 @@ import { Eyebrow } from "@/components/ui/card";
 import { PlayThumbnail } from "@/components/plays/play-thumbnail";
 import { PLAY_CATEGORY_LABEL, type LibraryPlay } from "@/lib/plays/library";
 import { createPlaybookExportLinkAction } from "@/app/actions/export-playbook";
-import { EXPORT_GROUPS } from "@/lib/plays/export/groups";
+import { EXPORT_GROUPS, groupPlaysBySection } from "@/lib/plays/export/groups";
+import { BookPreview } from "@/components/plays/book-preview";
+import { DEFAULT_BOOK_OPTIONS, LAYOUT_HINT, LAYOUT_LABEL, bookQuery, moveWithinCategory, planPages, type BookLayout, type BookOptions } from "@/lib/plays/export/book";
 import { GAMEDAY_MAX_PLAYS } from "@/lib/gameday/sheet";
 
 export type ScoutNoteOption = { id: string; opponent: string };
@@ -36,6 +38,14 @@ function hasDefense(p: LibraryPlay): boolean {
   return p.frames.some((f) => f.defense.length > 0);
 }
 
+const BOOK_TOGGLES: { key: "cover" | "philosophy" | "notes" | "keys" | "about"; label: string }[] = [
+  { key: "cover", label: "Cover" },
+  { key: "philosophy", label: "Philosophy" },
+  { key: "about", label: "Description" },
+  { key: "notes", label: "Step notes" },
+  { key: "keys", label: "Coaching points" },
+];
+
 function ChevronIcon({ dir, className }: { dir: "up" | "down"; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -52,7 +62,7 @@ function XIcon({ className }: { className?: string }) {
   );
 }
 
-export function PlaybookExportPicker({ teamId, plays, starred: starredIds, scoutNotes = [] }: { teamId: string; plays: LibraryPlay[]; starred: string[]; scoutNotes?: ScoutNoteOption[] }) {
+export function PlaybookExportPicker({ teamId, teamName, plays, starred: starredIds, scoutNotes = [] }: { teamId: string; teamName: string; plays: LibraryPlay[]; starred: string[]; scoutNotes?: ScoutNoteOption[] }) {
   const playsById = useMemo(() => new Map(plays.map((p) => [p.id, p])), [plays]);
 
   const starred = useMemo(() => new Set(starredIds), [starredIds]);
@@ -71,13 +81,14 @@ export function PlaybookExportPicker({ teamId, plays, starred: starredIds, scout
 
   const [pdfStatus, setPdfStatus] = useState<"idle" | "preparing" | "error">("idle");
   const [pdfErrorMsg, setPdfErrorMsg] = useState("");
-  const [includePhilosophy, setIncludePhilosophy] = useState(true);
+  const [book, setBook] = useState<BookOptions>(DEFAULT_BOOK_OPTIONS);
   const [gamedayNoteId, setGamedayNoteId] = useState("");
 
   // Plays actually selected that have defense to show/hide at all — the toggle only matters for these.
   const selectedWithDefense = useMemo(() => order.filter((id) => hasDefense(playsById.get(id)!)), [order, playsById]);
   // Off by default for a play means "show defense" (preserves the existing behavior) — this tracks which selected plays have it explicitly turned OFF.
   const [hiddenDefenseIds, setHiddenDefenseIds] = useState<Set<string>>(new Set());
+  const pageCount = useMemo(() => planPages(order.flatMap((id) => { const p = playsById.get(id); return p ? [p.frames.length] : []; }), book).length, [order, playsById, book]);
 
   function toggleDefense(id: string) {
     haptic("tap");
@@ -122,14 +133,7 @@ export function PlaybookExportPicker({ teamId, plays, starred: starredIds, scout
   function move(id: string, dir: -1 | 1) {
     haptic("tap");
     resetLink();
-    setCustomOrder((prev) => {
-      const base = prev ? [...prev] : plays.filter((p) => starred.has(p.id)).map((p) => p.id);
-      const i = base.indexOf(id);
-      const j = i + dir;
-      if (i < 0 || j < 0 || j >= base.length) return base;
-      [base[i], base[j]] = [base[j], base[i]];
-      return base;
-    });
+    setCustomOrder((prev) => moveWithinCategory(prev ?? plays.filter((p) => starred.has(p.id)).map((p) => p.id), playsById, id, dir));
   }
 
   function selectAllStarred() {
@@ -208,8 +212,7 @@ export function PlaybookExportPicker({ teamId, plays, starred: starredIds, scout
   }
 
   function pdfUrl() {
-    const philosophyParam = includePhilosophy ? "" : "&philosophy=0";
-    return `/api/playbook-pdf?teamId=${encodeURIComponent(teamId)}&ids=${encodeURIComponent(order.join(","))}&hideDefense=${encodeURIComponent([...hiddenDefenseIds].join(","))}${philosophyParam}`;
+    return `/api/playbook-pdf?teamId=${encodeURIComponent(teamId)}&ids=${encodeURIComponent(order.join(","))}&hideDefense=${encodeURIComponent([...hiddenDefenseIds].join(","))}${bookQuery(book)}`;
   }
 
   /**
@@ -306,23 +309,53 @@ export function PlaybookExportPicker({ teamId, plays, starred: starredIds, scout
   return (
     <>
     <div className="space-y-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
-      <p className="text-sm text-foreground-dim">Pick the plays, in whatever order you want to present them. Starred plays are checked to start.</p>
+      <p className="text-sm text-foreground-dim">Pick the plays and set up the book. Sections print in a fixed order (Offense, Situations, Defense); you set the order inside each one. Starred plays are checked to start.</p>
 
       {isStandalone && (
         <p className="text-xs text-foreground-mute">Using the installed app — sharing still works fine from the buttons below.</p>
       )}
 
-      <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-2.5 hover:bg-raised">
-        <span className="text-sm font-bold text-foreground">
-          Include Team Philosophy <span className="font-normal text-foreground-mute">— PDF only</span>
-        </span>
-        <input
-          type="checkbox"
-          checked={includePhilosophy}
-          onChange={(e) => { haptic("tap"); setIncludePhilosophy(e.target.checked); }}
-          className="h-5 w-5 shrink-0 rounded border-line-strong accent-accent"
-        />
-      </label>
+      <section className="space-y-3 rounded-xl border border-line bg-surface p-3">
+        <div>
+          <Eyebrow>Printed book</Eyebrow>
+          <p className="mt-1 text-xs text-foreground-dim">{LAYOUT_HINT[book.layout]}</p>
+        </div>
+        <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Page layout">
+          {(Object.keys(LAYOUT_LABEL) as BookLayout[]).map((l) => (
+            <button
+              key={l}
+              type="button"
+              role="radio"
+              aria-checked={book.layout === l}
+              onClick={() => { haptic("tap"); setBook((b) => ({ ...b, layout: l })); }}
+              className={`rounded-lg border px-2 py-2 text-xs font-bold ${book.layout === l ? "border-foreground bg-foreground text-background" : "border-line-strong bg-background text-foreground-dim"}`}
+            >
+              {LAYOUT_LABEL[l]}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {BOOK_TOGGLES.map(({ key, label }) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={book[key]}
+              onClick={() => { haptic("tap"); setBook((b) => ({ ...b, [key]: !b[key] })); }}
+              className={`rounded-full border px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wide ${book[key] ? "border-foreground bg-foreground text-background" : "border-line-strong bg-background text-foreground-mute"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div>
+          <div className="mb-1.5 flex items-baseline justify-between gap-2">
+            <Eyebrow>Pages</Eyebrow>
+            <span className="text-[11px] font-bold text-foreground-mute">{pageCount === 0 ? "none yet" : `${pageCount} page${pageCount === 1 ? "" : "s"} · tap one to read it`}</span>
+          </div>
+          <BookPreview plays={order.map((id) => playsById.get(id)).filter((p): p is LibraryPlay => !!p)} options={book} teamName={teamName} />
+        </div>
+        <p className="text-[11px] text-foreground-mute">Layout and options apply to the PDF. The interactive link always shows every step.</p>
+      </section>
 
       <section className="space-y-2 rounded-xl border border-line bg-surface p-3">
         <div>
@@ -369,7 +402,7 @@ export function PlaybookExportPicker({ teamId, plays, starred: starredIds, scout
       {order.length > 0 && (
         <section className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <Eyebrow>Selected, in this order ({order.length})</Eyebrow>
+            <Eyebrow>Outline, as it prints ({order.length})</Eyebrow>
             {selectedWithDefense.length > 0 && (
               <div className="flex gap-1.5">
                 <button type="button" onClick={() => setAllDefense(true)} className="rounded-full border border-line-strong px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-foreground-dim">
@@ -381,66 +414,77 @@ export function PlaybookExportPicker({ teamId, plays, starred: starredIds, scout
               </div>
             )}
           </div>
-          <div className="space-y-1.5 rounded-xl border border-line bg-surface p-2">
-            {order.map((id, i) => {
-              const p = playsById.get(id);
-              if (!p) return null;
-              const defenseAvailable = hasDefense(p);
-              const defenseShown = defenseAvailable && !hiddenDefenseIds.has(id);
-              return (
-                <div key={id} className="flex items-center gap-1.5 rounded-lg px-2 py-1.5">
-                  <span className="w-5 shrink-0 text-center text-xs font-extrabold text-foreground-mute">{i + 1}</span>
-                  <div className="relative h-9 w-14 shrink-0 overflow-hidden rounded-md">
-                    <PlayThumbnail frames={p.frames} />
-                  </div>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-bold text-foreground">{p.name}</span>
-                    <span className="block truncate text-xs text-foreground-mute">
-                      {PLAY_CATEGORY_LABEL[p.category]} · {p.vs}
-                    </span>
-                  </span>
-                  {defenseAvailable && (
-                    <button
-                      type="button"
-                      aria-pressed={defenseShown}
-                      aria-label={`${defenseShown ? "Hide" : "Show"} defense for ${p.name}`}
-                      onClick={() => toggleDefense(id)}
-                      className={`shrink-0 rounded-full border px-2 py-1 text-[10px] font-extrabold uppercase tracking-wide ${
-                        defenseShown ? "border-foreground bg-foreground text-background" : "border-line-strong bg-surface text-foreground-mute"
-                      }`}
-                    >
-                      Defense
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    aria-label={`Move ${p.name} up`}
-                    disabled={i === 0}
-                    onClick={() => move(id, -1)}
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-line-strong text-foreground-dim disabled:opacity-30"
-                  >
-                    <ChevronIcon dir="up" className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Move ${p.name} down`}
-                    disabled={i === order.length - 1}
-                    onClick={() => move(id, 1)}
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-line-strong text-foreground-dim disabled:opacity-30"
-                  >
-                    <ChevronIcon dir="down" className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${p.name}`}
-                    onClick={() => toggle(id)}
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-foreground-mute"
-                  >
-                    <XIcon className="h-4 w-4" />
-                  </button>
+          <div className="space-y-3">
+            {(() => {
+              let n = 0;
+              return groupPlaysBySection(order.flatMap((id) => { const p = playsById.get(id); return p ? [p] : []; })).map((g) => (
+                <div key={g.label} className="space-y-1.5">
+                  <h3 className="text-[11px] font-bold uppercase tracking-wide text-foreground-mute">{g.label}</h3>
+                  {g.subgroups.map((sg) => (
+                    <div key={sg.label} className="space-y-1.5 rounded-xl border border-line bg-surface p-2">
+                      {g.showSubLabels && <div className="px-2 pt-0.5 text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">{sg.label}</div>}
+                      {sg.plays.map((p, k) => {
+                        const id = p.id;
+                        n += 1;
+                        const defenseAvailable = hasDefense(p);
+                        const defenseShown = defenseAvailable && !hiddenDefenseIds.has(id);
+                        return (
+                          <div key={id} className="flex items-center gap-1.5 rounded-lg px-2 py-1.5">
+                            <span className="w-5 shrink-0 text-center text-xs font-extrabold text-foreground-mute">{n}</span>
+                            <div className="relative h-9 w-14 shrink-0 overflow-hidden rounded-md">
+                              <PlayThumbnail frames={p.frames} />
+                            </div>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-bold text-foreground">{p.name}</span>
+                              <span className="block truncate text-xs text-foreground-mute">{p.vs}</span>
+                            </span>
+                            {defenseAvailable && (
+                              <button
+                                type="button"
+                                aria-pressed={defenseShown}
+                                aria-label={`${defenseShown ? "Hide" : "Show"} defense for ${p.name}`}
+                                onClick={() => toggleDefense(id)}
+                                className={`shrink-0 rounded-full border px-2 py-1 text-[10px] font-extrabold uppercase tracking-wide ${
+                                  defenseShown ? "border-foreground bg-foreground text-background" : "border-line-strong bg-surface text-foreground-mute"
+                                }`}
+                              >
+                                Defense
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              aria-label={`Move ${p.name} up`}
+                              disabled={k === 0}
+                              onClick={() => move(id, -1)}
+                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-line-strong text-foreground-dim disabled:opacity-30"
+                            >
+                              <ChevronIcon dir="up" className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Move ${p.name} down`}
+                              disabled={k === sg.plays.length - 1}
+                              onClick={() => move(id, 1)}
+                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-line-strong text-foreground-dim disabled:opacity-30"
+                            >
+                              <ChevronIcon dir="down" className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Remove ${p.name}`}
+                              onClick={() => toggle(id)}
+                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-foreground-mute"
+                            >
+                              <XIcon className="h-4 w-4" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
                 </div>
-              );
-            })}
+              ));
+            })()}
           </div>
         </section>
       )}

@@ -9,6 +9,7 @@ import { getTeamPlayOrder } from "@/lib/plays/play-order-store";
 import { applyPlayOrder } from "@/lib/plays/play-order";
 import { getTeamStarred } from "@/lib/plays/starred-store";
 import { getTeamHidden } from "@/lib/plays/hidden-store";
+import { TEAM_BRANDING } from "@/lib/plays/export/branding";
 
 export default async function PlaybookExportPage({ params }: { params: Promise<{ teamId: string }> }) {
   const { teamId } = await params;
@@ -47,7 +48,7 @@ export default async function PlaybookExportPage({ params }: { params: Promise<{
 
       <main className="mx-auto w-full max-w-lg flex-1 px-4 py-5 sm:py-8">
         <h1 className="mb-4 font-display text-3xl uppercase leading-none tracking-wide text-foreground">Share Playbook</h1>
-        <PlaybookExportPicker teamId={teamId} plays={plays} starred={starred} scoutNotes={(notes ?? []).map((n) => ({ id: n.id, opponent: n.opponent_name }))} />
+        <PlaybookExportPicker teamId={teamId} teamName={TEAM_BRANDING.name} plays={plays} starred={starred} scoutNotes={(notes ?? []).map((n) => ({ id: n.id, opponent: n.opponent_name }))} />
       </main>
     </div>
   );

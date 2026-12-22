@@ -1,6 +1,7 @@
 import type { Frame } from "../types";
 import type { PlayCategory } from "../category";
 import type { PhilosophyPillar } from "../philosophy";
+import type { BookOptions } from "./book";
 
 /** A play's broad "set type" for the export's filter bar — the one axis that's 100% reliable off existing data (category), unlike man-vs-zone (see DefenseType below). */
 export type SetType = "blobSlob" | "other";
@@ -38,4 +39,6 @@ export type ExportData = {
    * export and must not render at all.
    */
   philosophy?: PhilosophyPillar[] | null;
+  /** Layout and what to include; the PDF falls back to the one-play-per-page default. */
+  options?: BookOptions;
 };

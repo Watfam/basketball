@@ -72,3 +72,34 @@ export function computeContentBounds(frames: Frame[]): Region {
 
 /** One end of the floor: the baseline, the hoop, the lane and out past the three-point line, up to just past half court. Drills drawn on a half court crop to this. */
 export const HALF_COURT_REGION: Region = { x: -PAD, y: -PAD + 1, width: FULL_WIDTH, height: 50 };
+
+/**
+ * The vertical crop for a printed diagram: tight to where the play happens top to bottom, never
+ * cropped sideways, so a page never looks like one side of the floor was arbitrarily chosen.
+ */
+export function computeSheetRegion(frames: Frame[]): Region {
+  let minY = Infinity;
+  let maxY = -Infinity;
+  const consider = (y: number) => {
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+  };
+  for (const f of frames) {
+    for (const o of f.offense) consider(o.pos.y);
+    for (const d of f.defense) if (d.manualPos) consider(d.manualPos.y);
+    for (const l of f.lines) for (const p of l.points) consider(p.y);
+    for (const path of Object.values(f.arrivals ?? {})) for (const p of path ?? []) consider(p.y);
+    for (const p of f.ballArrival ?? []) consider(p.y);
+    for (const l of f.labels ?? []) consider(l.pos.y);
+    for (const i of f.items ?? []) consider(i.pos.y);
+    for (const sh of f.shades ?? []) {
+      consider(sh.pos.y - sh.height / 2);
+      consider(sh.pos.y + sh.height / 2);
+    }
+    for (const k of f.ink ?? []) for (const p of k.points) consider(p.y);
+  }
+  if (!isFinite(minY)) return { x: -PAD, y: -PAD, width: FULL_WIDTH, height: COURT_LENGTH + PAD * 2 };
+  minY = Math.max(-PAD, minY - PAD);
+  maxY = Math.min(COURT_LENGTH + PAD, maxY + PAD);
+  return { x: -PAD, y: minY, width: FULL_WIDTH, height: maxY - minY };
+}

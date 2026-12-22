@@ -12,12 +12,11 @@ import { smoothPath, sub, trimEnd, unit, zigzagAlongPath, type Point } from "../
 import { LABEL_FONT, defenseStroke, labelBox, labelCaption, lineTag, lineTrimFor } from "../marks";
 import { COURT_LENGTH, COURT_WIDTH, DEFENDED_HOOP, type CourtItem, type DrawnLine, type Frame, type FrameLabel, type Shade } from "../types";
 import { resolveDefense, type ResolvedDefender } from "../resolve";
-import type { Region } from "../bounds";
+import { computeSheetRegion, type Region } from "../bounds";
 import { BALL_COLOR, DEFENSE_COLOR, DEFENSE_TEXT, playerColor } from "./colors";
 
 const PLAYER_R = 1.7;
 const BALL_R = 1.1;
-const REGION_PAD = 5;
 const LANE_HALF = 6;
 const LANE_LEN = 19;
 const FT_RADIUS = 6;
@@ -25,37 +24,8 @@ const THREE_PT_R = 19.75;
 
 const LINE_COLOR: Record<DrawnLine["color"], string> = { offense: "#111827", defense: "#111827", black: "#111827" };
 
-/** Same rule as export/court-svg.ts's computeExportRegion — crop the vertical extent to the play's own content, but never the width, so a page never looks like one side of the floor was arbitrarily chosen. */
-export function computeExportRegion(frames: Frame[]): Region {
-  let minY = Infinity;
-  let maxY = -Infinity;
-  const consider = (y: number) => {
-    minY = Math.min(minY, y);
-    maxY = Math.max(maxY, y);
-  };
-  for (const f of frames) {
-    for (const o of f.offense) consider(o.pos.y);
-    for (const d of f.defense) if (d.manualPos) consider(d.manualPos.y);
-    for (const l of f.lines) for (const p of l.points) consider(p.y);
-    for (const path of Object.values(f.arrivals ?? {})) for (const p of path ?? []) consider(p.y);
-    for (const p of f.ballArrival ?? []) consider(p.y);
-    for (const l of f.labels ?? []) consider(l.pos.y);
-    for (const i of f.items ?? []) consider(i.pos.y);
-    for (const sh of f.shades ?? []) {
-      consider(sh.pos.y - sh.height / 2);
-      consider(sh.pos.y + sh.height / 2);
-    }
-    for (const k of f.ink ?? []) for (const p of k.points) consider(p.y);
-  }
-  if (!isFinite(minY)) {
-    minY = -REGION_PAD;
-    maxY = COURT_LENGTH + REGION_PAD;
-  } else {
-    minY = Math.max(-REGION_PAD, minY - REGION_PAD);
-    maxY = Math.min(COURT_LENGTH + REGION_PAD, maxY + REGION_PAD);
-  }
-  return { x: -REGION_PAD, y: minY, width: COURT_WIDTH + REGION_PAD * 2, height: maxY - minY };
-}
+/** Same rule as export/court-svg.ts's computeExportRegion; the one shared copy lives in bounds.ts so the on-screen page preview crops identically. */
+export const computeExportRegion = computeSheetRegion;
 
 function CourtMarkings() {
   const topHoop = DEFENDED_HOOP;

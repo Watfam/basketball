@@ -1,15 +1,14 @@
 "use client";
 
 import { PlayCourt } from "@/components/plays/play-court";
-import { computeContentBounds, HALF_COURT_REGION } from "@/lib/plays/bounds";
+import { computeContentBounds, HALF_COURT_REGION, type Region } from "@/lib/plays/bounds";
 import type { Frame } from "@/lib/plays/types";
 
-/** A small, static cover image for a play: its opening alignment, framed to wherever the whole play happens. */
-export function PlayThumbnail({ frames, halfCourt = false }: { frames: Frame[]; halfCourt?: boolean }) {
-  const region = halfCourt ? HALF_COURT_REGION : computeContentBounds(frames);
+/** One non-interactive picture of a step, filling its parent. */
+export function StaticFrame({ frame, region }: { frame: Frame; region: Region }) {
   return (
     <PlayCourt
-      frame={frames[0]}
+      frame={frame}
       tool="move"
       dragging={null}
       onTapPlayer={() => {}}
@@ -21,4 +20,9 @@ export function PlayThumbnail({ frames, halfCourt = false }: { frames: Frame[]; 
       region={region}
     />
   );
+}
+
+/** A small, static cover image for a play: its opening alignment, framed to wherever the whole play happens. */
+export function PlayThumbnail({ frames, halfCourt = false }: { frames: Frame[]; halfCourt?: boolean }) {
+  return <StaticFrame frame={frames[0]} region={halfCourt ? HALF_COURT_REGION : computeContentBounds(frames)} />;
 }
