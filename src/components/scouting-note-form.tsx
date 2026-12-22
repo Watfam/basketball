@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDelete } from "@/components/ui/confirm-delete";
 import { FormError, Input, TextArea } from "@/components/ui/field";
 import { PlayThumbnail } from "@/components/plays/play-thumbnail";
+import { suggestGamePlan } from "@/lib/scouting/gameplan";
 import {
   SCOUT_SECTIONS,
   parseScoutingNotes,
@@ -66,6 +67,7 @@ export function ScoutingNoteForm({ teamId, existing }: { teamId: string; existin
   const [busyAction, setBusyAction] = useState<"report" | "diagram" | null>(null);
   const [pulling, setPulling] = useState(false);
   const [pullNote, setPullNote] = useState<string | null>(null);
+  const [planNote, setPlanNote] = useState<string | null>(null);
 
   const dirty = JSON.stringify([opponentName, doc]) !== snapshot;
   const diagrams = savedDoc.diagrams;
@@ -266,6 +268,22 @@ export function ScoutingNoteForm({ teamId, existing }: { teamId: string; existin
           placeholder={s.placeholder}
           className="mt-2.5"
         />
+        {s.key === "game_plan" && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                const lines = suggestGamePlan({ ...doc, diagrams });
+                setPlanNote(lines.length ? `Added ${lines.length} ${lines.length === 1 ? "line" : "lines"} from your notes.` : "Nothing to add yet. Fill in their defense, ball screens or player cards first.");
+                if (lines.length) setSection("game_plan", [doc.sections.game_plan.trim(), ...lines].filter(Boolean).join("\n"));
+              }}
+            >
+              Draft from my notes
+            </Button>
+            {planNote && <p className="text-xs text-foreground-mute">{planNote}</p>}
+          </div>
+        )}
         {s.diagram && (
           <div className="mt-3">
             {own.length > 0 && (
