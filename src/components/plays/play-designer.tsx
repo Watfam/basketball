@@ -5,12 +5,14 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ComponentProps } from "react";
 import { resetPlayEditAction, savePlayEditAction, saveMasterOverrideAction } from "@/app/actions/play-edits";
 import { saveScoutDiagram, deleteScoutDiagram } from "@/app/actions/team";
+import { deleteDiagramAction, saveDiagramAction } from "@/app/actions/diagrams";
 import type { ScoutSectionKey } from "@/lib/scouting/report";
 import { FilmPlayer } from "@/components/plays/film-player";
 import { ChecksSheet } from "@/components/plays/checks-sheet";
 import { FrameStrip } from "@/components/plays/frame-strip";
 import { LineInspector, PickBar } from "@/components/plays/line-inspector";
-import { applyBoardEdit } from "@/lib/plays/board";
+import { applyBoardEdit, equipmentSummary } from "@/lib/plays/board";
+import { blankDrillFrames, parseTags, type CourtSize, type DiagramKind } from "@/lib/plays/diagram-store";
 import { PlayCourt, type Tool } from "@/components/plays/play-court";
 import { PlayerSheet } from "@/components/plays/player-sheet";
 import { PlayerLabelsProvider, usePlayerLabels } from "@/components/plays/player-labels";
@@ -19,7 +21,7 @@ import { Toolbar } from "@/components/plays/toolbar";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { FormError, Input, TextArea } from "@/components/ui/field";
-import { computeContentBounds } from "@/lib/plays/bounds";
+import { computeContentBounds, HALF_COURT_REGION } from "@/lib/plays/bounds";
 import { checkPlay } from "@/lib/plays/checks";
 import type { Coverage } from "@/lib/plays/coverage";
 import type { Point } from "@/lib/plays/geometry";
@@ -65,6 +67,7 @@ function PlayDesignerInner({
   initialAbout,
   initialKeys,
   scouting,
+  diagram,
 }: {
   teamId: string;
   /** Present only when this is a known library play (opened via ?lib=) — unlocks Details and Save, since there is somewhere to save an edit to. A blank new play has nothing to attach an edit to. */
@@ -76,8 +79,10 @@ function PlayDesignerInner({
   initialKeys?: string[];
   /** Drawing an opponent's diagram for a scouting report instead of editing a library play: Save writes it into that note, and the back link returns to the note. */
   scouting?: { noteId: string; diagramId: string; section: ScoutSectionKey; backHref: string; backLabel: string };
+  /** A team's own drill or whiteboard diagram (hoops.team_diagrams). id is null until the first save creates the row. */
+  diagram?: { id: string | null; kind: DiagramKind; tags: string[]; minutes: number | null; court: CourtSize };
 }) {
-  const [frames, setFrames] = useState(initialFrames ?? EXAMPLE_PLAY);
+  const [frames, setFrames] = useState(initialFrames ?? (diagram ? blankDrillFrames() : EXAMPLE_PLAY));
   const [past, setPast] = useState<Frame[][]>([]);
   const [future, setFuture] = useState<Frame[][]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -115,11 +120,18 @@ function PlayDesignerInner({
   // opt into when a play uses only a fraction of the floor and the action would otherwise sit tiny
   // in a corner of the screen.
   const [fitToPlay, setFitToPlay] = useState(false);
-  const region = fitToPlay ? computeContentBounds(frames) : undefined;
+  const [diagramId, setDiagramId] = useState(diagram?.id ?? null);
+  const [kind, setKind] = useState<DiagramKind>(diagram?.kind ?? "drill");
+  const [tagsText, setTagsText] = useState((diagram?.tags ?? []).join(", "));
+  const [minutesText, setMinutesText] = useState(diagram?.minutes ? String(diagram.minutes) : "");
+  const [court, setCourt] = useState<CourtSize>(diagram?.court ?? "half");
+  const [diagramDeleteArmed, setDiagramDeleteArmed] = useState(false);
+  const [diagramDeleting, setDiagramDeleting] = useState(false);
+  const region = fitToPlay ? computeContentBounds(frames) : diagram && court === "half" ? HALF_COURT_REGION : undefined;
 
-  const canSave = Boolean(libraryPlayId || scouting);
+  const canSave = Boolean(libraryPlayId || scouting || diagram);
   const router = useRouter();
-  const snapshot = JSON.stringify({ frames, name, about });
+  const snapshot = JSON.stringify({ frames, name, about, kind, tagsText, minutesText, court, keysText: diagram ? keysText : "" });
   const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
   const dirty = snapshot !== savedSnapshot;
   const { openSheet: openLabels, mode: labelMode } = usePlayerLabels();
@@ -452,9 +464,20 @@ function PlayDesignerInner({
     setSaveState("saving");
     setSaveError(null);
     const keys = keysText.split("\n").map((k) => k.trim()).filter(Boolean);
-    const result = scouting
-      ? await saveScoutDiagram(teamId, scouting.noteId, { id: scouting.diagramId, section: scouting.section, title: name, caption: about, frames })
-      : await savePlayEditAction(teamId, libraryPlayId!, { name, vs, about, keys, frames });
+    let result: { error: string | null };
+    if (scouting) {
+      result = await saveScoutDiagram(teamId, scouting.noteId, { id: scouting.diagramId, section: scouting.section, title: name, caption: about, frames });
+    } else if (diagram) {
+      const minutes = minutesText.trim() ? Number(minutesText) : null;
+      const saved = await saveDiagramAction(teamId, diagramId, { kind, name, about, keys, tags: parseTags(tagsText), minutes: minutes != null && Number.isFinite(minutes) ? minutes : null, court, frames });
+      if (saved.id && saved.id !== diagramId) {
+        setDiagramId(saved.id);
+        window.history.replaceState(null, "", `/teams/${teamId}/plays/designer?diagram=${saved.id}`);
+      }
+      result = saved;
+    } else {
+      result = await savePlayEditAction(teamId, libraryPlayId!, { name, vs, about, keys, frames });
+    }
     if (result.error) {
       setSaveState("idle");
       setSaveError(result.error);
@@ -492,6 +515,29 @@ function PlayDesignerInner({
     }
     setMasterSaveState("saved");
     setTimeout(() => setMasterSaveState("idle"), 2000);
+  }
+
+  async function removeDiagram() {
+    if (!diagram) return;
+    if (!diagramId) {
+      router.push(`/teams/${teamId}/plays/drills`);
+      return;
+    }
+    if (!diagramDeleteArmed) {
+      haptic("tap");
+      setDiagramDeleteArmed(true);
+      return;
+    }
+    haptic("tap");
+    setDiagramDeleting(true);
+    const result = await deleteDiagramAction(teamId, diagramId);
+    if (result.error) {
+      setDiagramDeleting(false);
+      setDiagramDeleteArmed(false);
+      setSaveError(result.error);
+      return;
+    }
+    router.push(`/teams/${teamId}/plays/drills`);
   }
 
   async function removeScoutDiagram() {
@@ -543,7 +589,7 @@ function PlayDesignerInner({
       <div className="shrink-0 border-b border-line bg-surface/80 px-4 pb-2 pt-[max(0.6rem,env(safe-area-inset-top))] backdrop-blur">
         <div className="flex items-center justify-between gap-3">
           <Link
-            href={scouting ? scouting.backHref : `/teams/${teamId}/plays`}
+            href={scouting ? scouting.backHref : diagram ? `/teams/${teamId}/plays/drills` : `/teams/${teamId}/plays`}
             onClick={(e) => {
               if (scouting && dirty) {
                 e.preventDefault();
@@ -553,7 +599,7 @@ function PlayDesignerInner({
             }}
             className="text-sm font-bold text-foreground-dim hover:text-foreground"
           >
-            {scouting ? `← ${scouting.backLabel}` : "← Playbook"}
+            {scouting ? `← ${scouting.backLabel}` : diagram ? "← Drills" : "← Playbook"}
           </Link>
           {scouting && !dirty && (
             <Link
@@ -611,6 +657,19 @@ function PlayDesignerInner({
             >
               <RedoIcon className="h-3 w-3" />
             </button>
+            {diagram && (
+              <button
+                type="button"
+                onClick={() => {
+                  haptic("tap");
+                  setCourt((c) => (c === "half" ? "full" : "half"));
+                }}
+                aria-label={court === "half" ? "Showing a half court, switch to the full court" : "Showing the full court, switch to a half court"}
+                className="flex items-center gap-1 rounded-full border border-line-strong px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-foreground-dim hover:border-accent hover:text-accent"
+              >
+                {court === "half" ? "Half" : "Full"}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -690,7 +749,7 @@ function PlayDesignerInner({
 
       {detailsOpen && (
         <Sheet
-          title={scouting ? "Diagram details" : "Play details"}
+          title={scouting ? "Diagram details" : diagram ? (kind === "drill" ? "Drill details" : "Diagram details") : "Play details"}
           onClose={() => {
             setDetailsOpen(false);
             setMasterConfirmArmed(false);
@@ -709,7 +768,7 @@ function PlayDesignerInner({
               <label className="text-[11px] font-extrabold uppercase tracking-wide text-foreground-mute">Name</label>
               <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Play name" />
             </div>
-            {!scouting && (
+            {!scouting && !diagram && (
               <div className="space-y-1">
                 <label className="text-[11px] font-extrabold uppercase tracking-wide text-foreground-mute">Situation (shown as the card subtitle)</label>
                 <Input value={vs} onChange={(e) => setVs(e.target.value)} placeholder="vs Man, vs 2-3 Zone, Baseline OB…" />
@@ -727,7 +786,56 @@ function PlayDesignerInner({
             {!scouting && (
               <div className="space-y-1">
                 <label className="text-[11px] font-extrabold uppercase tracking-wide text-foreground-mute">Coaching points — one per line</label>
-                <TextArea value={keysText} onChange={(e) => setKeysText(e.target.value)} rows={5} placeholder={"Screener: hold until contact.\nCutter: set up the defender first."} />
+                <TextArea
+                  value={keysText}
+                  onChange={(e) => setKeysText(e.target.value)}
+                  rows={5}
+                  placeholder={diagram ? "Chin the ball before every pivot.\nCall the screen early." : "Screener: hold until contact.\nCutter: set up the defender first."}
+                />
+              </div>
+            )}
+            {diagram && (
+              <div className="space-y-3 border-t border-line pt-3">
+                <div className="flex gap-2">
+                  {(["drill", "board"] as const).map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setKind(k)}
+                      aria-pressed={kind === k}
+                      className={`flex-1 rounded-xl border px-3 py-2 text-xs font-extrabold uppercase tracking-wide ${kind === k ? "border-accent bg-accent/10 text-accent" : "border-line-strong text-foreground-dim"}`}
+                    >
+                      {k === "drill" ? "Drill" : "Whiteboard"}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-extrabold uppercase tracking-wide text-foreground-mute">Minutes</label>
+                    <Input value={minutesText} onChange={(e) => setMinutesText(e.target.value.replace(/\D/g, "").slice(0, 3))} inputMode="numeric" placeholder="10" />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-extrabold uppercase tracking-wide text-foreground-mute">Court</label>
+                    <div className="flex gap-1.5">
+                      {(["half", "full"] as const).map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setCourt(c)}
+                          aria-pressed={court === c}
+                          className={`flex-1 rounded-xl border px-2 py-2 text-xs font-extrabold uppercase tracking-wide ${court === c ? "border-accent bg-accent/10 text-accent" : "border-line-strong text-foreground-dim"}`}
+                        >
+                          {c}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-extrabold uppercase tracking-wide text-foreground-mute">Tags — separated by commas</label>
+                  <Input value={tagsText} onChange={(e) => setTagsText(e.target.value)} placeholder="Warm-up, Ball handling, 3 on 3" />
+                </div>
+                {equipmentSummary(frames) && <p className="text-[11px] text-foreground-mute">Needs: {equipmentSummary(frames)}</p>}
               </div>
             )}
 
@@ -741,7 +849,27 @@ function PlayDesignerInner({
               <p className="text-[11px] text-foreground-mute">Applies to the whole play, not just this step — tap a player on court to drop him, tap an empty slot to bring him back.</p>
             </div>
 
-            {scouting ? (
+            {diagram ? (
+              <div className="space-y-2 border-t border-line pt-3">
+                {diagramDeleteArmed ? (
+                  <div role="alertdialog" aria-label="Delete this drill?" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2.5">
+                    <p className="text-center text-xs font-semibold text-foreground">Delete this {kind === "drill" ? "drill" : "diagram"}? Practice plans using it lose the picture.</p>
+                    <div className="mt-2 flex gap-2">
+                      <Button variant="danger" size="sm" className="flex-1" onClick={removeDiagram} disabled={diagramDeleting}>
+                        {diagramDeleting ? "Deleting…" : "Yes, delete"}
+                      </Button>
+                      <Button variant="secondary" size="sm" className="flex-1" onClick={() => setDiagramDeleteArmed(false)} disabled={diagramDeleting}>
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button variant="secondary" size="sm" block onClick={removeDiagram}>
+                    {diagramId ? "Delete" : "Discard"} {kind === "drill" ? "drill" : "diagram"}
+                  </Button>
+                )}
+              </div>
+            ) : scouting ? (
               <div className="space-y-2 border-t border-line pt-3">
                 {scoutDeleteArmed ? (
                   <div role="alertdialog" aria-label="Delete this diagram?" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2.5">

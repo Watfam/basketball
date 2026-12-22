@@ -46,6 +46,9 @@ export default async function PlaybookPage({ params }: { params: Promise<{ teamI
   return (
     <div className="flex flex-1 flex-col">
       <PageHeader back={{ href: `/teams/${teamId}`, label: team.name }} width="wide">
+        <ButtonLink href={`/teams/${teamId}/plays/drills`} variant="secondary" size="sm">
+          Drills
+        </ButtonLink>
         {canExport && (
           <ButtonLink href={`/teams/${teamId}/plays/philosophy`} variant="secondary" size="sm">
             Philosophy

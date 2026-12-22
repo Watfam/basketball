@@ -7,6 +7,7 @@ import { PlayCourt } from "@/components/plays/play-court";
 import { PlayerLabelsProvider, usePlayerLabels } from "@/components/plays/player-labels";
 import { computeContentBounds } from "@/lib/plays/bounds";
 import { haptic } from "@/lib/haptics";
+import { HALF_COURT_REGION } from "@/lib/plays/bounds";
 import type { LibraryPlay } from "@/lib/plays/library";
 import { mirrorFrames } from "@/lib/plays/mirror";
 import { SPEEDS, usePlayClock } from "@/lib/plays/use-play-clock";
@@ -28,17 +29,38 @@ export function PlayViewer(props: ComponentProps<typeof PlayViewerInner>) {
   );
 }
 
-function PlayViewerInner({ play, teamId, canEdit, embedded = false }: { play: LibraryPlay; teamId: string; canEdit: boolean; embedded?: boolean }) {
+type Viewable = Pick<LibraryPlay, "id" | "name" | "vs" | "about" | "keys" | "frames"> & { source?: string };
+
+function PlayViewerInner({
+  play,
+  teamId,
+  canEdit,
+  embedded = false,
+  editHref,
+  back,
+  halfCourt = false,
+}: {
+  play: Viewable;
+  teamId: string;
+  canEdit: boolean;
+  embedded?: boolean;
+  /** Where Edit goes when this is not a library play (a drill, say). */
+  editHref?: string;
+  /** Where the back link goes when this is not the playbook. */
+  back?: { href: string; label: string };
+  /** A drill drawn on one end of the floor opens cropped to that end. */
+  halfCourt?: boolean;
+}) {
   const [frames, setFrames] = useState(play.frames);
   const [fullscreen, setFullscreen] = useState(false);
   const [highlight, setHighlight] = useState<ComponentProps<typeof PlayCourt>["highlightId"]>(null);
-  const region = computeContentBounds(frames);
+  const region = halfCourt ? HALF_COURT_REGION : computeContentBounds(frames);
   const { clock, shown, ballOverride, playing, speed, setSpeed, togglePlay, jumpToStep } = usePlayClock(frames);
   // Returns to the playbook list exactly as the coach left it (same tab/filter/scroll) when that's
   // really where this screen was opened from this session; a bare link to the list (filters reset)
   // only when there's nothing recorded to go back to — a play opened from a fresh tab or a shared link.
   const { openSheet: openLabels, mode: labelMode } = usePlayerLabels();
-  const goToPlaybook = useGoBack(`/teams/${teamId}/plays`);
+  const goToPlaybook = useGoBack(back?.href ?? `/teams/${teamId}/plays`);
 
   function flip() {
     haptic("tap");
@@ -56,15 +78,15 @@ function PlayViewerInner({ play, teamId, canEdit, embedded = false }: { play: Li
       <div className={`flex items-center gap-3 ${embedded ? "justify-end" : "justify-between"}`}>
         {!embedded && (
           <button type="button" onClick={goToPlaybook} className="text-sm font-bold text-foreground-dim hover:text-foreground">
-            ← Playbook
+            ← {back?.label ?? "Playbook"}
           </button>
         )}
         <div className="flex items-center gap-1.5">
           {canEdit && (
             <Link
-              href={`/teams/${teamId}/plays/designer?lib=${play.id}`}
+              href={editHref ?? `/teams/${teamId}/plays/designer?lib=${play.id}`}
               onClick={() => haptic("tap")}
-              aria-label="Edit this play"
+              aria-label={editHref ? "Edit" : "Edit this play"}
               className="flex items-center gap-1 rounded-full border border-line-strong px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-foreground-dim hover:border-accent hover:text-accent"
             >
               <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>

@@ -69,3 +69,6 @@ export function computeContentBounds(frames: Frame[]): Region {
 
   return { x: -PAD, y: minY, width: FULL_WIDTH, height };
 }
+
+/** One end of the floor: the baseline, the hoop, the lane and out past the three-point line, up to just past half court. Drills drawn on a half court crop to this. */
+export const HALF_COURT_REGION: Region = { x: -PAD, y: -PAD + 1, width: FULL_WIDTH, height: 50 };

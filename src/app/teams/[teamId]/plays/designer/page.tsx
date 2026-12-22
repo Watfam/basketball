@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { PlayDesigner } from "@/components/plays/play-designer";
 import { LIBRARY_PLAYS } from "@/lib/plays/library";
 import { getMasterOverride, getPlayEdit } from "@/lib/plays/play-edits-store";
+import { getDiagram } from "@/lib/plays/diagram-store";
 import { resolvePlay } from "@/lib/plays/merge-edits";
 
 export default async function PlayDesignerPage({
@@ -10,10 +11,10 @@ export default async function PlayDesignerPage({
   searchParams,
 }: {
   params: Promise<{ teamId: string }>;
-  searchParams: Promise<{ lib?: string }>;
+  searchParams: Promise<{ lib?: string; diagram?: string; kind?: string }>;
 }) {
   const { teamId } = await params;
-  const { lib } = await searchParams;
+  const { lib, diagram: diagramId, kind } = await searchParams;
   const supabase = await createClient();
 
   const [{ data: { user } }, { data: team }] = await Promise.all([
@@ -23,6 +24,21 @@ export default async function PlayDesignerPage({
 
   if (!user) redirect("/login");
   if (!team) notFound();
+
+  if (diagramId || kind === "drill" || kind === "board") {
+    const saved = diagramId ? await getDiagram(supabase.schema("hoops"), teamId, diagramId) : null;
+    if (diagramId && !saved) notFound();
+    return (
+      <PlayDesigner
+        teamId={teamId}
+        initialFrames={saved?.frames}
+        initialPlayName={saved?.name ?? (kind === "board" ? "New diagram" : "New drill")}
+        initialAbout={saved?.about}
+        initialKeys={saved?.keys}
+        diagram={{ id: saved?.id ?? null, kind: saved?.kind ?? (kind === "board" ? "board" : "drill"), tags: saved?.tags ?? [], minutes: saved?.minutes ?? null, court: saved?.court ?? "half" }}
+      />
+    );
+  }
 
   const basePlay = lib ? LIBRARY_PLAYS.find((p) => p.id === lib) : undefined;
   const hoops = supabase.schema("hoops");
