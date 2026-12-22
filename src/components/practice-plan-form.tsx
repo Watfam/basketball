@@ -32,6 +32,7 @@ import {
   type PracticeShapeKey,
 } from "@/lib/basketball/practice";
 import { haptic } from "@/lib/haptics";
+import type { DiagramOption } from "@/lib/plays/diagram-store";
 import { Button } from "@/components/ui/button";
 import { ConfirmDelete } from "@/components/ui/confirm-delete";
 import { Card } from "@/components/ui/card";
@@ -85,12 +86,15 @@ export function PracticePlanForm({
   teamId,
   existing,
   availableDrills = [],
+  diagrams = [],
   quickNames = [],
   roster = [],
 }: {
   teamId: string;
   existing?: ExistingPlan;
   availableDrills?: DrillOption[];
+  /** The team's own drills and whiteboard diagrams, for attaching a picture to a row. */
+  diagrams?: DiagramOption[];
   // This coach's own most-used drill names, ranked by frequency across
   // past plans — see frequentDrillNames. Empty on the very first plan;
   // grows on its own after that.
@@ -684,6 +688,11 @@ export function PracticePlanForm({
                     Linked to drill library
                   </p>
                 )}
+                {block.diagramId && (
+                  <p className="ml-8 mb-1.5 text-[11px] font-extrabold uppercase tracking-wide text-[var(--data-cyan)]">
+                    Diagram: {diagrams.find((d) => d.id === block.diagramId)?.name ?? "removed"}
+                  </p>
+                )}
                 {block.goal?.target ? (
                   <p className="ml-8 mb-1.5 text-[11px] font-extrabold uppercase tracking-wide text-[var(--data-positive)]">
                     Goal: {block.goal.target}
@@ -724,6 +733,31 @@ export function PracticePlanForm({
                         ))}
                       </select>
                     </div>
+                    {(diagrams.length > 0 || block.diagramId) && (
+                      <div className="flex items-center gap-2">
+                        <label className="text-[11px] font-extrabold uppercase tracking-wide text-foreground-mute">Diagram</label>
+                        <select
+                          value={block.diagramId ?? ""}
+                          onChange={(e) => {
+                            const picked = diagrams.find((d) => d.id === e.target.value);
+                            updateBlock(i, {
+                              diagramId: picked?.id,
+                              ...(picked && !block.label.trim() ? { label: picked.name } : {}),
+                              ...(picked && !block.minutes && picked.minutes ? { minutes: picked.minutes } : {}),
+                            });
+                          }}
+                          className="min-w-0 flex-1 rounded-md border border-line bg-surface px-2 py-1 text-base text-foreground focus:border-accent focus:outline-none"
+                        >
+                          <option value="">None</option>
+                          {diagrams.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.name}
+                              {d.minutes ? ` (${d.minutes} min)` : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                     <div className="flex items-center gap-2">
                       <label className="text-[11px] font-extrabold uppercase tracking-wide text-foreground-mute">
                         Goal

@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { listDiagramOptions } from "@/lib/plays/diagram-store";
 import { PracticePlanForm } from "@/components/practice-plan-form";
 import { frequentDrillNames, type PracticeBlock as PB } from "@/lib/basketball/practice";
 import { rosterPlayers } from "@/lib/basketball/roster-labels";
@@ -15,7 +16,7 @@ export default async function NewPracticePlanPage({
 
   // None of these four depend on each other — parallel instead of
   // sequential round trips.
-  const [{ data: { user } }, { data: team }, { data: drills }, { data: pastPlans }, { data: members }] = await Promise.all([
+  const [{ data: { user } }, { data: team }, { data: drills }, { data: pastPlans }, { data: members }, diagrams] = await Promise.all([
     supabase.auth.getUser(),
     supabase.schema("hoops").from("teams").select("id, name").eq("id", teamId).maybeSingle(),
     // Fed into the fast-entry list as an optional link suggestion — cheap,
@@ -28,6 +29,7 @@ export default async function NewPracticePlanPage({
       .select("jersey_number, roster_name, players!player_id(display_name)")
       .eq("team_id", teamId)
       .eq("role", "player"),
+    listDiagramOptions(supabase.schema("hoops"), teamId),
   ]);
 
   if (!user) redirect("/login");
@@ -39,7 +41,7 @@ export default async function NewPracticePlanPage({
     <div className="flex flex-1 flex-col">
       <PageHeader back={{ href: `/teams/${teamId}/practice`, label: "Practice Plans" }} width="wide" />
       <main data-wide className="mx-auto w-full max-w-md flex-1 px-4 py-5 sm:py-8">
-        <PracticePlanForm teamId={teamId} availableDrills={drills ?? []} quickNames={quickNames} roster={rosterPlayers(members)} />
+        <PracticePlanForm teamId={teamId} availableDrills={drills ?? []} diagrams={diagrams} quickNames={quickNames} roster={rosterPlayers(members)} />
       </main>
     </div>
   );

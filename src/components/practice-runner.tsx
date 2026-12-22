@@ -9,6 +9,7 @@ import type { RunnableStep } from "@/lib/basketball/practice";
 import { SessionWrapup, type WrapupRow } from "@/components/session-wrapup";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { DiagramPeek, type DrillPicture } from "@/components/plays/diagram-peek";
 
 function formatClock(totalSeconds: number) {
   const m = Math.floor(totalSeconds / 60)
@@ -40,6 +41,7 @@ export function PracticeRunner({
   steps,
   totalMinutes,
   lastResults = {},
+  diagrams = {},
 }: {
   teamId: string;
   planId: string;
@@ -47,6 +49,7 @@ export function PracticeRunner({
   steps: RunnableStep[];
   totalMinutes: number;
   lastResults?: Record<string, number>;
+  diagrams?: Record<string, DrillPicture>;
 }) {
   const [mode, setMode] = useState<"running" | "wrapup">("running");
   const [index, setIndex] = useState(0);
@@ -307,6 +310,8 @@ export function PracticeRunner({
                 )}
               </Card>
             ) : null}
+
+            {step.diagramId && diagrams[step.diagramId] && <DiagramPeek key={step.diagramId + index} teamId={teamId} picture={diagrams[step.diagramId]} />}
 
             {step.notes && (
               <p className="mt-4 rounded-xl bg-raised p-3 text-xs leading-relaxed text-foreground-dim">

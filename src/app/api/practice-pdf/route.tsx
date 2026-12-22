@@ -6,6 +6,7 @@ import { TEAM_BRANDING } from "@/lib/plays/export/branding";
 import { LOGO_DATA_URI } from "@/lib/plays/export/generated/player-bundle";
 import { TEAM_FOCUS_AREAS } from "@/lib/basketball/taxonomy";
 import { cleanBlocks, parsePracticeMeta, type PracticeBlock } from "@/lib/basketball/practice";
+import { getDiagramsByIds } from "@/lib/plays/diagram-store";
 import { PracticeDocument } from "@/lib/basketball/pdf/practice-document";
 
 export async function GET(request: NextRequest) {
@@ -33,6 +34,9 @@ export async function GET(request: NextRequest) {
   if (!plan) return new NextResponse("Practice plan not found.", { status: 404 });
 
   const focusLabels = ((plan.focus_areas ?? []) as string[]).map((f) => TEAM_FOCUS_AREAS.find((t) => t.value === f)?.label ?? f);
+  const blocks = cleanBlocks((plan.blocks ?? []) as PracticeBlock[]);
+  const diagramRows = await getDiagramsByIds(hoops, teamId, blocks.map((b) => b.diagramId ?? ""));
+  const diagrams = Object.fromEntries(Object.values(diagramRows).map((d) => [d.id, { frames: d.frames, court: d.court, keys: d.keys }]));
   const buffer = await renderToBuffer(
     <PracticeDocument
       data={{
@@ -42,7 +46,8 @@ export async function GET(request: NextRequest) {
         title: plan.title,
         practiceDate: plan.practice_date,
         focusLabels,
-        blocks: cleanBlocks((plan.blocks ?? []) as PracticeBlock[]),
+        blocks,
+        diagrams,
         meta: parsePracticeMeta(plan.meta),
         generatedAt: new Date().toISOString(),
       }}

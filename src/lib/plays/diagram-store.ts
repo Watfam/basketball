@@ -124,3 +124,19 @@ export function blankDrillFrames(): Frame[] {
   const base: Frame = { offense: fiveOut.offense.map((o) => ({ id: o.id, pos: { ...o.pos } })), defense: [], ballHolder: "O1", lines: [], note: "" };
   return [{ ...formationFrame(fiveOut, base), note: "" }];
 }
+
+export type DiagramOption = { id: string; name: string; minutes: number | null; kind: DiagramKind };
+
+/** Just enough to pick a drill from a list, without hauling every step of every drill along. */
+export async function listDiagramOptions(hoops: HoopsDb, teamId: string): Promise<DiagramOption[]> {
+  const { data } = await hoops.from("team_diagrams").select("id, name, minutes, kind").eq("team_id", teamId).order("name", { ascending: true });
+  return ((data ?? []) as Array<{ id: string; name: string; minutes: number | null; kind: string }>).map((r) => ({ id: r.id, name: r.name, minutes: r.minutes, kind: r.kind === "board" ? "board" : "drill" }));
+}
+
+/** The diagrams a practice plan points at, keyed by id. A deleted one is simply missing. */
+export async function getDiagramsByIds(hoops: HoopsDb, teamId: string, ids: string[]): Promise<Record<string, DiagramRow>> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (!unique.length) return {};
+  const { data } = await hoops.from("team_diagrams").select(COLUMNS).eq("team_id", teamId).in("id", unique);
+  return Object.fromEntries(((data ?? []) as Raw[]).map((r) => [r.id, toRow(r)]));
+}

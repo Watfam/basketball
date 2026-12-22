@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { listDiagramOptions } from "@/lib/plays/diagram-store";
 import { PracticePlanForm } from "@/components/practice-plan-form";
 import { RunPracticeLink } from "@/components/run-practice-link";
 import { parsePracticeMeta, frequentDrillNames, type PracticeBlock as PB } from "@/lib/basketball/practice";
@@ -17,7 +18,7 @@ export default async function EditPracticePlanPage({
 
   // None of these four depend on each other — parallel instead of
   // sequential round trips.
-  const [{ data: { user } }, { data: plan }, { data: drills }, { data: pastPlans }, { data: members }] = await Promise.all([
+  const [{ data: { user } }, { data: plan }, { data: drills }, { data: pastPlans }, { data: members }, diagrams] = await Promise.all([
     supabase.auth.getUser(),
     supabase
       .schema("hoops")
@@ -34,6 +35,7 @@ export default async function EditPracticePlanPage({
       .select("jersey_number, roster_name, players!player_id(display_name)")
       .eq("team_id", teamId)
       .eq("role", "player"),
+    listDiagramOptions(supabase.schema("hoops"), teamId),
   ]);
 
   if (!user) redirect("/login");
@@ -65,6 +67,7 @@ export default async function EditPracticePlanPage({
           }}
           roster={rosterPlayers(members)}
           availableDrills={drills ?? []}
+          diagrams={diagrams}
           quickNames={quickNames}
         />
       </main>

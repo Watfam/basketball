@@ -27,6 +27,9 @@ export type PracticeBlock = {
   // library — lets the session-player-style cues show up later without
   // the coach having to retype them.
   drillId?: string;
+  // A drill or whiteboard diagram the team drew (hoops.team_diagrams), shown
+  // in Run Practice and printed on the plan. Free-standing from drillId.
+  diagramId?: string;
   // A group divider (Matt's blank-line-separated sections) rather than a
   // timed block — rendered differently, never counted in minutes or the
   // block count.
@@ -63,6 +66,7 @@ export function cleanBlocks(blocks: PracticeBlock[]): PracticeBlock[] {
       ...(b.minutes ? { minutes: b.minutes } : {}),
       ...(b.notes?.trim() ? { notes: b.notes.trim() } : {}),
       ...(b.drillId ? { drillId: b.drillId } : {}),
+      ...(b.diagramId && !b.isSection ? { diagramId: b.diagramId } : {}),
       ...(b.isSection ? { isSection: true } : {}),
       ...(b.category && CATEGORY_BY_KEY[b.category] ? { category: b.category } : {}),
       ...(b.goal?.target ? { goal: { target: b.goal.target, ...(b.goal.unit?.trim() ? { unit: b.goal.unit.trim() } : {}) } } : {}),
@@ -256,6 +260,7 @@ export type RunnableStep = {
   notes?: string;
   groupName: string | null;
   goal?: PracticeGoal;
+  diagramId?: string;
 };
 
 /**
@@ -276,6 +281,7 @@ export function toRunnableSteps(blocks: PracticeBlock[]): RunnableStep[] {
         notes: block.notes,
         groupName: acc.groupName,
         goal: block.goal,
+        ...(block.diagramId ? { diagramId: block.diagramId } : {}),
       };
       return { groupName: acc.groupName, steps: [...acc.steps, step] };
     },

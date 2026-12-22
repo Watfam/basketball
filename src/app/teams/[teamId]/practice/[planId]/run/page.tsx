@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getDiagramsByIds } from "@/lib/plays/diagram-store";
 import { PracticeRunner } from "@/components/practice-runner";
 import { toRunnableSteps, totalMinutes, type PracticeBlock } from "@/lib/basketball/practice";
 
@@ -37,6 +38,11 @@ export default async function RunPracticePage({
 
   const blocks = (plan.blocks ?? []) as PracticeBlock[];
 
+  const diagramRows = await getDiagramsByIds(supabase.schema("hoops"), teamId, blocks.map((b) => b.diagramId ?? ""));
+  const diagrams = Object.fromEntries(
+    Object.values(diagramRows).map((d) => [d.id, { name: d.name, court: d.court, frames: d.frames, keys: d.keys }])
+  );
+
   const lastResults: Record<string, number> = {};
   (history ?? []).forEach((r) => {
     if (r.actual !== null && !(r.label in lastResults)) {
@@ -52,6 +58,7 @@ export default async function RunPracticePage({
       steps={toRunnableSteps(blocks)}
       totalMinutes={totalMinutes(blocks)}
       lastResults={lastResults}
+      diagrams={diagrams}
     />
   );
 }

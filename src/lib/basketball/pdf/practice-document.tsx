@@ -18,6 +18,9 @@ import {
   type PracticeMeta,
 } from "../practice";
 import { formatGameDate } from "@/lib/scouting/report";
+import { PlayDiagram } from "@/lib/plays/pdf/court";
+import { computeContentBounds, HALF_COURT_REGION } from "@/lib/plays/bounds";
+import type { Frame } from "@/lib/plays/types";
 
 const NAVY = "#002147";
 const GOLD = "#efc66e";
@@ -35,6 +38,8 @@ export type PracticeDocData = {
   focusLabels: string[];
   blocks: PracticeBlock[];
   meta: PracticeMeta;
+  /** The drills and diagrams a block points at, by id. */
+  diagrams?: Record<string, { frames: Frame[]; court: "half" | "full"; keys: string[] }>;
   generatedAt: string;
 };
 
@@ -73,6 +78,8 @@ const styles = StyleSheet.create({
   cDrill: { flex: 1, paddingRight: 8 },
   drill: { fontSize: 10.5, fontFamily: "Helvetica-Bold" },
   note: { fontSize: 9, color: MUTE, marginTop: 2, lineHeight: 1.3 },
+  pics: { flexDirection: "row", gap: 6, marginTop: 5 },
+  pic: { flex: 1, borderWidth: 0.5, borderColor: RULE },
   goal: { fontSize: 8.5, fontFamily: "Helvetica-Bold", color: "#1f7a4d", marginTop: 2 },
   splitRow: { flexDirection: "row", gap: 10, marginBottom: 8 },
   team: { flex: 1, backgroundColor: PANEL, padding: 8 },
@@ -115,6 +122,11 @@ export function PracticeDocument({ data }: { data: PracticeDocData }) {
     return { b, i, kind: "drill" as const, cat: key ? CATEGORY_BY_KEY[key] : null, nextDrill: -1 };
   });
 
+  const diagramFor = (b: PracticeBlock) => {
+    const d = b.diagramId ? data.diagrams?.[b.diagramId] : undefined;
+    return d ? { frames: d.frames, keys: d.keys, region: d.court === "half" ? HALF_COURT_REGION : computeContentBounds(d.frames) } : null;
+  };
+
   const drillRow = (r: (typeof rows)[number]) => (
     <View key={`d${r.i}`} style={styles.row} wrap={false}>
       <View style={[styles.cat, { backgroundColor: r.cat?.color ?? RULE }]} />
@@ -124,6 +136,16 @@ export function PracticeDocument({ data }: { data: PracticeDocData }) {
         <Text style={styles.drill}>{pdfText(r.b.label)}</Text>
         {r.b.notes ? <Text style={styles.note}>{pdfText(r.b.notes)}</Text> : null}
         {r.b.goal?.target ? <Text style={styles.goal}>{`Goal: ${r.b.goal.target}${r.b.goal.unit ? ` ${pdfText(r.b.goal.unit)}` : ""}`}</Text> : null}
+        {diagramFor(r.b) ? (
+          <View style={styles.pics}>
+            {diagramFor(r.b)!.frames.slice(0, 3).map((f, k) => (
+              <View key={k} style={styles.pic}>
+                <PlayDiagram frame={f} region={diagramFor(r.b)!.region} height={96} />
+              </View>
+            ))}
+          </View>
+        ) : null}
+        {diagramFor(r.b)?.keys.length ? <Text style={styles.note}>{pdfText(diagramFor(r.b)!.keys.join("  ·  "))}</Text> : null}
       </View>
     </View>
   );
