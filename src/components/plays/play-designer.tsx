@@ -10,6 +10,7 @@ import type { ScoutSectionKey } from "@/lib/scouting/report";
 import { FilmPlayer } from "@/components/plays/film-player";
 import { ChecksSheet } from "@/components/plays/checks-sheet";
 import { FrameStrip } from "@/components/plays/frame-strip";
+import { BeatLanes } from "@/components/plays/beat-lanes";
 import { LineInspector, PickBar } from "@/components/plays/line-inspector";
 import { applyBoardEdit, equipmentSummary } from "@/lib/plays/board";
 import { blankDrillFrames, parseTags, type CourtSize, type DiagramKind } from "@/lib/plays/diagram-store";
@@ -28,6 +29,7 @@ import type { Point } from "@/lib/plays/geometry";
 import { duplicateFrameAt, moveFrame, movePlayerAcrossFrames, movePlayerAndFollow, movePlayerWithDefender, nextFrame, removeFrameAt } from "@/lib/plays/frames";
 import { formationFrame, type Formation } from "@/lib/plays/formations";
 import { addLabel, removeLabel, updateLabel } from "@/lib/plays/marks";
+import { setLineSlot } from "@/lib/plays/lanes";
 import { addTimedLine, effectiveStep, hasExplicitTiming, inTappedOrder, isTimed, removeTimedLine, runTogether, setLineLag, setLineStep, stepsOf, type Lag, type NewLineMode } from "@/lib/plays/sequence";
 import { mirrorFrames } from "@/lib/plays/mirror";
 import { resolveDefense } from "@/lib/plays/resolve";
@@ -93,6 +95,7 @@ function PlayDesignerInner({
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
   const [multi, setMulti] = useState(false);
   const [pickedIds, setPickedIds] = useState<string[]>([]);
+  const [lanesOpen, setLanesOpen] = useState(false);
   const [snap, setSnap] = useState(false);
   const [locked, setLocked] = useState(false);
   const [ghostOn, setGhostOn] = useState(true);
@@ -327,6 +330,11 @@ function PlayDesignerInner({
   function changeLineLag(lineId: string, lag: 0 | Lag) {
     recordHistory();
     updateActive((f) => ({ ...f, lines: setLineLag(f.lines, lineId, lag) }));
+  }
+
+  function moveLineSlot(lineId: string, step: number | "new", lag: 0 | Lag) {
+    recordHistory();
+    updateActive((f) => ({ ...f, lines: setLineSlot(f.lines, lineId, step, lag) }));
   }
 
   function togglePicked(id: string) {
@@ -983,6 +991,10 @@ function PlayDesignerInner({
         />
       </div>
 
+      {lanesOpen && (
+        <BeatLanes frame={frame} prev={frames[activeIndex - 1]} next={frames[activeIndex + 1]} selectedLineId={selectedLineId} onSelect={setSelectedLineId} onMove={moveLineSlot} onClose={() => setLanesOpen(false)} />
+      )}
+
       {multi ? (
         <PickBar count={pickedIds.length} onTogether={() => groupPicked("together")} onOrder={() => groupPicked("order")} onClear={() => setPickedIds([])} />
       ) : (
@@ -1000,7 +1012,7 @@ function PlayDesignerInner({
         )
       )}
 
-      <DrawOptions snap={snap} locked={locked} ghost={ghostOn} follow={defenderFollows} onGhost={() => setGhostOn((v) => !v)} onFollow={() => setDefenderFollows((v) => !v)} multi={multi} mode={newLineMode} onSnap={() => setSnap((v) => !v)} onLock={() => setLocked((v) => !v)} onMulti={toggleMulti} onMode={setNewLineMode} />
+      <DrawOptions snap={snap} locked={locked} ghost={ghostOn} follow={defenderFollows} onGhost={() => setGhostOn((v) => !v)} onFollow={() => setDefenderFollows((v) => !v)} multi={multi} lanes={lanesOpen} mode={newLineMode} onLanes={() => setLanesOpen((v) => !v)} onSnap={() => setSnap((v) => !v)} onLock={() => setLocked((v) => !v)} onMulti={toggleMulti} onMode={setNewLineMode} />
 
       </div>
 
@@ -1150,7 +1162,9 @@ function DrawOptions({
   ghost,
   follow,
   multi,
+  lanes,
   mode,
+  onLanes,
   onGhost,
   onFollow,
   onSnap,
@@ -1163,7 +1177,9 @@ function DrawOptions({
   ghost: boolean;
   follow: boolean;
   multi: boolean;
+  lanes: boolean;
   mode: NewLineMode;
+  onLanes: () => void;
   onGhost: () => void;
   onFollow: () => void;
   onSnap: () => void;
@@ -1191,6 +1207,9 @@ function DrawOptions({
       </button>
       <button type="button" aria-pressed={multi} onClick={onMulti} className={toggle(multi)}>
         Pick lines
+      </button>
+      <button type="button" aria-pressed={lanes} onClick={onLanes} className={toggle(lanes)}>
+        Timing
       </button>
       <span className="mx-1 h-4 w-px shrink-0 bg-line" aria-hidden />
       <span className="shrink-0 text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">New line</span>
