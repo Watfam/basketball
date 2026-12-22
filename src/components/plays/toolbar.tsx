@@ -3,11 +3,14 @@
 import { useState } from "react";
 import { haptic } from "@/lib/haptics";
 import { DEFENSE_LINE_TYPES, OFFENSE_MOVE_LINE_TYPES, BALL_LINE_TYPES } from "@/lib/plays/marks";
-import type { LineType } from "@/lib/plays/types";
-import type { Tool } from "@/components/plays/play-court";
+import type { LineColor, LineType } from "@/lib/plays/types";
+import { LINE_COLOR_HEX, isBoardTool, type Tool } from "@/components/plays/play-court";
 
 /** Which palette a line tool lives on; Move, Label, Sub in and Erase belong to neither. */
-function sideOf(tool: Tool): "offense" | "defense" | null {
+type Side = "offense" | "defense" | "board";
+
+function sideOf(tool: Tool): Side | null {
+  if (isBoardTool(tool)) return "board";
   const t = tool as LineType;
   if (DEFENSE_LINE_TYPES.includes(t)) return "defense";
   if (OFFENSE_MOVE_LINE_TYPES.includes(t) || BALL_LINE_TYPES.includes(t) || tool === "shot") return "offense";
@@ -24,6 +27,19 @@ const OFFENSE_TOOLS: { key: Tool; label: string }[] = [
   { key: "shot", label: "Shot" },
   { key: "label", label: "Label" },
   { key: "sub", label: "Sub in" },
+  { key: "erase", label: "Erase" },
+];
+
+const BOARD_TOOLS: { key: Tool; label: string }[] = [
+  { key: "move", label: "Move" },
+  { key: "cone", label: "Cone" },
+  { key: "chair", label: "Chair" },
+  { key: "coach", label: "Coach" },
+  { key: "rack", label: "Balls" },
+  { key: "marker", label: "Marker" },
+  { key: "shadeRect", label: "Zone" },
+  { key: "shadeCircle", label: "Circle" },
+  { key: "label", label: "Label" },
   { key: "erase", label: "Erase" },
 ];
 
@@ -140,6 +156,54 @@ function ToolIcon({ tool, className }: { tool: Tool; className?: string }) {
           <path d="M3 14l3 4 3-4" />
         </svg>
       );
+    case "cone":
+      return (
+        <svg {...common}>
+          <path d="M12 4 18 19H6Z" />
+          <path d="M9.5 13h5" />
+        </svg>
+      );
+    case "chair":
+      return (
+        <svg {...common}>
+          <rect x="6" y="9" width="12" height="9" rx="1.5" />
+          <path d="M6 6h12" strokeWidth={3} />
+        </svg>
+      );
+    case "coach":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="8" />
+          <path d="M15 9.5a4 4 0 1 0 0 5" />
+        </svg>
+      );
+    case "rack":
+      return (
+        <svg {...common}>
+          <rect x="3" y="14" width="18" height="5" rx="1.5" />
+          <circle cx="7.5" cy="10" r="2.2" />
+          <circle cx="12" cy="10" r="2.2" />
+          <circle cx="16.5" cy="10" r="2.2" />
+        </svg>
+      );
+    case "marker":
+      return (
+        <svg {...common}>
+          <path d="M4 20c3-1 5-1 7-4l8-9-3-3-9 8c-3 2-3 4-3 8Z" />
+        </svg>
+      );
+    case "shadeRect":
+      return (
+        <svg {...common}>
+          <rect x="4" y="6" width="16" height="12" rx="1" strokeDasharray="3 2" fill="currentColor" fillOpacity="0.2" />
+        </svg>
+      );
+    case "shadeCircle":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="8" strokeDasharray="3 2" fill="currentColor" fillOpacity="0.2" />
+        </svg>
+      );
     case "erase":
       return (
         <svg {...common}>
@@ -150,18 +214,24 @@ function ToolIcon({ tool, className }: { tool: Tool; className?: string }) {
   }
 }
 
-export function Toolbar({ tool, onSelect }: { tool: Tool; onSelect: (t: Tool) => void }) {
-  const [side, setSide] = useState<"offense" | "defense">(sideOf(tool) ?? "offense");
+const INK_CHOICES: { key: LineColor; name: string }[] = [
+  { key: "black", name: "Black" },
+  { key: "offense", name: "Red" },
+  { key: "defense", name: "Blue" },
+];
+
+export function Toolbar({ tool, onSelect, inkColor, onInkColor }: { tool: Tool; onSelect: (t: Tool) => void; inkColor?: LineColor; onInkColor?: (c: LineColor) => void }) {
+  const [side, setSide] = useState<Side>(sideOf(tool) ?? "offense");
   // A tool picked from somewhere else (the player sheet) pulls the palette over to its side with it.
   const shown = sideOf(tool) ?? side;
-  const TOOLS = shown === "defense" ? DEFENSE_TOOLS : OFFENSE_TOOLS;
+  const TOOLS = shown === "defense" ? DEFENSE_TOOLS : shown === "board" ? BOARD_TOOLS : OFFENSE_TOOLS;
   return (
     <nav
       aria-label="Drawing tool"
       className="shrink-0 border-t border-line bg-background/95 pb-[max(0.4rem,env(safe-area-inset-bottom))] backdrop-blur"
     >
       <div className="mx-auto flex w-full max-w-lg gap-1.5 px-3 pt-1.5 pb-1 wide:px-3">
-        {(["offense", "defense"] as const).map((k) => (
+        {(["offense", "defense", "board"] as const).map((k) => (
           <button
             key={k}
             type="button"
@@ -176,10 +246,28 @@ export function Toolbar({ tool, onSelect }: { tool: Tool; onSelect: (t: Tool) =>
               shown === k ? "border-accent bg-accent/10 text-accent" : "border-line-strong text-foreground-mute hover:text-foreground-dim"
             }`}
           >
-            {k === "offense" ? "Offense" : "Defense"}
+            {k === "offense" ? "Offense" : k === "defense" ? "Defense" : "Board"}
           </button>
         ))}
       </div>
+      {tool === "marker" && onInkColor && (
+        <div className="mx-auto flex w-full max-w-lg items-center justify-center gap-3 px-3 pb-1" role="group" aria-label="Marker color">
+          {INK_CHOICES.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              aria-label={c.name}
+              aria-pressed={inkColor === c.key}
+              onClick={() => {
+                haptic("tap");
+                onInkColor(c.key);
+              }}
+              className={`h-6 w-6 rounded-full border-2 ${inkColor === c.key ? "border-accent ring-2 ring-accent/30" : "border-line-strong"}`}
+              style={{ background: LINE_COLOR_HEX[c.key] }}
+            />
+          ))}
+        </div>
+      )}
       <div className="mx-auto grid w-full max-w-lg grid-cols-5 gap-x-1 gap-y-0 px-1.5 wide:grid-cols-2 wide:gap-1.5 wide:px-3">
         {TOOLS.map((t) => {
           const active = tool === t.key;

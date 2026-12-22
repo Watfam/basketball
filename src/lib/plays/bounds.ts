@@ -44,6 +44,12 @@ export function computeContentBounds(frames: Frame[]): Region {
     for (const path of Object.values(f.arrivals ?? {})) for (const p of path ?? []) consider(p.x, p.y);
     for (const p of f.ballArrival ?? []) consider(p.x, p.y);
     for (const l of f.labels ?? []) consider(l.pos.x, l.pos.y);
+    for (const i of f.items ?? []) consider(i.pos.x, i.pos.y);
+    for (const sh of f.shades ?? []) {
+      consider(sh.pos.x - sh.width / 2, sh.pos.y - sh.height / 2);
+      consider(sh.pos.x + sh.width / 2, sh.pos.y + sh.height / 2);
+    }
+    for (const k of f.ink ?? []) for (const p of k.points) consider(p.x, p.y);
   }
 
   if (!isFinite(minX)) return { x: -PAD, y: -PAD, width: FULL_WIDTH, height: COURT_LENGTH + PAD * 2 };

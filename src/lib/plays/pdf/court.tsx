@@ -7,10 +7,10 @@
  * the web export, or printed here — only the per-player color legend differs (see colors.ts), since
  * a printed BLOB page rarely shows defense and the varsity team's own book colors by jersey number.
  */
-import { Circle, Defs, G, Line, Marker, Path, Rect, Svg, Text } from "@react-pdf/renderer";
+import { Circle, Defs, Ellipse, G, Line, Marker, Path, Polygon, Rect, Svg, Text } from "@react-pdf/renderer";
 import { smoothPath, sub, trimEnd, unit, zigzagAlongPath, type Point } from "../geometry";
 import { LABEL_FONT, defenseStroke, labelBox, labelCaption, lineTag, lineTrimFor } from "../marks";
-import { COURT_LENGTH, COURT_WIDTH, DEFENDED_HOOP, type DrawnLine, type Frame, type FrameLabel } from "../types";
+import { COURT_LENGTH, COURT_WIDTH, DEFENDED_HOOP, type CourtItem, type DrawnLine, type Frame, type FrameLabel, type Shade } from "../types";
 import { resolveDefense, type ResolvedDefender } from "../resolve";
 import type { Region } from "../bounds";
 import { BALL_COLOR, DEFENSE_COLOR, DEFENSE_TEXT, playerColor } from "./colors";
@@ -40,6 +40,12 @@ export function computeExportRegion(frames: Frame[]): Region {
     for (const path of Object.values(f.arrivals ?? {})) for (const p of path ?? []) consider(p.y);
     for (const p of f.ballArrival ?? []) consider(p.y);
     for (const l of f.labels ?? []) consider(l.pos.y);
+    for (const i of f.items ?? []) consider(i.pos.y);
+    for (const sh of f.shades ?? []) {
+      consider(sh.pos.y - sh.height / 2);
+      consider(sh.pos.y + sh.height / 2);
+    }
+    for (const k of f.ink ?? []) for (const p of k.points) consider(p.y);
   }
   if (!isFinite(minY)) {
     minY = -REGION_PAD;
@@ -185,6 +191,47 @@ function LabelShape({ label }: { label: FrameLabel }) {
   );
 }
 
+function ShadeShape({ shade }: { shade: Shade }) {
+  const common = { fill: "#fde047", fillOpacity: 0.35, stroke: "#a16207", strokeWidth: 0.25, strokeDasharray: "0.9 0.6" };
+  return shade.shape === "circle" ? (
+    <Ellipse cx={shade.pos.x} cy={shade.pos.y} rx={shade.width / 2} ry={shade.height / 2} {...common} />
+  ) : (
+    <Rect x={shade.pos.x - shade.width / 2} y={shade.pos.y - shade.height / 2} width={shade.width} height={shade.height} rx={0.4} {...common} />
+  );
+}
+
+function ItemShape({ item }: { item: CourtItem }) {
+  const { x, y } = item.pos;
+  if (item.kind === "cone") return <Polygon points={`${x},${y - 1.35} ${x + 1.2},${y + 0.95} ${x - 1.2},${y + 0.95}`} fill="#f97316" stroke="#7c2d12" strokeWidth={0.2} />;
+  if (item.kind === "chair") {
+    return (
+      <G>
+        <Rect x={x - 1.1} y={y - 1} width={2.2} height={2} rx={0.3} fill="#d1d5db" stroke="#374151" strokeWidth={0.2} />
+        <Line x1={x - 1.1} y1={y - 1} x2={x + 1.1} y2={y - 1} stroke="#374151" strokeWidth={0.55} />
+      </G>
+    );
+  }
+  if (item.kind === "coach") {
+    return (
+      <G>
+        <Circle cx={x} cy={y} r={PLAYER_R} fill="#ffffff" stroke="#111827" strokeWidth={0.3} />
+        {/* eslint-disable-next-line @typescript-eslint/no-explicit-any -- react-pdf's SVGTextProps omits fontSize/fontFamily */}
+        <Text x={x} y={y + PLAYER_R * 0.37} textAnchor="middle" fill="#111827" style={{ fontFamily: "Helvetica-Bold", fontSize: PLAYER_R * 1.25 } as any}>
+          C
+        </Text>
+      </G>
+    );
+  }
+  return (
+    <G>
+      <Rect x={x - 1.7} y={y - 0.85} width={3.4} height={1.7} rx={0.4} fill="#7c4a1e" stroke="#2b1708" strokeWidth={0.2} />
+      {[-1, 0, 1].map((k) => (
+        <Circle key={k} cx={x + k} cy={y} r={0.38} fill="#f97316" />
+      ))}
+    </G>
+  );
+}
+
 function PlayerToken({ id, pos, fill, numberFill }: { id: string; pos: Point; fill: string; numberFill: string }) {
   return (
     <G>
@@ -220,8 +267,17 @@ export function PlayDiagram({ frame, region, height }: { frame: Frame; region: R
     <Svg viewBox={`${region.x} ${region.y} ${region.width} ${region.height}`} style={{ width: "100%", height }}>
       <ArrowMarkers />
       <CourtMarkings />
+      {(frame.shades ?? []).map((sh) => (
+        <ShadeShape key={sh.id} shade={sh} />
+      ))}
+      {(frame.items ?? []).map((it) => (
+        <ItemShape key={it.id} item={it} />
+      ))}
       {frame.lines.map((line) => (
         <LineShape key={line.id} line={line} />
+      ))}
+      {(frame.ink ?? []).map((k) => (
+        <Path key={k.id} d={smoothPath(k.points)} fill="none" stroke="#111827" strokeWidth={0.5} strokeLinecap="round" strokeLinejoin="round" />
       ))}
       {frame.offense.map((o) => (
         <PlayerToken key={o.id} id={o.id} pos={o.pos} fill={playerColor(o.id)} numberFill="#ffffff" />

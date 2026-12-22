@@ -44,6 +44,31 @@ export type FrameLabel = {
   pos: Point;
 };
 
+/** Equipment and people standing on the floor for a drill: cones, chairs, a coach, a ball rack. They stay put from one step to the next until moved. */
+export type CourtItemKind = "cone" | "chair" | "coach" | "ball";
+
+export type CourtItem = {
+  id: string;
+  kind: CourtItemKind;
+  pos: Point;
+};
+
+/** A tinted patch of floor (a zone, a lane to stay out of). Center and size in court feet. Carried into the next step like equipment. */
+export type Shade = {
+  id: string;
+  shape: "rect" | "circle";
+  pos: Point;
+  width: number;
+  height: number;
+};
+
+/** A freehand marker stroke, for whiteboard talk that is not a player move. Per step, never carried forward. */
+export type InkStroke = {
+  id: string;
+  color: LineColor;
+  points: Point[];
+};
+
 export type Frame = {
   offense: OffensePlayer[];
   defense: DefensePlayer[];
@@ -56,6 +81,12 @@ export type Frame = {
   ballArrival?: Point[];
   /** Text and substitution tags placed on this step's court. */
   labels?: FrameLabel[];
+  /** Cones, chairs and so on. Carried into the next step. */
+  items?: CourtItem[];
+  /** Tinted floor areas. Carried into the next step. */
+  shades?: Shade[];
+  /** Freehand marker strokes on this step only. */
+  ink?: InkStroke[];
 };
 
 function offense(id: OffenseId, x: number, y: number): OffensePlayer {

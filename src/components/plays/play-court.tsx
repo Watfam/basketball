@@ -7,9 +7,14 @@ import { distance, length, pointAlongPath, simplifyPath, smoothPath, sub, trimEn
 import { resolveDefense } from "@/lib/plays/resolve";
 import { LABEL_FONT, defenseStroke, isDefenseLine, labelAt, labelBox, labelCaption, lineTag, lineTrimFor, snapToHoop } from "@/lib/plays/marks";
 import { snapToSpot } from "@/lib/plays/spots";
-import { COURT_LENGTH, COURT_WIDTH, DEFENDED_HOOP, type DefenseId, type DrawnLine, type Frame, type FrameLabel, type LineType, type OffenseId } from "@/lib/plays/types";
+import { addInk, addItem, addShade, inkAt, itemAt, moveItem, removeInk, removeItem, removeShade, shadeAt, shadeFromDrag } from "@/lib/plays/board";
+import { COURT_LENGTH, COURT_WIDTH, DEFENDED_HOOP, type CourtItem, type CourtItemKind, type DefenseId, type DrawnLine, type Frame, type FrameLabel, type LineColor, type LineType, type OffenseId, type Shade } from "@/lib/plays/types";
 
-export type Tool = "move" | LineType | "label" | "sub" | "erase";
+export type BoardTool = "cone" | "chair" | "coach" | "rack" | "marker" | "shadeRect" | "shadeCircle";
+export type Tool = "move" | LineType | "label" | "sub" | "erase" | BoardTool;
+
+const ITEM_TOOLS: Partial<Record<Tool, CourtItemKind>> = { cone: "cone", chair: "chair", coach: "coach", rack: "ball" };
+export const isBoardTool = (t: Tool) => t in ITEM_TOOLS || t === "marker" || t === "shadeRect" || t === "shadeCircle";
 
 /** Pressing one of these on a player drags him along; the rest (ball and shot lines) leave him standing. */
 const DRAG_PLAYER_TOOLS: Tool[] = ["cut", "dribble", "screen", "slide", "closeout", "trap", "help", "recover"];
@@ -246,6 +251,59 @@ function LineTag({ text, pos, color }: { text: string; pos: Point; color: string
   );
 }
 
+/** Equipment on the floor, drawn to read at a glance from above: an orange cone, a grey chair, a coach in white, a rack of balls. */
+function ItemGlyph({ item, active }: { item: CourtItem; active?: boolean }) {
+  const { x, y } = item.pos;
+  const ring = active ? <circle cx={x} cy={y} r={2.2} fill="none" stroke="#fff" strokeWidth={0.35} /> : null;
+  if (item.kind === "cone") {
+    return (
+      <g>
+        {ring}
+        <polygon points={`${x},${y - 1.35} ${x + 1.2},${y + 0.95} ${x - 1.2},${y + 0.95}`} fill="#f97316" stroke="#7c2d12" strokeWidth={0.2} strokeLinejoin="round" />
+        <line x1={x - 0.55} y1={y + 0.15} x2={x + 0.55} y2={y + 0.15} stroke="#fff" strokeWidth={0.28} />
+      </g>
+    );
+  }
+  if (item.kind === "chair") {
+    return (
+      <g>
+        {ring}
+        <rect x={x - 1.1} y={y - 1} width={2.2} height={2} rx={0.3} fill="#9ca3af" stroke="#374151" strokeWidth={0.2} />
+        <line x1={x - 1.1} y1={y - 1} x2={x + 1.1} y2={y - 1} stroke="#374151" strokeWidth={0.55} strokeLinecap="round" />
+      </g>
+    );
+  }
+  if (item.kind === "coach") {
+    return (
+      <g>
+        {ring}
+        <circle cx={x} cy={y} r={PLAYER_R} fill="#f9fafb" stroke="#111827" strokeWidth={0.3} />
+        <text x={x} y={y} textAnchor="middle" dominantBaseline="central" fontSize={PLAYER_R * 1.05} fontWeight={900} fill="#111827">
+          C
+        </text>
+      </g>
+    );
+  }
+  return (
+    <g>
+      {ring}
+      <rect x={x - 1.7} y={y - 0.85} width={3.4} height={1.7} rx={0.4} fill="#7c4a1e" stroke="#2b1708" strokeWidth={0.2} />
+      {[-1, 0, 1].map((k) => (
+        <circle key={k} cx={x + k * 1.0} cy={y} r={0.38} fill="#f97316" />
+      ))}
+    </g>
+  );
+}
+
+function ShadePatch({ shade, preview }: { shade: Pick<Shade, "shape" | "pos" | "width" | "height">; preview?: boolean }) {
+  const common = { fill: "#fde047", fillOpacity: preview ? 0.18 : 0.26, stroke: "#fde047", strokeOpacity: 0.8, strokeWidth: 0.3, strokeDasharray: "0.9 0.6" };
+  return shade.shape === "circle" ? (
+    <ellipse cx={shade.pos.x} cy={shade.pos.y} rx={shade.width / 2} ry={shade.height / 2} {...common} />
+  ) : (
+    <rect x={shade.pos.x - shade.width / 2} y={shade.pos.y - shade.height / 2} width={shade.width} height={shade.height} rx={0.4} {...common} />
+  );
+}
+
 /** Writing on the court: a dark text note, or an amber "12 in for 3" substitution pill. */
 function LabelTag({ label, pos, active }: { label: FrameLabel; pos: Point; active?: boolean }) {
   const { w, h } = labelBox(label);
@@ -319,6 +377,8 @@ export function PlayCourt({
   snapSpots = false,
   locked = false,
   ghost,
+  onEditFrame,
+  inkColor = "black",
 }: {
   frame: Frame;
   tool: Tool;
@@ -365,6 +425,10 @@ export function PlayCourt({
   locked?: boolean;
   /** The step before this one, drawn faintly under the players so you can see where everyone came from. */
   ghost?: Frame;
+  /** Whiteboard tools (cones, chairs, marker, shading) change the frame through this, using the pure helpers in board.ts. */
+  onEditFrame?: (fn: (f: Frame) => Frame) => void;
+  /** Marker color. */
+  inkColor?: LineColor;
 }) {
   const { labels: tokenLabels } = usePlayerLabels();
   const svgRef = useRef<SVGSVGElement>(null);
@@ -380,6 +444,9 @@ export function PlayCourt({
   const labelGesture = useRef<{ id: string; startClient: Point; startPos: Point; moved: boolean; drag: boolean } | null>(null);
   const placeGesture = useRef<Point | null>(null);
   const lastBendTap = useRef<{ lineId: string; index: number; at: number } | null>(null);
+  const itemGesture = useRef<{ id: string; moved: boolean } | null>(null);
+  const [itemDrag, setItemDrag] = useState<{ id: string; pos: Point } | null>(null);
+  const [shadeDrag, setShadeDrag] = useState<{ a: Point; b: Point } | null>(null);
   const [labelDrag, setLabelDrag] = useState<{ id: string; pos: Point } | null>(null);
   const [drawing, setDrawing] = useState<{ points: Point[] } | null>(null);
   const [dragEndpoint, setDragEndpoint] = useState<{ lineId: string; which: "start" | "end" | "mid"; index: number; insert: boolean; point: Point } | null>(null);
@@ -439,8 +506,51 @@ export function PlayCourt({
         onEraseLabel?.(lab.id);
         return;
       }
+      const item = itemAt(frame, p);
+      if (item) {
+        onEditFrame?.((f) => removeItem(f, item.id));
+        return;
+      }
       const line = nearestLine(p);
-      if (line) onEraseLine(line.id);
+      if (line) {
+        onEraseLine(line.id);
+        return;
+      }
+      const stroke = inkAt(frame, p);
+      if (stroke) {
+        onEditFrame?.((f) => removeInk(f, stroke.id));
+        return;
+      }
+      const patch = shadeAt(frame, p);
+      if (patch) onEditFrame?.((f) => removeShade(f, patch.id));
+      return;
+    }
+
+    const itemKind = ITEM_TOOLS[tool];
+    if (itemKind) {
+      const existing = itemAt(frame, p);
+      if (existing) {
+        itemGesture.current = { id: existing.id, moved: false };
+        setItemDrag({ id: existing.id, pos: existing.pos });
+      } else {
+        const made = addItem({ ...frame, items: [] }, itemKind, p).items![0];
+        onEditFrame?.((f) => ({ ...f, items: [...(f.items ?? []), made] }));
+        itemGesture.current = { id: made.id, moved: false };
+        setItemDrag({ id: made.id, pos: made.pos });
+      }
+      tryCapture(svg, e.pointerId, false);
+      return;
+    }
+
+    if (tool === "marker") {
+      setDrawing({ points: [p] });
+      tryCapture(svg, e.pointerId, false);
+      return;
+    }
+
+    if (tool === "shadeRect" || tool === "shadeCircle") {
+      setShadeDrag({ a: p, b: p });
+      tryCapture(svg, e.pointerId, false);
       return;
     }
 
@@ -528,6 +638,15 @@ export function PlayCourt({
       return;
     }
 
+    const itemHit = itemAt(frame, p);
+    if (itemHit) {
+      onSelectLine?.(null);
+      itemGesture.current = { id: itemHit.id, moved: false };
+      setItemDrag({ id: itemHit.id, pos: itemHit.pos });
+      tryCapture(svg, e.pointerId, false);
+      return;
+    }
+
     const tapped = nearestLine(p);
     if (multiSelect && tapped) {
       onToggleLine?.(tapped.id);
@@ -546,6 +665,18 @@ export function PlayCourt({
       if (distance(last, p) > 0.6) {
         setDrawing({ points: [...drawing.points, p] });
       }
+      return;
+    }
+
+    if (itemGesture.current) {
+      const p = clientToCourt(svg, e.clientX, e.clientY);
+      itemGesture.current.moved = true;
+      setItemDrag({ id: itemGesture.current.id, pos: p });
+      return;
+    }
+
+    if (shadeDrag) {
+      setShadeDrag({ a: shadeDrag.a, b: clientToCourt(svg, e.clientX, e.clientY) });
       return;
     }
 
@@ -610,8 +741,27 @@ export function PlayCourt({
     if (svg) tryCapture(svg, e.pointerId, true);
 
     if (drawing) {
-      endLine(drawing);
+      if (tool === "marker") {
+        const points = simplifyPath(drawing.points, 0.5);
+        onEditFrame?.((f) => addInk(f, inkColor, points));
+      } else endLine(drawing);
       setDrawing(null);
+      return;
+    }
+
+    const ig = itemGesture.current;
+    if (ig) {
+      itemGesture.current = null;
+      const drop = itemDrag;
+      setItemDrag(null);
+      if (ig.moved && drop) onEditFrame?.((f) => moveItem(f, ig.id, drop.pos));
+      return;
+    }
+
+    if (shadeDrag) {
+      const made = shadeFromDrag(tool === "shadeCircle" ? "circle" : "rect", shadeDrag.a, shadeDrag.b);
+      setShadeDrag(null);
+      if (made) onEditFrame?.((f) => addShade(f, made));
       return;
     }
 
@@ -710,6 +860,13 @@ export function PlayCourt({
     >
       <ArrowDefs />
       <CourtMarkings />
+      {(frame.shades ?? []).map((sh) => (
+        <ShadePatch key={sh.id} shade={sh} />
+      ))}
+      {shadeDrag && <ShadePatch shade={{ shape: tool === "shadeCircle" ? "circle" : "rect", pos: { x: (shadeDrag.a.x + shadeDrag.b.x) / 2, y: (shadeDrag.a.y + shadeDrag.b.y) / 2 }, width: Math.abs(shadeDrag.b.x - shadeDrag.a.x), height: Math.abs(shadeDrag.b.y - shadeDrag.a.y) }} preview />}
+      {(frame.items ?? []).map((it) => (
+        <ItemGlyph key={it.id} item={itemDrag?.id === it.id ? { ...it, pos: itemDrag.pos } : it} active={itemDrag?.id === it.id} />
+      ))}
 
       <g>
         {frame.lines.map((line) => {
@@ -737,7 +894,13 @@ export function PlayCourt({
           );
         })}
       </g>
-      {drawPreview && drawPreview.points.length > 1 && (
+      {(frame.ink ?? []).map((k) => (
+        <path key={k.id} d={smoothPath(k.points)} fill="none" stroke={LINE_COLOR_HEX[k.color]} strokeWidth={0.5} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
+      ))}
+      {drawPreview && tool === "marker" && drawPreview.points.length > 1 && (
+        <path d={smoothPath(drawPreview.points)} fill="none" stroke={LINE_COLOR_HEX[inkColor]} strokeWidth={0.5} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
+      )}
+      {drawPreview && tool !== "marker" && drawPreview.points.length > 1 && (
         <LinePath line={{ id: "preview", type: tool as LineType, color: isDefenseLine(tool as LineType) ? "defense" : "black", points: drawPreview.points }} />
       )}
       {dragDrawPreview && dragDrawPreview.points.length > 1 && (

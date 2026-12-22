@@ -236,7 +236,10 @@ export function nextFrame(current: Frame): Frame {
     }
   }
 
-  return { offense, defense, ballHolder, lines: [], note: "", arrivals: Object.keys(arrivals).length ? arrivals : undefined, ballArrival };
+  const next: Frame = { offense, defense, ballHolder, lines: [], note: "", arrivals: Object.keys(arrivals).length ? arrivals : undefined, ballArrival };
+  if (current.items?.length) next.items = current.items.map((i) => ({ ...i, pos: { ...i.pos } }));
+  if (current.shades?.length) next.shades = current.shades.map((s) => ({ ...s, pos: { ...s.pos } }));
+  return next;
 }
 
 /**
@@ -247,7 +250,7 @@ export function nextFrame(current: Frame): Frame {
 export function duplicateFrameAt(frames: Frame[], index: number): Frame[] {
   const source = frames[index];
   if (!source) return frames;
-  const copy: Frame = { ...source, lines: source.lines.map((l) => ({ ...l, points: [...l.points] })), labels: source.labels?.map((l) => ({ ...l, pos: { ...l.pos } })), arrivals: undefined, ballArrival: undefined };
+  const copy: Frame = { ...source, lines: source.lines.map((l) => ({ ...l, points: [...l.points] })), labels: source.labels?.map((l) => ({ ...l, pos: { ...l.pos } })), items: source.items?.map((i) => ({ ...i, pos: { ...i.pos } })), shades: source.shades?.map((s) => ({ ...s, pos: { ...s.pos } })), ink: source.ink?.map((k) => ({ ...k, points: [...k.points] })), arrivals: undefined, ballArrival: undefined };
   const next = [...frames];
   next.splice(index + 1, 0, copy);
   return next;

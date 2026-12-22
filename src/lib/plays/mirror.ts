@@ -19,6 +19,9 @@ export function mirrorFrame(frame: Frame): Frame {
       : frame.arrivals,
     ballArrival: frame.ballArrival?.map(mirrorPoint),
     labels: frame.labels?.map((l) => ({ ...l, pos: mirrorPoint(l.pos) })),
+    items: frame.items?.map((i) => ({ ...i, pos: mirrorPoint(i.pos) })),
+    shades: frame.shades?.map((s) => ({ ...s, pos: mirrorPoint(s.pos) })),
+    ink: frame.ink?.map((k) => ({ ...k, points: k.points.map(mirrorPoint) })),
   };
 }
 

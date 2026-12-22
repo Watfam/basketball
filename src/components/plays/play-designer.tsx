@@ -10,6 +10,7 @@ import { FilmPlayer } from "@/components/plays/film-player";
 import { ChecksSheet } from "@/components/plays/checks-sheet";
 import { FrameStrip } from "@/components/plays/frame-strip";
 import { LineInspector, PickBar } from "@/components/plays/line-inspector";
+import { applyBoardEdit } from "@/lib/plays/board";
 import { PlayCourt, type Tool } from "@/components/plays/play-court";
 import { PlayerSheet } from "@/components/plays/player-sheet";
 import { PlayerLabelsProvider, usePlayerLabels } from "@/components/plays/player-labels";
@@ -29,7 +30,7 @@ import { addTimedLine, effectiveStep, hasExplicitTiming, inTappedOrder, isTimed,
 import { mirrorFrames } from "@/lib/plays/mirror";
 import { resolveDefense } from "@/lib/plays/resolve";
 import { addDefense, addOffense, matchDefense, removeDefense, removeOffense } from "@/lib/plays/roster";
-import { DEFENSE_IDS, EXAMPLE_PLAY, OFFENSE_IDS, type DefenseId, type DrawnLine, type Frame, type FrameLabel, type LineType, type OffenseId } from "@/lib/plays/types";
+import { DEFENSE_IDS, EXAMPLE_PLAY, OFFENSE_IDS, type DefenseId, type DrawnLine, type Frame, type FrameLabel, type LineColor, type LineType, type OffenseId } from "@/lib/plays/types";
 import { haptic } from "@/lib/haptics";
 
 /** Effectively unlimited: a snapshot is just a pointer to the same frame objects with one thing changed, so keeping a long session costs little. */
@@ -82,6 +83,7 @@ function PlayDesignerInner({
   const [activeIndex, setActiveIndex] = useState(0);
   const [mode, setMode] = useState<"edit" | "film">("edit");
   const [tool, setTool] = useState<Tool>("move");
+  const [inkColor, setInkColor] = useState<LineColor>("black");
   const [selected, setSelected] = useState<OffenseId | DefenseId | null>(null);
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
   const [multi, setMulti] = useState(false);
@@ -198,6 +200,11 @@ function PlayDesignerInner({
 
   function updateActive(fn: (f: typeof frame) => typeof frame) {
     setFrames((fs) => fs.map((f, i) => (i === activeIndex ? fn(f) : f)));
+  }
+
+  function editBoard(fn: (f: typeof frame) => typeof frame) {
+    recordHistory();
+    setFrames((fs) => applyBoardEdit(fs, activeIndex, fn));
   }
 
   function movePlayer(id: OffenseId | DefenseId, pos: Point) {
@@ -843,6 +850,8 @@ function PlayDesignerInner({
           onMoveLabel={moveLabel}
           onEraseLabel={eraseLabel}
           region={region}
+          onEditFrame={editBoard}
+          inkColor={inkColor}
         />
       </div>
 
@@ -883,7 +892,7 @@ function PlayDesignerInner({
         onPlay={() => setMode("film")}
         onNoteChange={setNote}
       />
-      <Toolbar tool={tool} onSelect={setTool} />
+      <Toolbar tool={tool} onSelect={setTool} inkColor={inkColor} onInkColor={setInkColor} />
       </div>
       </div>
 
