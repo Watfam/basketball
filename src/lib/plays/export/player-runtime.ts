@@ -148,7 +148,7 @@ function buildPlayCard(play: ExportPlay): HTMLElement {
   const header = el("div", "hl-card-head");
   header.append(el("h2", "hl-card-title", play.name), el("span", "hl-card-badge", categoryBadgeLabel(play)));
   card.append(header);
-  card.append(el("p", "hl-about", play.about));
+  if (play.about) card.append(el("p", "hl-about", play.about));
 
   const body = el("div", "hl-card-body");
   const courtWrap = el("div", "hl-court-wrap");

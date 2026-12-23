@@ -71,6 +71,7 @@ function buildCss(team: ExportData["team"]): string {
   .hl-steps { display: flex; flex-wrap: wrap; gap: 6px; }
   .hl-step-chip { width: 30px; height: 30px; border-radius: 999px; border: 1px solid var(--hl-stripe); background: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
   .hl-step-active { background: var(--hl-navy); border-color: var(--hl-navy); color: #fff; }
+  .hl-note:empty { display: none; }
   .hl-note { font-size: 13.5px; line-height: 1.5; color: var(--hl-ink); background: var(--hl-paper); border-radius: 8px; padding: 10px 12px; min-height: 42px; margin: 0; }
   .hl-keys { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--hl-stripe); }
   .hl-keys-title { margin: 0 0 8px; font-size: 12px; letter-spacing: 0.08em; color: var(--hl-muted); font-weight: 700; }

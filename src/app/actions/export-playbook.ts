@@ -8,6 +8,7 @@ export async function createPlaybookExportLinkAction(
   teamId: string,
   playIds: string[],
   hideDefenseIds: string[] = [],
+  include: { notes: boolean; keys: boolean; about: boolean } = { notes: true, keys: true, about: true },
 ): Promise<{ url: string } | { error: string }> {
-  return createPlaybookExportLink(teamId, playIds, hideDefenseIds);
+  return createPlaybookExportLink(teamId, playIds, hideDefenseIds, include);
 }

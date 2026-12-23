@@ -16,6 +16,7 @@ export async function createPlaybookExportLink(
   teamId: string,
   playIds: string[],
   hideDefenseIds: string[] = [],
+  include: { notes: boolean; keys: boolean; about: boolean } = { notes: true, keys: true, about: true },
 ): Promise<{ url: string } | { error: string }> {
   if (!playIds.length) return { error: "Select at least one play first." };
 
@@ -51,9 +52,9 @@ export async function createPlaybookExportLink(
       setType: deriveSetType(p.category),
       defenseType: deriveDefenseType(p.category, p.vs),
       vs: p.vs,
-      about: p.about,
-      keys: p.keys,
-      frames: hideSet.has(id) ? stripDefense(p.frames) : p.frames,
+      about: include.about ? p.about : "",
+      keys: include.keys ? p.keys : [],
+      frames: (hideSet.has(id) ? stripDefense(p.frames) : p.frames).map((f) => (include.notes ? f : { ...f, note: "" })),
     });
   }
   if (!plays.length) return { error: "None of the selected plays could be found." };

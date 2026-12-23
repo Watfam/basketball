@@ -154,7 +154,7 @@ export function PlaybookExportPicker({ teamId, teamName, plays, starred: starred
     setErrorMsg("");
     setLinkUrl(null);
     try {
-      const result = await withTimeout(createPlaybookExportLinkAction(teamId, order, [...hiddenDefenseIds]), 20_000);
+      const result = await withTimeout(createPlaybookExportLinkAction(teamId, order, [...hiddenDefenseIds], { notes: book.notes, keys: book.keys, about: book.about }), 20_000);
       if ("error" in result) {
         setStatus("error");
         setErrorMsg(result.error);
@@ -340,7 +340,7 @@ export function PlaybookExportPicker({ teamId, teamName, plays, starred: starred
               key={key}
               type="button"
               aria-pressed={book[key]}
-              onClick={() => { haptic("tap"); setBook((b) => ({ ...b, [key]: !b[key] })); }}
+              onClick={() => { haptic("tap"); setBook((b) => ({ ...b, [key]: !b[key] })); if (key === "notes" || key === "keys" || key === "about") resetLink(); }}
               className={`rounded-full border px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wide ${book[key] ? "border-foreground bg-foreground text-background" : "border-line-strong bg-background text-foreground-mute"}`}
             >
               {label}
@@ -354,7 +354,7 @@ export function PlaybookExportPicker({ teamId, teamName, plays, starred: starred
           </div>
           <BookPreview plays={order.map((id) => playsById.get(id)).filter((p): p is LibraryPlay => !!p)} options={book} teamName={teamName} />
         </div>
-        <p className="text-[11px] text-foreground-mute">Layout and options apply to the PDF. The interactive link always shows every step.</p>
+        <p className="text-[11px] text-foreground-mute">Layout and the cover and philosophy pages apply to the PDF. Step notes, coaching points and descriptions apply to the link too, which always shows every step.</p>
       </section>
 
       <section className="space-y-2 rounded-xl border border-line bg-surface p-3">
