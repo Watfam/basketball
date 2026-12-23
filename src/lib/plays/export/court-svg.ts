@@ -4,15 +4,14 @@
  * HTML file with no framework. Keep in sync with play-court.tsx if the court markings ever change.
  */
 import { smoothPath, trimEnd, unit, sub, zigzagAlongPath, type Point } from "../geometry";
-import { COURT_LENGTH, COURT_WIDTH, DEFENDED_HOOP, type DrawnLine, type Frame, type FrameLabel } from "../types";
+import { COURT_LENGTH, COURT_WIDTH, DEFENDED_HOOP, type CourtItem, type DrawnLine, type Frame, type FrameLabel, type Shade } from "../types";
 import { LABEL_FONT, defenseStroke, labelBox, labelCaption, lineTag, lineTrimFor } from "../marks";
-import type { Region } from "../bounds";
+import { computeSheetRegion, type Region } from "../bounds";
 import type { ResolvedDefender } from "../resolve";
 
 export const MARGIN = 4;
 export const PLAYER_R = 1.7;
 export const BALL_R = 1.1;
-const REGION_PAD = 5;
 const LANE_HALF = 6;
 const LANE_LEN = 19;
 const FT_RADIUS = 6;
@@ -130,37 +129,8 @@ export function labelSvg(l: FrameLabel): string {
   return `<g><rect x="${r3(l.pos.x - w / 2)}" y="${r3(l.pos.y - h / 2)}" width="${r3(w)}" height="${h}" rx="${h / 2}" fill="${sub ? "#F2B705" : "#111827"}" fill-opacity="${sub ? 1 : 0.82}" stroke="${sub ? "#7c5b00" : "#ffffff55"}" stroke-width="0.2" /><text x="${l.pos.x}" y="${l.pos.y}" text-anchor="middle" dominant-baseline="central" font-size="${LABEL_FONT}" font-weight="800" fill="${sub ? "#1f1500" : "#fff"}">${escapeText(labelCaption(l))}</text></g>`;
 }
 
-/**
- * Like bounds.ts's computeContentBounds, but never crops the x-axis — a half-court play can crop out
- * the empty top or bottom half (where nothing happens), but cropping the WIDTH too would make it look
- * like one side of the floor was arbitrarily chosen, even for a play whose action only occupies one
- * side horizontally (e.g. a BLOB stacked on a single block). Full sideline-to-sideline width, always;
- * only the vertical extent tightens to the content.
- */
-export function computeExportRegion(frames: Frame[]): Region {
-  let minY = Infinity;
-  let maxY = -Infinity;
-  const consider = (y: number) => {
-    minY = Math.min(minY, y);
-    maxY = Math.max(maxY, y);
-  };
-  for (const f of frames) {
-    for (const o of f.offense) consider(o.pos.y);
-    for (const d of f.defense) if (d.manualPos) consider(d.manualPos.y);
-    for (const l of f.lines) for (const p of l.points) consider(p.y);
-    for (const path of Object.values(f.arrivals ?? {})) for (const p of path ?? []) consider(p.y);
-    for (const p of f.ballArrival ?? []) consider(p.y);
-    for (const l of f.labels ?? []) consider(l.pos.y);
-  }
-  if (!isFinite(minY)) {
-    minY = -REGION_PAD;
-    maxY = COURT_LENGTH + REGION_PAD;
-  } else {
-    minY = Math.max(-REGION_PAD, minY - REGION_PAD);
-    maxY = Math.min(COURT_LENGTH + REGION_PAD, maxY + REGION_PAD);
-  }
-  return { x: -REGION_PAD, y: minY, width: COURT_WIDTH + REGION_PAD * 2, height: maxY - minY };
-}
+/** One shared copy in bounds.ts so the PDF, the page preview and this web player all crop a play the same way. */
+export const computeExportRegion = computeSheetRegion;
 
 /** The static background layer (markings + arrow defs) for one play's court, scoped to `region`. */
 export function courtBackgroundSvg(region: Region): string {
@@ -183,12 +153,36 @@ function playerCircleSvg(id: string, pos: Point, fill: string, stroke: string, n
   `;
 }
 
-/** Lines, then offense, then defense, then the ball on top — same paint order as PlayCourt. Rebuilt wholesale each animation tick; cheap enough at this element count, and far simpler than hand-diffing. */
+function shadeSvg(sh: Shade): string {
+  const style = `fill="#fde047" fill-opacity="0.35" stroke="#a16207" stroke-width="0.25" stroke-dasharray="0.9 0.6"`;
+  return sh.shape === "circle"
+    ? `<ellipse cx="${sh.pos.x}" cy="${sh.pos.y}" rx="${sh.width / 2}" ry="${sh.height / 2}" ${style} />`
+    : `<rect x="${sh.pos.x - sh.width / 2}" y="${sh.pos.y - sh.height / 2}" width="${sh.width}" height="${sh.height}" rx="0.4" ${style} />`;
+}
+
+function itemSvg(it: CourtItem): string {
+  const { x, y } = it.pos;
+  if (it.kind === "cone") return `<polygon points="${x},${y - 1.35} ${x + 1.2},${y + 0.95} ${x - 1.2},${y + 0.95}" fill="#f97316" stroke="#7c2d12" stroke-width="0.2" />`;
+  if (it.kind === "chair") {
+    return `<g><rect x="${x - 1.1}" y="${y - 1}" width="2.2" height="2" rx="0.3" fill="#d1d5db" stroke="#374151" stroke-width="0.2" /><line x1="${x - 1.1}" y1="${y - 1}" x2="${x + 1.1}" y2="${y - 1}" stroke="#374151" stroke-width="0.55" /></g>`;
+  }
+  if (it.kind === "coach") {
+    return `<g><circle cx="${x}" cy="${y}" r="${PLAYER_R}" fill="#ffffff" stroke="#111827" stroke-width="0.3" /><text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="${PLAYER_R * 1.25}" font-weight="800" fill="#111827">C</text></g>`;
+  }
+  return `<g><rect x="${x - 1.7}" y="${y - 0.85}" width="3.4" height="1.7" rx="0.4" fill="#7c4a1e" stroke="#2b1708" stroke-width="0.2" />${[-1, 0, 1].map((k) => `<circle cx="${x + k}" cy="${y}" r="0.38" fill="#f97316" />`).join("")}</g>`;
+}
+
+function inkSvg(points: Point[]): string {
+  return `<path d="${smoothPath(points)}" fill="none" stroke="#111827" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round" />`;
+}
+
+/** Shades and items under, then lines, then ink, then offense, then defense, then the ball on top — same paint order as PlayCourt. Rebuilt wholesale each animation tick; cheap enough at this element count, and far simpler than hand-diffing. */
 export function dynamicLayerSvg(frame: Frame, resolvedDefense: ResolvedDefender[], ballPos: Point): string {
-  const lines = frame.lines.map(lineSvg).join("");
+  const under = (frame.shades ?? []).map(shadeSvg).join("") + (frame.items ?? []).map(itemSvg).join("");
+  const lines = frame.lines.map(lineSvg).join("") + (frame.ink ?? []).map((k) => inkSvg(k.points)).join("");
   const offense = frame.offense.map((o) => playerCircleSvg(o.id, o.pos, OFFENSE_FILL, "#450a0a", "#ffffff")).join("");
   const defense = resolvedDefense.map((d) => playerCircleSvg(d.id, d.pos, DEFENSE_FILL, "#0a1120", DEFENSE_NUMBER)).join("");
   const ball = `<circle cx="${ballPos.x}" cy="${ballPos.y}" r="${BALL_R}" fill="${BALL_FILL}" stroke="#7c2d12" stroke-width="0.15" />`;
   const labels = (frame.labels ?? []).map(labelSvg).join("");
-  return lines + offense + defense + ball + labels;
+  return under + lines + offense + defense + ball + labels;
 }

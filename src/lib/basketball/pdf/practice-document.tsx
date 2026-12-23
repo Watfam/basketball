@@ -80,6 +80,7 @@ const styles = StyleSheet.create({
   note: { fontSize: 9, color: MUTE, marginTop: 2, lineHeight: 1.3 },
   pics: { flexDirection: "row", gap: 6, marginTop: 5 },
   pic: { flex: 1, borderWidth: 0.5, borderColor: RULE },
+  picStep: { fontSize: 6, fontFamily: "Helvetica-Bold", color: NAVY, letterSpacing: 0.5, paddingHorizontal: 3, paddingVertical: 2 },
   goal: { fontSize: 8.5, fontFamily: "Helvetica-Bold", color: "#1f7a4d", marginTop: 2 },
   splitRow: { flexDirection: "row", gap: 10, marginBottom: 8 },
   team: { flex: 1, backgroundColor: PANEL, padding: 8 },
@@ -138,8 +139,9 @@ export function PracticeDocument({ data }: { data: PracticeDocData }) {
         {r.b.goal?.target ? <Text style={styles.goal}>{`Goal: ${r.b.goal.target}${r.b.goal.unit ? ` ${pdfText(r.b.goal.unit)}` : ""}`}</Text> : null}
         {diagramFor(r.b) ? (
           <View style={styles.pics}>
-            {diagramFor(r.b)!.frames.slice(0, 3).map((f, k) => (
+            {diagramFor(r.b)!.frames.slice(0, 3).map((f, k, all) => (
               <View key={k} style={styles.pic}>
+                {all.length > 1 && <Text style={styles.picStep}>{k === 0 ? "SET" : `STEP ${k}`}</Text>}
                 <PlayDiagram frame={f} region={diagramFor(r.b)!.region} height={96} />
               </View>
             ))}

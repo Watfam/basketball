@@ -195,7 +195,7 @@ export function interpolateFrame(from: Frame, to: Frame, rawT: number): { frame:
   // Same reasoning as defense: who "has the ball" for coverage purposes (e.g. Auto's on-ball check)
   // stays the old holder until the catch actually happens, at arrival — not the instant the pass is
   // thrown.
-  const frame: Frame = { ...to, offense, defense, ballHolder: from.ballHolder, labels: from.labels, ink: from.ink };
+  const frame: Frame = { ...to, offense, defense, ballHolder: from.ballHolder, labels: from.labels, ink: from.ink, items: from.items, shades: from.shades };
   const ballOverride = ballPath ? pointAlongPath(ballPath, ballT) : undefined;
   return { frame, ballOverride };
 }
