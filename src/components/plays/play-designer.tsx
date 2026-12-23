@@ -349,6 +349,11 @@ function PlayDesignerInner({
     updateActive((f) => ({ ...f, lines: setLineSlot(f.lines, lineId, step, lag) }));
   }
 
+  function changeTool(t: Tool) {
+    setTool(t);
+    setPickedIds([]);
+  }
+
   function togglePicked(id: string) {
     haptic("tap");
     setPickedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
@@ -1057,7 +1062,7 @@ function PlayDesignerInner({
         onPlay={() => setMode("film")}
         onNoteChange={setNote}
       />
-      <Toolbar tool={tool} onSelect={setTool} inkColor={inkColor} onInkColor={setInkColor} />
+      <Toolbar tool={tool} onSelect={changeTool} inkColor={inkColor} onInkColor={setInkColor} />
       </div>
       </div>
 
@@ -1083,7 +1088,7 @@ function PlayDesignerInner({
           onNudge={nudgePlayer}
           onSwap={swapPlayers}
           onPickAction={(t) => {
-            setTool(t);
+            changeTool(t);
             setSelected(null);
           }}
         />
