@@ -54,6 +54,15 @@ export default async function GameDetailPage({
 
         {hasFlag && <GameConferenceToggle teamId={teamId} gameId={game.id} initial={!!game.is_conference} />}
 
+        <a
+          href={`/teams/${teamId}/games/${game.id}/film`}
+          className="mb-5 block rounded-2xl border border-line bg-surface p-4 transition-colors hover:border-line-strong"
+        >
+          <span className="block text-[11px] font-extrabold uppercase tracking-[0.14em] text-foreground-mute">Game film</span>
+          <span className="mt-0.5 block text-sm font-bold text-foreground">Player highlight clips</span>
+          <span className="block text-xs text-foreground-dim">Add the YouTube link, line up the plays, and send each player their clips.</span>
+        </a>
+
         <GameResultForm
           teamId={teamId}
           gameId={game.id}

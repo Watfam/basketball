@@ -6,6 +6,7 @@ import { droughtsOf } from "@/lib/stats/droughts";
 import { closingOf } from "@/lib/stats/closing";
 import { KILL_SHOT, killShotsOf } from "@/lib/stats/team-stats";
 import { PageHeader, HeaderLink } from "@/components/ui/page-header";
+import { headerLinkClass } from "@/components/ui/header-link-class";
 import { DeleteGame } from "@/components/stats/delete-game";
 import { fmtDate } from "@/components/stats/ui";
 import { GameView } from "@/components/stats/game/game-view";
@@ -58,6 +59,11 @@ export default async function GameStatsPage({ params }: { params: Promise<{ team
   return (
     <div className="flex flex-1 flex-col">
       <PageHeader back={{ href: base, label: "Stats" }} width="wide">
+        {g.gameId && (
+          <a href={`/teams/${teamId}/games/${g.gameId}/film`} className={headerLinkClass("accent")}>
+            Film
+          </a>
+        )}
         {g.gameId && <HeaderLink href={`/teams/${teamId}/games/${g.gameId}`}>Game page</HeaderLink>}
       </PageHeader>
       <GameView data={data} teamName={teamName}>

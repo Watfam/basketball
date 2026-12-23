@@ -35,6 +35,13 @@ const nextConfig: NextConfig = {
           { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
         ],
       },
+      // Game film embeds a YouTube player, which a cross-origin-isolated page would block.
+      // Links into it must be plain anchors (a full page load), because moving between pages
+      // in the app keeps the isolation of the page you came from.
+      {
+        source: "/teams/:teamId/games/:gameId/film",
+        headers: [{ key: "Cross-Origin-Embedder-Policy", value: "unsafe-none" }],
+      },
     ];
   },
 

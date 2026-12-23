@@ -1,0 +1,520 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { removeFilmAction, saveFilmAction } from "@/app/actions/game-film";
+import { Button, buttonClass } from "@/components/ui/button";
+import { ConfirmDelete } from "@/components/ui/confirm-delete";
+import { cardClass, Eyebrow } from "@/components/ui/card";
+import { cx } from "@/components/ui/cx";
+import { Input, Select } from "@/components/ui/field";
+import { buildClips, clock, dropAnchor, highlightsText, MOMENT_KINDS, nextToCheck, PRE_ROLL, setAnchor, videoTime, watchUrl, youtubeId, type Anchor, type Clip, type Mark, type Moment, type MomentKind } from "@/lib/film/clips";
+import { YtPlayer, type FilmPlayer } from "./yt-player";
+
+export interface FilmPlayerInfo {
+  id: string;
+  jersey: string;
+  name: string;
+}
+
+interface Props {
+  teamId: string;
+  gameId: string;
+  gameName: string;
+  players: FilmPlayerInfo[];
+  moments: Moment[];
+  initial: { videoId: string; anchors: Anchor[]; marks: Mark[] } | null;
+  notReady: string | null;
+}
+
+const chip = (on: boolean) =>
+  cx(
+    "inline-flex min-h-9 shrink-0 items-center rounded-full border px-3 text-xs font-extrabold uppercase tracking-[0.08em] transition-colors",
+    on ? "border-accent bg-accent text-on-accent" : "border-line-strong bg-surface text-foreground-dim hover:border-accent",
+  );
+
+export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, notReady }: Props) {
+  const [videoId, setVideoId] = useState(initial?.videoId ?? null);
+  const [anchors, setAnchors] = useState<Anchor[]>(initial?.anchors ?? []);
+  const [marks, setMarks] = useState<Mark[]>(initial?.marks ?? []);
+  const [tab, setTab] = useState<"sync" | "clips">(initial && initial.anchors.length ? "clips" : "sync");
+  const [who, setWho] = useState<string>("all");
+  const [kinds, setKinds] = useState<MomentKind[]>(MOMENT_KINDS.map((k) => k.kind));
+  const [selected, setSelected] = useState<number | null>(null);
+  const [now, setNow] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [videoError, setVideoError] = useState<number | null>(null);
+  const [save, setSave] = useState<"idle" | "saving" | "saved" | string>("idle");
+  const [reel, setReel] = useState<{ i: number; total: number } | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  const [markText, setMarkText] = useState("");
+  const [link, setLink] = useState("");
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [busy, startBusy] = useTransition();
+
+  const playerRef = useRef<FilmPlayer>(null);
+  const reelRef = useRef<Clip[] | null>(null);
+  const reelAt = useRef(0);
+  const chain = useRef<Promise<void>>(Promise.resolve());
+  const pending = useRef(0);
+
+  const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
+  const tag = (id: string | null) => {
+    const p = id ? byId.get(id) : null;
+    return p ? `#${p.jersey} ${p.name}` : "Team";
+  };
+  const clips = useMemo(() => buildClips(moments, anchors, marks), [moments, anchors, marks]);
+  const tip = anchors.find((a) => a.n === null) ?? null;
+  const confirmed = anchors.filter((a) => a.n !== null).length;
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(playerRef.current?.time() ?? 0), 400);
+    return () => clearInterval(t);
+  }, []);
+
+  function persist(nextAnchors: Anchor[], nextMarks: Mark[]) {
+    if (!videoId) return;
+    setAnchors(nextAnchors);
+    setMarks(nextMarks);
+    setSave("saving");
+    pending.current++;
+    chain.current = chain.current.then(async () => {
+      const res = await saveFilmAction(teamId, gameId, { video: videoId, anchors: nextAnchors, marks: nextMarks });
+      pending.current--;
+      if (res.error) setSave(res.error);
+      else if (pending.current === 0) setSave("saved");
+    });
+  }
+
+  function addLink() {
+    const id = youtubeId(link);
+    if (!id) {
+      setLinkError("That does not look like a YouTube link.");
+      return;
+    }
+    setLinkError(null);
+    startBusy(async () => {
+      const res = await saveFilmAction(teamId, gameId, { video: link, anchors: [], marks: [] });
+      if (res.error) setLinkError(res.error);
+      else {
+        setVideoId(id);
+        setAnchors([]);
+        setMarks([]);
+      }
+    });
+  }
+
+  function removeFilm() {
+    startBusy(async () => {
+      const res = await removeFilmAction(teamId, gameId);
+      if (res.error) setSave(res.error);
+      else {
+        setVideoId(null);
+        setAnchors([]);
+        setMarks([]);
+        setLink("");
+      }
+    });
+  }
+
+  function jumpTo(at: number) {
+    reelRef.current = null;
+    setReel(null);
+    playerRef.current?.seek(at - PRE_ROLL);
+  }
+
+  function confirmMoment(m: Moment) {
+    persist(setAnchor(anchors, { sec: m.sec, at: playerRef.current?.time() ?? now, n: m.n }), marks);
+  }
+
+  function nudge(m: Moment, by: number) {
+    const a = anchors.find((x) => x.n === m.n);
+    if (!a) return;
+    const next = { ...a, at: Math.max(0, a.at + by) };
+    persist(setAnchor(anchors, next), marks);
+    playerRef.current?.seek(next.at - 2);
+  }
+
+  function checkNext() {
+    const m = nextToCheck(moments, anchors);
+    if (!m) return;
+    setSelected(m.n);
+    const at = videoTime(anchors, m.sec);
+    if (at !== null) jumpTo(at);
+  }
+
+  function playClip(list: Clip[], i: number) {
+    reelRef.current = list;
+    reelAt.current = i;
+    setReel({ i, total: list.length });
+    playerRef.current?.playClip(list[i].start, list[i].end);
+  }
+
+  function onEnded() {
+    const list = reelRef.current;
+    if (!list) return;
+    const next = reelAt.current + 1;
+    if (next < list.length) playClip(list, next);
+    else {
+      reelRef.current = null;
+      setReel(null);
+    }
+  }
+
+  function copy(key: string, text: string) {
+    navigator.clipboard?.writeText(text).then(
+      () => {
+        setCopied(key);
+        setTimeout(() => setCopied((c) => (c === key ? null : c)), 1800);
+      },
+      () => setCopied(null),
+    );
+  }
+
+  function toggleKind(k: MomentKind) {
+    setKinds((cur) => (cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]));
+  }
+
+  function addMark(playerId: string | null) {
+    const label = markText.trim() || "Clip";
+    const mark: Mark = { id: `m${crypto.randomUUID().slice(0, 8)}`, at: playerRef.current?.time() ?? now, playerId, label };
+    persist(anchors, [...marks, mark]);
+    setMarkText("");
+  }
+
+  if (notReady) {
+    return <p className="rounded-xl border border-line bg-surface p-4 text-sm text-foreground-dim">{notReady}</p>;
+  }
+
+  if (!videoId) {
+    return (
+      <div className={cx(cardClass, "space-y-3 p-4")}>
+        <Eyebrow>Game film</Eyebrow>
+        <p className="text-sm text-foreground-dim">
+          Paste the YouTube link for {gameName}. The play-by-play already knows who scored, assisted, stole and blocked; you line it up with the video once and every player gets a highlight reel.
+        </p>
+        <Input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://youtu.be/..." inputMode="url" autoCapitalize="off" autoCorrect="off" aria-label="YouTube link" />
+        {linkError && <p role="alert" className="text-xs font-semibold text-danger">{linkError}</p>}
+        <Button size="lg" block disabled={busy || !link.trim()} onClick={addLink}>
+          {busy ? "Saving…" : "Add the film"}
+        </Button>
+      </div>
+    );
+  }
+
+  const shown = moments.filter((m) => kinds.includes(m.kind) && (who === "all" || m.playerId === who));
+  const withMoments = players
+    .map((p) => ({ p, count: clips.filter((c) => c.playerId === p.id).length }))
+    .filter((x) => x.count > 0)
+    .sort((a, b) => b.count - a.count);
+  const clipPlayer = who === "all" ? (withMoments[0]?.p.id ?? null) : who;
+  const playerClips = clips.filter((c) => c.playerId === clipPlayer && (c.kind === null || kinds.includes(c.kind))).sort((a, b) => a.at - b.at);
+  const estimated = playerClips.filter((c) => !c.confirmed).length;
+  const saveText = save === "saving" ? "Saving…" : save === "saved" ? "Saved" : save === "idle" ? "" : save;
+
+  return (
+    <div className="space-y-4">
+      <div className="sticky top-[4.25rem] z-[5] -mx-4 space-y-2 bg-background px-4 pb-2 pt-1">
+        <YtPlayer
+          key={videoId}
+          ref={playerRef}
+          videoId={videoId}
+          onEnded={onEnded}
+          onError={setVideoError}
+          onState={setPlaying}
+        />
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="secondary" onClick={() => playerRef.current?.toggle()}>
+            {playing ? "Pause" : "Play"}
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => playerRef.current?.seek((playerRef.current?.time() ?? 0) - 5, playing)} aria-label="Back 5 seconds">
+            -5s
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => playerRef.current?.seek((playerRef.current?.time() ?? 0) + 5, playing)} aria-label="Forward 5 seconds">
+            +5s
+          </Button>
+          <span className="ml-auto font-mono text-sm font-bold tabular-nums text-foreground">{clock(now)}</span>
+        </div>
+        {reel && (
+          <div className="flex items-center justify-between rounded-lg bg-accent/10 px-3 py-1.5 text-xs font-bold text-accent">
+            <span>
+              Reel: clip {reel.i + 1} of {reel.total}
+            </span>
+            <button
+              type="button"
+              className="min-h-9 px-2 uppercase tracking-[0.1em]"
+              onClick={() => {
+                reelRef.current = null;
+                setReel(null);
+                playerRef.current?.toggle();
+              }}
+            >
+              Stop
+            </button>
+          </div>
+        )}
+        {videoError !== null && (
+          <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-xs font-semibold text-danger">
+            {videoError === 100
+              ? "YouTube cannot find that video. Check the link."
+              : "YouTube will not play this video here (the owner may have turned embedding off or made it private). "}
+            <a href={watchUrl(videoId, 0)} target="_blank" rel="noopener noreferrer" className="underline">
+              Open it on YouTube
+            </a>
+          </p>
+        )}
+      </div>
+
+      <div className="flex gap-1 rounded-xl border border-line bg-surface p-1" role="tablist">
+        {(
+          [
+            ["sync", "Line it up"],
+            ["clips", "Highlights"],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            role="tab"
+            aria-selected={tab === k}
+            type="button"
+            onClick={() => setTab(k)}
+            className={cx(
+              "min-h-10 flex-1 rounded-lg text-xs font-extrabold uppercase tracking-[0.1em] transition-colors",
+              tab === k ? "bg-accent text-on-accent" : "text-foreground-dim hover:text-foreground",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {moments.length > 0 && (
+        <div className="space-y-2">
+          <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
+            {MOMENT_KINDS.map((k) => (
+              <button key={k.kind} type="button" className={chip(kinds.includes(k.kind))} aria-pressed={kinds.includes(k.kind)} onClick={() => toggleKind(k.kind)}>
+                {k.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {tab === "sync" ? (
+        <section className="space-y-3">
+          <div className={cx(cardClass, "space-y-2 p-4")}>
+            {moments.length === 0 ? (
+              <p className="text-sm text-foreground-dim">
+                There is no play-by-play for this game yet, so there are no moments to line up. You can still watch it and add clips by hand on the Highlights tab.
+              </p>
+            ) : !tip ? (
+              <>
+                <p className="text-sm text-foreground">
+                  <b>Step 1.</b> Play the video to the opening tip, pause right as the ball goes up, then tap the button.
+                </p>
+                <Button size="md" block onClick={() => persist(setAnchor(anchors, { sec: 0, at: playerRef.current?.time() ?? now, n: null }), marks)}>
+                  Tip-off is here ({clock(now)})
+                </Button>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-foreground">
+                  Tip-off at {clock(tip.at)}. {confirmed} of {moments.length} moments lined up.
+                </p>
+                <p className="text-xs text-foreground-dim">
+                  Pick a moment below, watch it, pause on the play and tap <b>It happens now</b>. Every one you line up tightens the guesses around it. Halftime and long stoppages shift things, so check one early in the second half and one near the end.
+                </p>
+                <div className="flex gap-2">
+                  <Button size="sm" onClick={checkNext} disabled={confirmed >= moments.length}>
+                    Check the one I need most
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => persist(dropAnchor(anchors, null), marks)}>
+                    Reset tip-off
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+
+          {moments.length > 0 && (
+            <>
+              <Select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Player">
+                <option value="all">Everyone</option>
+                {players.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    #{p.jersey} {p.name}
+                  </option>
+                ))}
+              </Select>
+              <ul className="space-y-1.5">
+                {shown.map((m) => {
+                  const mine = anchors.find((a) => a.n === m.n);
+                  const est = videoTime(anchors, m.sec);
+                  const open = selected === m.n;
+                  return (
+                    <li key={m.n} className={cx(cardClass, open && "border-accent")}>
+                      <button
+                        type="button"
+                        className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left"
+                        onClick={() => {
+                          setSelected(open ? null : m.n);
+                          if (!open && est !== null) jumpTo(mine ? mine.at : est);
+                        }}
+                      >
+                        <span className="w-14 shrink-0 text-xs font-bold tabular-nums text-foreground-mute">{m.when}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-bold text-foreground">{tag(m.playerId)}</span>
+                          <span className="block truncate text-xs text-foreground-dim">{describe(m, byId)}</span>
+                        </span>
+                        <span className={cx("shrink-0 text-xs font-bold tabular-nums", mine ? "text-[var(--data-positive)]" : "text-foreground-mute")}>
+                          {mine ? `✓ ${clock(mine.at)}` : est !== null ? `~${clock(est)}` : ""}
+                        </span>
+                      </button>
+                      {open && (
+                        <div className="flex flex-wrap gap-2 border-t border-line px-3 py-2.5">
+                          {est !== null && (
+                            <Button size="sm" variant="secondary" onClick={() => jumpTo(mine ? mine.at : est)}>
+                              Replay lead-in
+                            </Button>
+                          )}
+                          <Button size="sm" onClick={() => confirmMoment(m)} disabled={!tip}>
+                            It happens now ({clock(now)})
+                          </Button>
+                          {mine && (
+                            <>
+                              <Button size="sm" variant="secondary" onClick={() => nudge(m, -1)}>
+                                -1s
+                              </Button>
+                              <Button size="sm" variant="secondary" onClick={() => nudge(m, 1)}>
+                                +1s
+                              </Button>
+                              <Button size="sm" variant="ghost" onClick={() => persist(dropAnchor(anchors, m.n), marks)}>
+                                Undo
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+                {shown.length === 0 && <li className="p-4 text-center text-sm text-foreground-mute">Nothing matches those filters.</li>}
+              </ul>
+            </>
+          )}
+        </section>
+      ) : (
+        <section className="space-y-3">
+          {withMoments.length > 0 && (
+            <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
+              {withMoments.map(({ p, count }) => (
+                <button key={p.id} type="button" className={chip(clipPlayer === p.id)} onClick={() => setWho(p.id)}>
+                  #{p.jersey} {p.name.split(" ").slice(-1)[0]} · {count}
+                </button>
+              ))}
+            </div>
+          )}
+          {!tip && moments.length > 0 && marks.length === 0 ? (
+            <p className="rounded-xl border border-line bg-surface p-4 text-sm text-foreground-dim">
+              Line up the tip-off first (the other tab) and the clips appear here.
+            </p>
+          ) : (
+            <>
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <Eyebrow>{clipPlayer ? tag(clipPlayer) : "Hand-marked clips"}</Eyebrow>
+                  <p className="text-sm text-foreground-dim">
+                    {playerClips.length} clip{playerClips.length === 1 ? "" : "s"}
+                    {estimated > 0 && ` · ${estimated} estimated`}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Button size="sm" disabled={!playerClips.length} onClick={() => playClip(playerClips, 0)}>
+                    Play all
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={!playerClips.length}
+                    onClick={() => copy("all", highlightsText(clipPlayer ? tag(clipPlayer) : "Highlights", gameName, videoId, playerClips))}
+                  >
+                    {copied === "all" ? "Copied" : "Copy links"}
+                  </Button>
+                </div>
+              </div>
+              {estimated > 0 && (
+                <p className="text-xs text-foreground-dim">
+                  Estimated clips can start a few seconds off. Line them up on the other tab to make them exact; the links you copy use what is lined up now.
+                </p>
+              )}
+              <ul className="space-y-1.5">
+                {playerClips.map((c, i) => {
+                  const mark = marks.find((m) => m.id === c.id);
+                  return (
+                    <li key={c.id} className={cx(cardClass, "flex items-center gap-2 px-3 py-2")}>
+                      <button type="button" className="min-h-11 min-w-0 flex-1 text-left" onClick={() => playClip(playerClips, i)}>
+                        <span className="block truncate text-sm font-bold text-foreground">
+                          {c.label}
+                          <span className="ml-2 text-xs font-semibold text-foreground-mute">{c.when}</span>
+                        </span>
+                        <span className={cx("block text-xs", c.confirmed ? "text-[var(--data-positive)]" : "text-foreground-mute")}>
+                          {c.confirmed ? "Lined up" : "Estimated"} · {clock(c.start)} to {clock(c.end)}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className={buttonClass({ variant: "secondary", size: "sm" })}
+                        onClick={() => copy(c.id, watchUrl(videoId, c.start))}
+                      >
+                        {copied === c.id ? "Copied" : "Link"}
+                      </button>
+                      {mark && (
+                        <button type="button" className={buttonClass({ variant: "ghost", size: "sm" })} onClick={() => persist(anchors, marks.filter((m) => m.id !== c.id))} aria-label="Remove this clip">
+                          ✕
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+                {playerClips.length === 0 && <li className="p-4 text-center text-sm text-foreground-mute">No clips for these filters yet.</li>}
+              </ul>
+            </>
+          )}
+
+          <div className={cx(cardClass, "space-y-2 p-4")}>
+            <Eyebrow>Add a clip by hand</Eyebrow>
+            <p className="text-xs text-foreground-dim">
+              For a play the stat sheet does not have: a screen, a deflection, a great pass. Pause the video on it, say what it was, and add it{clipPlayer ? ` to ${tag(clipPlayer)}` : ""}.
+            </p>
+            <Input value={markText} onChange={(e) => setMarkText(e.target.value)} placeholder="Deflection, drive and kick, ..." aria-label="What happened" />
+            <Button size="md" block variant="secondary" onClick={() => addMark(clipPlayer)}>
+              Add clip at {clock(now)}
+            </Button>
+          </div>
+        </section>
+      )}
+
+      <div className="flex items-center justify-between pt-2 text-xs text-foreground-mute">
+        <span role="status" className={save !== "idle" && save !== "saving" && save !== "saved" ? "font-semibold text-danger" : undefined}>
+          {saveText}
+        </span>
+        <a href={watchUrl(videoId, 0)} target="_blank" rel="noopener noreferrer" className="underline">
+          Open on YouTube
+        </a>
+      </div>
+      <ConfirmDelete
+        label="Remove this film"
+        question="Remove the film link, the lined-up moments and any clips you added by hand? The stats are not touched."
+        busy={busy}
+        onConfirm={removeFilm}
+      />
+    </div>
+  );
+}
+
+function describe(m: Moment, byId: Map<string, FilmPlayerInfo>): string {
+  const w = m.withId ? byId.get(m.withId) : null;
+  const short = w ? `#${w.jersey} ${w.name}` : null;
+  if (m.kind === "assist") return short ? `Assist to ${short}` : "Assist";
+  if (short && (m.kind === "three" || m.kind === "bucket" || m.kind === "putback")) return `${m.label}, assisted by ${short}`;
+  return m.label;
+}
