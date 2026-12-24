@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import type { Anchor, Mark } from "@/lib/film/clips";
-import { deleteFilm, saveFilm } from "@/lib/film/store";
+import { deleteFilm, saveFilm, saveReel, type Reel } from "@/lib/film/store";
 
 export async function saveFilmAction(
   teamId: string,
@@ -25,4 +25,15 @@ export async function removeFilmAction(teamId: string, gameId: string): Promise<
   const res = await deleteFilm(supabase.schema("hoops"), teamId, gameId);
   if (!res.error) revalidatePath(`/teams/${teamId}/games/${gameId}/film`);
   return res;
+}
+
+export async function shareReelAction(
+  teamId: string,
+  gameId: string,
+  input: Reel,
+): Promise<{ id: string } | { error: string }> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Not signed in." };
+  return saveReel(supabase.schema("hoops"), teamId, gameId, user.id, input);
 }

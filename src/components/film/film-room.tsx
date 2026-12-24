@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { removeFilmAction, saveFilmAction } from "@/app/actions/game-film";
+import { removeFilmAction, saveFilmAction, shareReelAction } from "@/app/actions/game-film";
 import { Button, buttonClass } from "@/components/ui/button";
 import { ConfirmDelete } from "@/components/ui/confirm-delete";
 import { cardClass, Eyebrow } from "@/components/ui/card";
 import { cx } from "@/components/ui/cx";
 import { Input, Select } from "@/components/ui/field";
-import { buildClips, checkReason, clock, dropAnchor, highlightsText, fitCheck, importAnchors, MOMENT_KINDS, nextToCheck, placeMoment, PRE_ROLL, reach, setAnchor, watchUrl, youtubeId, type Anchor, type Clip, type Mark, type Moment, type MomentKind } from "@/lib/film/clips";
+import { buildClips, checkReason, clock, dropAnchor, highlightsText, fitCheck, importAnchors, MOMENT_KINDS, nextToCheck, placeMoment, PRE_ROLL, reach, reelSegments, setAnchor, watchUrl, youtubeId, type Anchor, type Clip, type Mark, type Moment, type MomentKind } from "@/lib/film/clips";
 import { YtPlayer, type FilmPlayer } from "./yt-player";
 
 export interface FilmPlayerInfo {
@@ -47,6 +47,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
   const [save, setSave] = useState<"idle" | "saving" | "saved" | string>("idle");
   const [reel, setReel] = useState<{ i: number; total: number } | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [shared, setShared] = useState<{ ok: boolean; text: string } | null>(null);
   const [markText, setMarkText] = useState("");
   const [link, setLink] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
@@ -55,7 +56,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
   const [busy, startBusy] = useTransition();
 
   const playerRef = useRef<FilmPlayer>(null);
-  const reelRef = useRef<Clip[] | null>(null);
+  const reelRef = useRef<{ start: number; end: number }[] | null>(null);
   const reelAt = useRef(0);
   const chain = useRef<Promise<void>>(Promise.resolve());
   const pending = useRef(0);
@@ -176,11 +177,37 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
     goTo(nextToCheck(moments, anchors), anchors);
   }
 
-  function playClip(list: Clip[], i: number) {
+  function playClip(list: { start: number; end: number }[], i: number) {
     reelRef.current = list;
     reelAt.current = i;
     setReel({ i, total: list.length });
     playerRef.current?.playClip(list[i].start, list[i].end);
+  }
+
+  function shareReel(playerId: string, list: Clip[]) {
+    if (!videoId) return;
+    setShared(null);
+    startBusy(async () => {
+      const res = await shareReelAction(teamId, gameId, {
+        title: tag(playerId),
+        subtitle: gameName,
+        videoId,
+        clips: list.map((c) => ({ start: c.start, end: c.end, label: c.label, when: c.when })),
+      });
+      if ("error" in res) {
+        setShared({ ok: false, text: res.error });
+        return;
+      }
+      const url = `${window.location.origin}/reel/${res.id}`;
+      setShared({ ok: true, text: url });
+      try {
+        await navigator.clipboard.writeText(url);
+        setCopied("reel");
+        setTimeout(() => setCopied((c) => (c === "reel" ? null : c)), 2400);
+      } catch {
+        // the link is still shown to copy by hand
+      }
+    });
   }
 
   function onEnded() {
@@ -271,7 +298,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
         {reel && (
           <div className="flex items-center justify-between rounded-lg bg-accent/10 px-3 py-1.5 text-xs font-bold text-accent">
             <span>
-              Reel: clip {reel.i + 1} of {reel.total}
+              Reel: part {reel.i + 1} of {reel.total}
             </span>
             <button
               type="button"
@@ -533,8 +560,8 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
                   </p>
                 </div>
                 <div className="flex gap-2">
-                  <Button size="sm" disabled={!playerClips.length} onClick={() => playClip(playerClips, 0)}>
-                    Play all
+                  <Button size="sm" disabled={!playerClips.length} onClick={() => playClip(reelSegments(playerClips), 0)}>
+                    Play reel
                   </Button>
                   <Button
                     size="sm"
@@ -546,6 +573,30 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
                   </Button>
                 </div>
               </div>
+              {clipPlayer && playerClips.length > 0 && (
+                <div className="space-y-2 rounded-xl border border-line bg-surface p-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-xs text-foreground-dim">
+                      Send {tag(clipPlayer)}&rsquo;s reel as one link anyone can watch, no login. It is a snapshot of these {playerClips.length} clips as they are now.
+                    </p>
+                    <Button size="sm" disabled={busy} onClick={() => shareReel(clipPlayer, playerClips)}>
+                      {busy ? "Making link…" : copied === "reel" ? "Link copied" : "Share reel"}
+                    </Button>
+                  </div>
+                  {shared && (
+                    <p role={shared.ok ? "status" : "alert"} className={cx("break-all text-xs font-semibold", shared.ok ? "text-foreground" : "text-danger")}>
+                      {shared.ok ? (
+                        <>
+                          {shared.text}
+                          {copied === "reel" ? " (copied to your clipboard)" : ""}
+                        </>
+                      ) : (
+                        shared.text
+                      )}
+                    </p>
+                  )}
+                </div>
+              )}
               {estimated > 0 && (
                 <p className="text-xs text-foreground-dim">
                   Estimated clips can start a few seconds off. Line them up on the other tab to make them exact; the links you copy use what is lined up now.

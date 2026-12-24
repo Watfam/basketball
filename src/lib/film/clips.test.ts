@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { parsePlayByPlay } from "../stats/parse";
-import { buildClips, clipWindow, dropAnchor, fitCheck, highlightMoments, highlightsText, importAnchors, checkReason, nextToCheck, placeMoment, playClock, reach, setAnchor, watchUrl, youtubeId, type Anchor, type Moment } from "./clips";
+import { buildClips, clipWindow, dropAnchor, fitCheck, highlightMoments, highlightsText, importAnchors, checkReason, nextToCheck, placeMoment, playClock, reach, reelSegments, setAnchor, watchUrl, youtubeId, type Anchor, type Moment } from "./clips";
 
 const fixture = (f: string) => parsePlayByPlay(readFileSync(path.join(process.cwd(), "src/lib/stats/fixtures", f), "utf8"));
 const log = fixture("dec2-pbp.csv");
@@ -267,4 +267,17 @@ test("imported timings replace the same plays, keep the rest, and skip plays thi
   assert.deepEqual(res.anchors.map((a) => [a.n, a.at]), [[null, 100], [1, 111], [2, 122], [3, 140]]);
   assert.ok("error" in importAnchors("nope", ms, have));
   assert.ok("error" in importAnchors('[{"n":99,"sec":1,"at":2}]', ms, have));
+});
+
+test("reelSegments: clips that touch or overlap play as one stretch, others stay apart", () => {
+  const segs = reelSegments([
+    { start: 300, end: 312, label: "Steal" },
+    { start: 100, end: 112, label: "Three" },
+    { start: 108, end: 120, label: "Assist" },
+    { start: 121, end: 130, label: "Bucket" },
+  ]);
+  assert.deepEqual(segs, [
+    { start: 100, end: 130, labels: ["Three", "Assist", "Bucket"] },
+    { start: 300, end: 312, labels: ["Steal"] },
+  ]);
 });

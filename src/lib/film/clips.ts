@@ -408,3 +408,23 @@ export function highlightsText(who: string, game: string, id: string, clips: Cli
   const lines = clips.map((c) => `${c.when} ${c.label} ${watchUrl(id, c.start)}`);
   return [`${who} - ${game}`, ...lines].join("\n");
 }
+
+export interface ReelSegment {
+  start: number;
+  end: number;
+  /** The plays inside this stretch, in order. */
+  labels: string[];
+}
+
+/** Clips as one continuous run: clips that touch or overlap play as a single stretch so there is no reload between them. */
+export function reelSegments(clips: { start: number; end: number; label: string }[]): ReelSegment[] {
+  const out: ReelSegment[] = [];
+  for (const c of [...clips].sort((a, b) => a.start - b.start)) {
+    const last = out[out.length - 1];
+    if (last && c.start <= last.end + 1) {
+      last.end = Math.max(last.end, c.end);
+      last.labels.push(c.label);
+    } else out.push({ start: c.start, end: c.end, labels: [c.label] });
+  }
+  return out;
+}

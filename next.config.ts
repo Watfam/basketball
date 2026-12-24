@@ -42,6 +42,11 @@ const nextConfig: NextConfig = {
         source: "/teams/:teamId/games/:gameId/film",
         headers: [{ key: "Cross-Origin-Embedder-Policy", value: "unsafe-none" }],
       },
+      // A shared highlight reel embeds the same player, for people who are not signed in.
+      {
+        source: "/reel/:id",
+        headers: [{ key: "Cross-Origin-Embedder-Policy", value: "unsafe-none" }],
+      },
     ];
   },
 
