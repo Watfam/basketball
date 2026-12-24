@@ -236,6 +236,46 @@ export function setAnchor(anchors: Anchor[], next: Anchor): Anchor[] {
 
 export const dropAnchor = (anchors: Anchor[], n: number | null): Anchor[] => anchors.filter((a) => a.n !== n);
 
+export interface AnchorImport {
+  /** Existing anchors with the imported ones laid over them. */
+  anchors: Anchor[];
+  /** Imported timings that match a play in this game. */
+  used: number;
+  /** Imported timings for plays this game does not have, left out. */
+  unmatched: number;
+  /** Existing timings an imported one replaced. */
+  replaced: number;
+}
+
+/** Reads pasted timings: a JSON list of {n, sec, at}, or text with that list inside it (such as the SQL file). Imported timings win over the same play already lined up; everything else is kept. */
+export function importAnchors(text: string, moments: Moment[], existing: Anchor[]): AnchorImport | { error: string } {
+  const open = text.indexOf("[");
+  const close = text.lastIndexOf("]");
+  if (open < 0 || close <= open) return { error: "That does not look like a list of timings." };
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text.slice(open, close + 1));
+  } catch {
+    return { error: "Could not read that. Paste the timings exactly as they were given." };
+  }
+  if (!Array.isArray(raw)) return { error: "That does not look like a list of timings." };
+  const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+  const byN = new Map(moments.map((m) => [m.n, m]));
+  const incoming = new Map<number, Anchor>();
+  let unmatched = 0;
+  for (const r of raw) {
+    if (!r || !num(r.n) || !num(r.at) || r.at < 0) continue;
+    const m = byN.get(r.n);
+    if (!m) unmatched++;
+    else incoming.set(m.n, { sec: m.sec, at: r.at, n: m.n });
+  }
+  if (!incoming.size) return { error: unmatched ? "None of those timings match plays in this game. Is it the right game?" : "No timings found in that." };
+  const replaced = existing.filter((a) => a.n !== null && incoming.has(a.n)).length;
+  const kept = existing.filter((a) => a.n === null || !incoming.has(a.n));
+  const anchors = [...kept, ...incoming.values()].sort((x, y) => x.sec - y.sec);
+  return { anchors, used: incoming.size, unmatched, replaced };
+}
+
 /** The moment to check next: the first one in a stretch of play nothing is confirmed in yet, otherwise the one furthest from a confirmed play in its own stretch. */
 export function nextToCheck(moments: Moment[], anchors: Anchor[], skip: number[] = []): Moment | null {
   const pts = resolve(moments, anchors);

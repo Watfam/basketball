@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { parsePlayByPlay } from "../stats/parse";
-import { buildClips, clipWindow, dropAnchor, fitCheck, highlightMoments, highlightsText, nextToCheck, placeMoment, playClock, reach, setAnchor, watchUrl, youtubeId, type Anchor, type Moment } from "./clips";
+import { buildClips, clipWindow, dropAnchor, fitCheck, highlightMoments, highlightsText, importAnchors, nextToCheck, placeMoment, playClock, reach, setAnchor, watchUrl, youtubeId, type Anchor, type Moment } from "./clips";
 
 const fixture = (f: string) => parsePlayByPlay(readFileSync(path.join(process.cwd(), "src/lib/stats/fixtures", f), "utf8"));
 const log = fixture("dec2-pbp.csv");
@@ -235,4 +235,23 @@ test("reach counts the plays close to a pinned one, and skipped plays are not su
   assert.deepEqual(reach(ms, [tip, { sec: 400, at: 460, n: 3 }]), { near: 3, total: 4 });
   assert.equal(nextToCheck(ms, [tip])!.n, 4);
   assert.equal(nextToCheck(ms, [tip], [4])!.n, 3);
+});
+
+test("imported timings replace the same plays, keep the rest, and skip plays this game does not have", () => {
+  const ms = [mk(1, 10), mk(2, 20), mk(3, 30)];
+  const have: Anchor[] = [
+    { sec: 0, at: 100, n: null },
+    { sec: 20, at: 5, n: 2 },
+    { sec: 30, at: 140, n: 3 },
+  ];
+  const list = '[{"n":1,"sec":10,"at":111},{"n":2,"sec":20,"at":122},{"n":99,"sec":5,"at":1}]';
+  const res = importAnchors(`insert into t values ($a$${list}$a$::jsonb);`, ms, have);
+  assert.ok(!("error" in res));
+  if ("error" in res) return;
+  assert.equal(res.used, 2);
+  assert.equal(res.unmatched, 1);
+  assert.equal(res.replaced, 1);
+  assert.deepEqual(res.anchors.map((a) => [a.n, a.at]), [[null, 100], [1, 111], [2, 122], [3, 140]]);
+  assert.ok("error" in importAnchors("nope", ms, have));
+  assert.ok("error" in importAnchors('[{"n":99,"sec":1,"at":2}]', ms, have));
 });

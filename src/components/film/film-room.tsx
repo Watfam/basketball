@@ -7,7 +7,7 @@ import { ConfirmDelete } from "@/components/ui/confirm-delete";
 import { cardClass, Eyebrow } from "@/components/ui/card";
 import { cx } from "@/components/ui/cx";
 import { Input, Select } from "@/components/ui/field";
-import { buildClips, clock, dropAnchor, highlightsText, fitCheck, MOMENT_KINDS, nextToCheck, placeMoment, PRE_ROLL, reach, setAnchor, watchUrl, youtubeId, type Anchor, type Clip, type Mark, type Moment, type MomentKind } from "@/lib/film/clips";
+import { buildClips, clock, dropAnchor, highlightsText, fitCheck, importAnchors, MOMENT_KINDS, nextToCheck, placeMoment, PRE_ROLL, reach, setAnchor, watchUrl, youtubeId, type Anchor, type Clip, type Mark, type Moment, type MomentKind } from "@/lib/film/clips";
 import { YtPlayer, type FilmPlayer } from "./yt-player";
 
 export interface FilmPlayerInfo {
@@ -50,6 +50,8 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
   const [markText, setMarkText] = useState("");
   const [link, setLink] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
+  const [importText, setImportText] = useState("");
+  const [importMsg, setImportMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, startBusy] = useTransition();
 
   const playerRef = useRef<FilmPlayer>(null);
@@ -120,6 +122,21 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
         setLink("");
       }
     });
+  }
+
+  function runImport() {
+    const res = importAnchors(importText, moments, anchors);
+    if ("error" in res) {
+      setImportMsg({ ok: false, text: res.error });
+      return;
+    }
+    persist(res.anchors, marks);
+    setImportText("");
+    setImportMsg({
+      ok: true,
+      text: `Lined up ${res.used} play${res.used === 1 ? "" : "s"}${res.replaced ? `, replacing ${res.replaced} you had already pinned` : ""}${res.unmatched ? `. ${res.unmatched} did not match a play in this game and were skipped` : ""}.`,
+    });
+    setTab("clips");
   }
 
   function jumpTo(at: number) {
@@ -391,6 +408,36 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
           </div>
 
           {moments.length > 0 && (
+            <details className={cx(cardClass, "p-4")}>
+              <summary className="cursor-pointer text-xs font-extrabold uppercase tracking-[0.1em] text-foreground-dim">Import timings</summary>
+              <div className="mt-3 space-y-2">
+                <p className="text-xs text-foreground-dim">
+                  Paste a list of timings worked out elsewhere (for example from reading the scoreboard clock in the video). They line up plays at once and replace any of the same plays you pinned; the rest stay as they are.
+                </p>
+                <textarea
+                  value={importText}
+                  onChange={(e) => setImportText(e.target.value)}
+                  rows={5}
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  aria-label="Timings to import"
+                  placeholder='[{"n":0,"sec":0,"at":55}, ...]'
+                  className="w-full rounded-lg border border-line-strong bg-surface p-3 font-mono text-xs text-foreground"
+                />
+                {importMsg && (
+                  <p role={importMsg.ok ? "status" : "alert"} className={cx("text-xs font-semibold", importMsg.ok ? "text-[var(--data-positive)]" : "text-danger")}>
+                    {importMsg.text}
+                  </p>
+                )}
+                <Button size="md" block variant="secondary" disabled={!importText.trim()} onClick={runImport}>
+                  Import timings
+                </Button>
+              </div>
+            </details>
+          )}
+
+          {moments.length > 0 && (
             <>
               <Select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Player">
                 <option value="all">Everyone</option>
@@ -468,7 +515,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
               ))}
             </div>
           )}
-          {!tip && moments.length > 0 && marks.length === 0 ? (
+          {!tip && confirmed === 0 && moments.length > 0 && marks.length === 0 ? (
             <p className="rounded-xl border border-line bg-surface p-4 text-sm text-foreground-dim">
               Line up the tip-off first (the other tab) and the clips appear here.
             </p>
