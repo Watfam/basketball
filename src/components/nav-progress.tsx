@@ -40,6 +40,18 @@ function Progress() {
     };
   }, []);
 
+  // Coming back to a screen the browser kept frozen (Safari's Back) brings its "loading" state with it, which would leave the page dimmed until the timeout.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      target.current = null;
+      clear();
+      setPhase("idle");
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
+
   // The new screen has arrived.
   useEffect(() => {
     if (target.current === null) return;

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { parsePlayByPlay } from "../stats/parse";
-import { buildClips, clipWindow, dropAnchor, fitCheck, highlightMoments, highlightsText, importAnchors, nextToCheck, placeMoment, playClock, reach, setAnchor, watchUrl, youtubeId, type Anchor, type Moment } from "./clips";
+import { buildClips, clipWindow, dropAnchor, fitCheck, highlightMoments, highlightsText, importAnchors, checkReason, nextToCheck, placeMoment, playClock, reach, setAnchor, watchUrl, youtubeId, type Anchor, type Moment } from "./clips";
 
 const fixture = (f: string) => parsePlayByPlay(readFileSync(path.join(process.cwd(), "src/lib/stats/fixtures", f), "utf8"));
 const log = fixture("dec2-pbp.csv");
@@ -109,7 +109,7 @@ test("clips: estimated ones are flagged, confirmed ones are exact, marks always 
   assert.ok(c.confirmed && c.at === 200);
   assert.equal(clips.filter((x) => x.confirmed).length, 2);
   for (let i = 1; i < clips.length; i++) assert.ok(clips[i].at >= clips[i - 1].at);
-  assert.deepEqual(clipWindow(200), { start: 194, end: 204 });
+  assert.deepEqual(clipWindow(200), { start: 192, end: 204 });
   assert.deepEqual(clipWindow(2), { start: 0, end: 6 });
   assert.equal(buildClips(ms, [], []).length, 0);
 });
@@ -122,6 +122,19 @@ test("the next one to check: a stretch with nothing confirmed first, then the on
   assert.equal(nextToCheck(ms, both)!.n, 2);
   assert.equal(nextToCheck(ms, [...both, { sec: 200, at: 300, n: 2 }])!.n, 5);
   assert.equal(nextToCheck([], [tip]), null);
+});
+
+test("a stretch where the video runs long against the stats is checked before a merely long one", () => {
+  const ms = [mk(1, 100), mk(2, 200), mk(3, 300), mk(4, 400), mk(5, 500), mk(6, 600), mk(7, 900)];
+  const tip: Anchor = { sec: 0, at: 0, n: null };
+  // 100 to 400 took 90s longer on video than in the stats (a timeout); 400 to 900 ran true.
+  const pins = [tip, { sec: 100, at: 100, n: 1 }, { sec: 400, at: 490, n: 4 }, { sec: 900, at: 990, n: 7 }];
+  const next = nextToCheck(ms, pins)!;
+  assert.equal(next.n, 2);
+  assert.match(checkReason(ms, pins, next)!, /longer/);
+  assert.equal(checkReason(ms, pins, ms[4]), null);
+  // Once a pin splits the long stretch, the check moves on.
+  assert.notEqual(nextToCheck(ms, [...pins, { sec: 200, at: 290, n: 2 }])!.n, 3);
 });
 
 test("the fit check takes each confirmed play out and sees how far off the rest would put it", () => {

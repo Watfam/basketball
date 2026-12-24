@@ -7,7 +7,7 @@ import { ConfirmDelete } from "@/components/ui/confirm-delete";
 import { cardClass, Eyebrow } from "@/components/ui/card";
 import { cx } from "@/components/ui/cx";
 import { Input, Select } from "@/components/ui/field";
-import { buildClips, clock, dropAnchor, highlightsText, fitCheck, importAnchors, MOMENT_KINDS, nextToCheck, placeMoment, PRE_ROLL, reach, setAnchor, watchUrl, youtubeId, type Anchor, type Clip, type Mark, type Moment, type MomentKind } from "@/lib/film/clips";
+import { buildClips, checkReason, clock, dropAnchor, highlightsText, fitCheck, importAnchors, MOMENT_KINDS, nextToCheck, placeMoment, PRE_ROLL, reach, setAnchor, watchUrl, youtubeId, type Anchor, type Clip, type Mark, type Moment, type MomentKind } from "@/lib/film/clips";
 import { YtPlayer, type FilmPlayer } from "./yt-player";
 
 export interface FilmPlayerInfo {
@@ -369,6 +369,9 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
                     <p className="text-sm font-bold text-foreground">
                       {target.when} · {tag(target.playerId)} · {describe(target, byId)}
                     </p>
+                    {checkReason(moments, anchors, target) && (
+                      <p className="text-xs font-bold text-foreground">{checkReason(moments, anchors, target)}</p>
+                    )}
                     <p className="text-xs text-foreground-dim">Playing the lead-in now. Pause on the moment it happens, then tap the button. If the clip is nowhere near, scrub to it first.</p>
                     <div className="flex flex-wrap gap-2">
                       <Button size="sm" onClick={() => confirmMoment(target)}>

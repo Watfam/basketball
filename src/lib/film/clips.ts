@@ -56,7 +56,7 @@ export const MOMENT_KINDS: { kind: MomentKind; label: string }[] = [
 ];
 
 /** Seconds of lead-in and tail around the moment when a clip plays. */
-export const PRE_ROLL = 6;
+export const PRE_ROLL = 8;
 export const POST_ROLL = 4;
 
 /** Without entry times, stoppages make the video run longer than the game clock. */
@@ -276,23 +276,52 @@ export function importAnchors(text: string, moments: Moment[], existing: Anchor[
   return { anchors, used: incoming.size, unmatched, replaced };
 }
 
-/** The moment to check next: the first one in a stretch of play nothing is confirmed in yet, otherwise the one furthest from a confirmed play in its own stretch. */
+interface Stretch {
+  /** Seconds the video runs longer (or shorter) than the stats say between the two plays pinned around a moment; 0 outside them. */
+  drift: number;
+  /** 1 for a moment halfway between those pins, 0 at either. */
+  middle: number;
+  /** Play seconds to the nearest pin in the same period. */
+  gap: number;
+}
+
+function stretchAround(pts: Placed[], m: Moment): Stretch {
+  const same = pts.filter((p) => p.seg === m.seg);
+  const lo = [...same].reverse().find((p) => p.sec <= m.sec);
+  const hi = same.find((p) => p.sec >= m.sec);
+  const gap = Math.min(...same.map((p) => Math.abs(p.sec - m.sec)));
+  if (!lo || !hi || hi.sec <= lo.sec) return { drift: 0, middle: 0, gap };
+  const drift = hi.at - lo.at - (hi.sec - lo.sec) * m.rate;
+  return { drift, middle: Math.min(m.sec - lo.sec, hi.sec - m.sec) / ((hi.sec - lo.sec) / 2), gap };
+}
+
+/** The moment to check next: the first one in a stretch of play nothing is confirmed in yet. After that, the one that most improves the estimate: in the middle of two pins whose video and stats disagree on how long it took (a timeout, a skipped stretch, a stat batch), or else the one furthest from a pin. */
 export function nextToCheck(moments: Moment[], anchors: Anchor[], skip: number[] = []): Moment | null {
   const pts = resolve(moments, anchors);
   const done = new Set([...pts.map((p) => p.n), ...skip]);
   const bare = moments.find((m) => !done.has(m.n) && !pts.some((p) => p.seg === m.seg));
   if (bare) return bare;
   let best: Moment | null = null;
-  let bestGap = -1;
+  let bestScore = -1;
   for (const m of moments) {
     if (done.has(m.n)) continue;
-    const gap = Math.min(...pts.filter((p) => p.seg === m.seg).map((p) => Math.abs(p.sec - m.sec)));
-    if (gap > bestGap) {
-      bestGap = gap;
+    const st = stretchAround(pts, m);
+    const score = Math.abs(st.drift) * st.middle + 0.2 * st.gap;
+    if (score > bestScore) {
+      bestScore = score;
       best = m;
     }
   }
   return best;
+}
+
+/** Why a moment is worth checking, when it sits between two pins whose video and stats disagree by a lot; null otherwise. */
+export function checkReason(moments: Moment[], anchors: Anchor[], m: Moment): string | null {
+  const st = stretchAround(resolve(moments, anchors), m);
+  if (Math.abs(st.drift) < 20 || st.middle === 0) return null;
+  const secs = Math.round(Math.abs(st.drift));
+  const span = secs >= 90 ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : `${secs}s`;
+  return `Between your two nearest pins the video runs ${span} ${st.drift > 0 ? "longer" : "shorter"} than the stats say, probably a timeout or a skipped stretch. A pin here pins down where.`;
 }
 
 /** How many stretches of play (periods, and any long break inside one) have a confirmed play in them. */
