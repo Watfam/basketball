@@ -39,6 +39,8 @@ export interface LogEvent {
   y?: number;
   /** Index into stints: who was on the floor for us. */
   l: number;
+  /** Seconds from the first play to when this one was keyed in (real time, so timeouts and whistles count). Absent on logs imported before it was kept. */
+  w?: number;
 }
 
 export interface Stint {

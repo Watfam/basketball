@@ -102,6 +102,19 @@ export function pickGame(games: GameRow[], opponent: string, date: string | null
   return best;
 }
 
+/** A stored log that predates entry times, given them from a fresh parse of the same file. Null when there is nothing to add or the two are not the same game. */
+export function withEntryTimes(stored: GameLog | null, fresh: GameLog): GameLog | null {
+  if (!stored || !Array.isArray(stored.events)) return null;
+  if (stored.events.length === 0 || stored.events.some((e) => typeof e.w === "number")) return null;
+  if (stored.events.length !== fresh.events.length || fresh.events.some((e) => typeof e.w !== "number")) return null;
+  const same = stored.events.every((e, i) => {
+    const f = fresh.events[i];
+    return e.k === f.k && e.s === f.s && e.q === f.q && e.c === f.c && e.p === f.p;
+  });
+  if (!same) return null;
+  return { ...stored, events: stored.events.map((e, i) => ({ ...e, w: fresh.events[i].w })) };
+}
+
 export async function saveGameLog(
   hoops: HoopsDb,
   teamId: string,
@@ -110,9 +123,13 @@ export async function saveGameLog(
 ): Promise<{ error: string | null; id?: string; linked?: boolean; duplicate?: boolean }> {
   const { log, box } = parsed;
   if (log.esId) {
-    const { data: dup, error: dupErr } = await hoops.from("game_stat_logs").select("id").eq("team_id", teamId).eq("es_game_id", log.esId).maybeSingle();
+    const { data: dup, error: dupErr } = await hoops.from("game_stat_logs").select("id, log").eq("team_id", teamId).eq("es_game_id", log.esId).maybeSingle();
     if (dupErr) return { error: friendly(dupErr.message) };
-    if (dup) return { error: null, id: dup.id as string, duplicate: true };
+    if (dup) {
+      const merged = withEntryTimes(dup.log as GameLog | null, log);
+      if (merged) await hoops.from("game_stat_logs").update({ log: merged }).eq("team_id", teamId).eq("id", dup.id);
+      return { error: null, id: dup.id as string, duplicate: true };
+    }
   }
 
   const { data: sched } = await hoops

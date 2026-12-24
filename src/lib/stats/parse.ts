@@ -82,6 +82,7 @@ export function parsePlayByPlay(csv: string, opts: { date?: string | null } = {}
   };
 
   const events: LogEvent[] = [];
+  const enteredAt: number[] = [];
   let hasClock = false;
   const lastClock = new Map<number, number>();
 
@@ -116,9 +117,18 @@ export function parsePlayByPlay(csv: string, opts: { date?: string | null } = {}
       ev.y = Math.round(y * 100) / 100;
     }
     events.push(ev);
+    enteredAt.push(Date.parse(r.created_at ?? ""));
   }
 
   if (events.length === 0) throw new LogParseError("No plays found in that file.");
+
+  // When each play was keyed in, in seconds from the first. It keeps stoppages that the game clock hides, which is what lines plays up with film.
+  if (enteredAt.every((t) => Number.isFinite(t))) {
+    const t0 = enteredAt[0];
+    events.forEach((e, i) => {
+      e.w = Math.max(0, Math.round((enteredAt[i] - t0) / 1000));
+    });
+  }
 
   const periods = Math.max(...events.map((e) => e.q), ...stints.map((s) => s.q));
 

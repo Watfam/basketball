@@ -7,7 +7,7 @@ import { ConfirmDelete } from "@/components/ui/confirm-delete";
 import { cardClass, Eyebrow } from "@/components/ui/card";
 import { cx } from "@/components/ui/cx";
 import { Input, Select } from "@/components/ui/field";
-import { buildClips, clock, dropAnchor, highlightsText, MOMENT_KINDS, nextToCheck, PRE_ROLL, setAnchor, videoTime, watchUrl, youtubeId, type Anchor, type Clip, type Mark, type Moment, type MomentKind } from "@/lib/film/clips";
+import { buildClips, clock, dropAnchor, highlightsText, coverage, fitCheck, MOMENT_KINDS, nextToCheck, placeMoment, PRE_ROLL, setAnchor, watchUrl, youtubeId, type Anchor, type Clip, type Mark, type Moment, type MomentKind } from "@/lib/film/clips";
 import { YtPlayer, type FilmPlayer } from "./yt-player";
 
 export interface FilmPlayerInfo {
@@ -65,6 +65,9 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
   const clips = useMemo(() => buildClips(moments, anchors, marks), [moments, anchors, marks]);
   const tip = anchors.find((a) => a.n === null) ?? null;
   const confirmed = anchors.filter((a) => a.n !== null).length;
+  const timed = moments.length > 0 && moments[0].rate === 1;
+  const cover = useMemo(() => coverage(moments, anchors), [moments, anchors]);
+  const fit = useMemo(() => fitCheck(moments, anchors), [moments, anchors]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(playerRef.current?.time() ?? 0), 400);
@@ -138,7 +141,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
     const m = nextToCheck(moments, anchors);
     if (!m) return;
     setSelected(m.n);
-    const at = videoTime(anchors, m.sec);
+    const at = placeMoment(moments, anchors, m);
     if (at !== null) jumpTo(at);
   }
 
@@ -321,7 +324,14 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
                   Tip-off at {clock(tip.at)}. {confirmed} of {moments.length} moments lined up.
                 </p>
                 <p className="text-xs text-foreground-dim">
-                  Pick a moment below, watch it, pause on the play and tap <b>It happens now</b>. Every one you line up tightens the guesses around it. Halftime and long stoppages shift things, so check one early in the second half and one near the end.
+                  {timed
+                    ? "The stats were keyed in as the game played, so timeouts and whistles are already in the timing. Confirm one play in each quarter and the rest fall into place. "
+                    : "This game's stats were imported before their entry times were kept, so timing runs off the game clock and stoppages throw it off. Upload the same play-by-play file again on the Stats import page to add the timing. "}
+                  Pick a moment below, watch it, pause on the play and tap <b>It happens now</b>.
+                </p>
+                <p className="text-xs font-bold text-foreground">
+                  {cover.done} of {cover.total} stretches of the game confirmed
+                  {fit ? ` · confirmed plays agree with the estimate to about ${Math.max(1, Math.round(fit.typical))}s (worst ${Math.round(fit.worst)}s)` : ""}
                 </p>
                 <div className="flex gap-2">
                   <Button size="sm" onClick={checkNext} disabled={confirmed >= moments.length}>
@@ -348,7 +358,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
               <ul className="space-y-1.5">
                 {shown.map((m) => {
                   const mine = anchors.find((a) => a.n === m.n);
-                  const est = videoTime(anchors, m.sec);
+                  const est = placeMoment(moments, anchors, m);
                   const open = selected === m.n;
                   return (
                     <li key={m.n} className={cx(cardClass, open && "border-accent")}>

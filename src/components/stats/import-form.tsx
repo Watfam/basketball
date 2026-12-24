@@ -165,7 +165,7 @@ export function ImportForm({ teamId, roster }: { teamId: string; roster: RosterE
       )}
       {error && <FormError>{error}</FormError>}
       <p className="text-center text-xs text-foreground-mute">
-        Importing the same game twice is safe: it is recognised and not duplicated. <Link href={`/teams/${teamId}/stats`} className="underline">Back to stats</Link>
+        Importing the same game twice is safe: it is recognised and not duplicated, and a game imported before entry times were kept picks them up (Game film uses them). <Link href={`/teams/${teamId}/stats`} className="underline">Back to stats</Link>
       </p>
     </div>
   );

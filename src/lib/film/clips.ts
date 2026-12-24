@@ -1,13 +1,14 @@
-// Player highlight clips from game film: the play-by-play says what happened and when on the game
-// clock; the coach says where a few of those moments land in the video; everything else is estimated
-// between those anchors. Pure functions, no network.
+// Player highlight clips from game film: the play-by-play says what happened and when it was keyed in;
+// the coach says where a few of those moments land in the video; everything else is estimated between
+// those anchors. The game clock stops for timeouts and whistles and the video does not, so the time each
+// play was keyed in (real time) is what gets lined up, one stretch of play at a time. Pure functions, no network.
 
 import { buildTimeline, secLabel } from "../stats/timeline";
 import type { GameLog, LogEvent } from "../stats/types";
 
 /** One confirmed point: this elapsed game second is at this second of the video. */
 export interface Anchor {
-  /** Elapsed game seconds (the play-by-play's own clock, counted up from tip-off). */
+  /** Play seconds when it was saved. Positions are worked out again from n, so this only matters for the tip-off (0). */
   sec: number;
   /** Seconds into the video. */
   at: number;
@@ -32,8 +33,12 @@ export interface Moment {
   n: number;
   kind: MomentKind;
   playerId: string;
-  /** Elapsed game seconds (estimated from play order when the game had no clock). */
+  /** Seconds on the play clock: real time between plays (long breaks trimmed), or elapsed game time on a log that has no entry times. */
   sec: number;
+  /** Which unbroken stretch of play it is in: a new one starts each period and after any long break. */
+  seg: number;
+  /** Video seconds per play second to assume with nothing better to go on. */
+  rate: number;
   /** "Q2 4:12", or just "Q2" without a clock. */
   when: string;
   label: string;
@@ -54,10 +59,38 @@ export const MOMENT_KINDS: { kind: MomentKind; label: string }[] = [
 export const PRE_ROLL = 6;
 export const POST_ROLL = 4;
 
-/** Video seconds per game second when nothing better is known: stoppages and halftime make the video run longer than the clock. */
-const DEFAULT_SLOPE = 1.5;
-const MIN_SLOPE = 1;
-const MAX_SLOPE = 3;
+/** Without entry times, stoppages make the video run longer than the game clock. */
+const CLOCK_RATE = 1.5;
+const MIN_SLOPE = 0.5;
+const MAX_SLOPE = 2;
+/** Longest gap between two plays counted as real time, and the shorter one allowed between periods. */
+const WITHIN_CAP = 240;
+const BETWEEN_CAP = 120;
+
+/** Where every play sits on the play clock, and which stretch of play it belongs to. */
+export function playClock(log: GameLog): { secs: number[]; segs: number[]; wall: boolean } {
+  const ev = log.events;
+  if (ev.length && ev.every((e) => typeof e.w === "number")) {
+    const secs: number[] = [];
+    const segs: number[] = [];
+    let t = 0;
+    let seg = 0;
+    ev.forEach((e, i) => {
+      if (i > 0) {
+        const prev = ev[i - 1];
+        const gap = Math.max(0, (e.w as number) - (prev.w as number));
+        const newPeriod = e.q !== prev.q;
+        const cap = newPeriod ? BETWEEN_CAP : WITHIN_CAP;
+        if (newPeriod || gap > cap) seg++;
+        t += Math.min(gap, cap);
+      }
+      secs.push(t);
+      segs.push(seg);
+    });
+    return { secs, segs, wall: true };
+  }
+  return { secs: buildTimeline(log).secs, segs: ev.map((e) => e.q - 1), wall: false };
+}
 
 export function youtubeId(input: string): string | null {
   const s = input.trim();
@@ -97,6 +130,7 @@ function assistPartner(events: LogEvent[], i: number): LogEvent | null {
 /** Every highlight-worthy thing one of our players did, in game order. */
 export function highlightMoments(log: GameLog): Moment[] {
   const tl = buildTimeline(log);
+  const pc = playClock(log);
   const out: Moment[] = [];
   log.events.forEach((e, i) => {
     if (e.s !== 0 || !e.p) return;
@@ -112,13 +146,14 @@ export function highlightMoments(log: GameLog): Moment[] {
       if (prev && prev.k === "oreb" && prev.p === e.p && prev.q === e.q) kind = "putback";
     }
     const partner = kind === "assist" || kind === "three" || kind === "bucket" || kind === "putback" ? assistPartner(log.events, i) : null;
-    const sec = tl.secs[i];
     out.push({
       n: e.n,
       kind,
       playerId: e.p,
-      sec,
-      when: secLabel(tl, sec).replace(/^Tip-off$/, "Q1"),
+      sec: pc.secs[i],
+      seg: pc.segs[i],
+      rate: pc.wall ? 1 : CLOCK_RATE,
+      when: secLabel(tl, tl.secs[i]).replace(/^Tip-off$/, "Q1"),
       label: MOMENT_KINDS.find((k) => k.kind === kind)!.label.replace(/s$/, ""),
       withId: partner?.p ?? null,
     });
@@ -126,36 +161,55 @@ export function highlightMoments(log: GameLog): Moment[] {
   return out.sort((a, b) => a.sec - b.sec || a.n - b.n);
 }
 
-function slopeOf(a: Anchor[]): number {
-  if (a.length < 2) return DEFAULT_SLOPE;
-  const lo = a[0];
-  const hi = a[a.length - 1];
-  if (hi.sec - lo.sec < 60) return DEFAULT_SLOPE;
-  return Math.min(MAX_SLOPE, Math.max(MIN_SLOPE, (hi.at - lo.at) / (hi.sec - lo.sec)));
+interface Placed {
+  sec: number;
+  seg: number;
+  at: number;
+  n: number | null;
 }
 
-/** Where an elapsed game second falls in the video, or null with no anchors to go on. Between anchors it is a straight line; past the ends it follows the overall pace. */
-export function videoTime(anchors: Anchor[], sec: number): number | null {
-  if (!anchors.length) return null;
-  const a = [...anchors].sort((x, y) => x.sec - y.sec || x.at - y.at);
-  const slope = slopeOf(a);
-  const first = a[0];
-  const last = a[a.length - 1];
-  let at: number;
-  if (sec <= first.sec) at = first.at - (first.sec - sec) * slope;
-  else if (sec >= last.sec) at = last.at + (sec - last.sec) * slope;
-  else {
-    at = last.at;
-    for (let i = 0; i < a.length - 1; i++) {
-      const lo = a[i];
-      const hi = a[i + 1];
-      if (sec > hi.sec) continue;
-      const span = hi.sec - lo.sec;
-      at = span <= 0 ? hi.at : lo.at + ((sec - lo.sec) * (hi.at - lo.at)) / span;
-      break;
+/** The anchors as positions on the play clock, whatever clock they were saved against. An anchor whose play is gone is dropped. */
+function resolve(moments: Moment[], anchors: Anchor[]): Placed[] {
+  const byN = new Map(moments.map((m) => [m.n, m]));
+  const out: Placed[] = [];
+  for (const a of anchors) {
+    if (a.n === null) out.push({ sec: 0, seg: 0, at: a.at, n: null });
+    else {
+      const m = byN.get(a.n);
+      if (m) out.push({ sec: m.sec, seg: m.seg, at: a.at, n: a.n });
     }
   }
-  return Math.max(0, at);
+  return out.sort((x, y) => x.sec - y.sec || x.at - y.at);
+}
+
+/** Straight lines between points, and past the ends at the pace the points show (or the default pace when they are too close to say). */
+function line(a: Placed[], sec: number, rate: number): number {
+  const first = a[0];
+  const last = a[a.length - 1];
+  const slope = last.sec - first.sec >= 120 ? Math.min(MAX_SLOPE, Math.max(MIN_SLOPE, (last.at - first.at) / (last.sec - first.sec))) : rate;
+  if (sec <= first.sec) return first.at - (first.sec - sec) * slope;
+  if (sec >= last.sec) return last.at + (sec - last.sec) * slope;
+  for (let i = 0; i < a.length - 1; i++) {
+    const lo = a[i];
+    const hi = a[i + 1];
+    if (sec > hi.sec) continue;
+    const span = hi.sec - lo.sec;
+    return span <= 0 ? hi.at : lo.at + ((sec - lo.sec) * (hi.at - lo.at)) / span;
+  }
+  return last.at;
+}
+
+function placeWith(m: Moment, pts: Placed[]): number | null {
+  if (!pts.length) return null;
+  const own = pts.find((p) => p.n === m.n);
+  if (own) return own.at;
+  const same = pts.filter((p) => p.seg === m.seg);
+  return Math.max(0, line(same.length ? same : pts, m.sec, m.rate));
+}
+
+/** Where a moment falls in the video, or null with no anchors to go on. Anchors in the same stretch of play win; a stretch with none leans on the rest. */
+export function placeMoment(moments: Moment[], anchors: Anchor[], m: Moment): number | null {
+  return placeWith(m, resolve(moments, anchors));
 }
 
 /** Confirms a moment (or the tip-off, with n null), replacing any earlier confirmation of the same one. */
@@ -165,20 +219,55 @@ export function setAnchor(anchors: Anchor[], next: Anchor): Anchor[] {
 
 export const dropAnchor = (anchors: Anchor[], n: number | null): Anchor[] => anchors.filter((a) => a.n !== n);
 
-/** The moment whose position is least pinned down: the one furthest in game time from any anchor. */
+/** The moment to check next: the first one in a stretch of play nothing is confirmed in yet, otherwise the one furthest from a confirmed play in its own stretch. */
 export function nextToCheck(moments: Moment[], anchors: Anchor[]): Moment | null {
-  const confirmed = new Set(anchors.map((a) => a.n));
+  const pts = resolve(moments, anchors);
+  const done = new Set(pts.map((p) => p.n));
+  const bare = moments.find((m) => !done.has(m.n) && !pts.some((p) => p.seg === m.seg));
+  if (bare) return bare;
   let best: Moment | null = null;
   let bestGap = -1;
   for (const m of moments) {
-    if (confirmed.has(m.n)) continue;
-    const gap = anchors.length ? Math.min(...anchors.map((a) => Math.abs(a.sec - m.sec))) : m.sec;
+    if (done.has(m.n)) continue;
+    const gap = Math.min(...pts.filter((p) => p.seg === m.seg).map((p) => Math.abs(p.sec - m.sec)));
     if (gap > bestGap) {
       bestGap = gap;
       best = m;
     }
   }
   return best;
+}
+
+/** How many stretches of play (periods, and any long break inside one) have a confirmed play in them. */
+export function coverage(moments: Moment[], anchors: Anchor[]): { done: number; total: number } {
+  const pts = resolve(moments, anchors);
+  const all = new Set(moments.map((m) => m.seg));
+  return { done: [...all].filter((g) => pts.some((p) => p.seg === g)).length, total: all.size };
+}
+
+export interface Fit {
+  /** Confirmed plays that could be tested against the others. */
+  tested: number;
+  /** Seconds the estimate missed by, typical and worst. */
+  typical: number;
+  worst: number;
+}
+
+/** How well the estimate holds: take each confirmed play out, place it from the rest, and see how far off it lands. */
+export function fitCheck(moments: Moment[], anchors: Anchor[]): Fit | null {
+  const pts = resolve(moments, anchors);
+  const byN = new Map(moments.map((m) => [m.n, m]));
+  const errs: number[] = [];
+  for (const p of pts) {
+    if (p.n === null) continue;
+    const rest = pts.filter((q) => q !== p);
+    if (!rest.some((q) => q.seg === p.seg)) continue;
+    const guess = placeWith(byN.get(p.n) as Moment, rest);
+    if (guess !== null) errs.push(Math.abs(guess - p.at));
+  }
+  if (!errs.length) return null;
+  errs.sort((a, b) => a - b);
+  return { tested: errs.length, typical: errs[Math.floor((errs.length - 1) / 2)], worst: errs[errs.length - 1] };
 }
 
 export interface Clip {
@@ -205,7 +294,7 @@ export function buildClips(moments: Moment[], anchors: Anchor[], marks: Mark[]):
   const out: Clip[] = [];
   for (const m of moments) {
     const mine = anchors.find((a) => a.n === m.n);
-    const at = mine ? mine.at : videoTime(anchors, m.sec);
+    const at = mine ? mine.at : placeMoment(moments, anchors, m);
     if (at === null) continue;
     out.push({ id: `e${m.n}`, playerId: m.playerId, kind: m.kind, label: m.label, when: m.when, at, confirmed: !!mine, ...clipWindow(at) });
   }
