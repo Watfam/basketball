@@ -67,29 +67,46 @@ const MAX_SLOPE = 2;
 const WITHIN_CAP = 240;
 const BETWEEN_CAP = 120;
 
-/** Where every play sits on the play clock, and which stretch of play it belongs to. */
+/** Longest stoppage (timeout, injury, review) believed when the entry clock and the game clock disagree. */
+const STOP_CAP = 90;
+/** What to assume for a longer disagreement: the scorekeeper paused the video, not the game. */
+const PAUSED_GUESS = 12;
+const BETWEEN_GUESS = 60;
+
+/**
+ * Where every play sits on the play clock, and which stretch of play it belongs to (one per period).
+ * Stat entry is not video time: the keyer pauses and skips around. So the gap between two plays is built
+ * from what the game clock proves (the video ran at least that long) plus a stoppage read off the entry
+ * times, believed only up to a timeout's length. A pause shows up as a gap far beyond that and is mostly
+ * thrown away; a skip shows up as less than the game clock allows and is raised to it.
+ */
 export function playClock(log: GameLog): { secs: number[]; segs: number[]; wall: boolean } {
   const ev = log.events;
-  if (ev.length && ev.every((e) => typeof e.w === "number")) {
-    const secs: number[] = [];
-    const segs: number[] = [];
-    let t = 0;
-    let seg = 0;
-    ev.forEach((e, i) => {
-      if (i > 0) {
-        const prev = ev[i - 1];
-        const gap = Math.max(0, (e.w as number) - (prev.w as number));
-        const newPeriod = e.q !== prev.q;
-        const cap = newPeriod ? BETWEEN_CAP : WITHIN_CAP;
-        if (newPeriod || gap > cap) seg++;
-        t += Math.min(gap, cap);
+  const timed = ev.length > 0 && ev.every((e) => typeof e.w === "number");
+  if (!timed) return { secs: buildTimeline(log).secs, segs: ev.map((e) => e.q - 1), wall: false };
+  const game = log.hasClock ? buildTimeline(log).secs : null;
+  const secs: number[] = [];
+  const segs: number[] = [];
+  let t = 0;
+  ev.forEach((e, i) => {
+    if (i > 0) {
+      const prev = ev[i - 1];
+      const wall = Math.max(0, (e.w as number) - (prev.w as number));
+      const newPeriod = e.q !== prev.q;
+      if (game) {
+        const g = Math.max(0, game[i] - game[i - 1]);
+        const stop = wall - g;
+        const cap = newPeriod ? BETWEEN_CAP : STOP_CAP;
+        const extra = stop <= 0 ? 0 : stop <= cap ? stop : newPeriod ? BETWEEN_GUESS : PAUSED_GUESS;
+        t += g + extra;
+      } else {
+        t += Math.min(wall, newPeriod ? BETWEEN_CAP : WITHIN_CAP);
       }
-      secs.push(t);
-      segs.push(seg);
-    });
-    return { secs, segs, wall: true };
-  }
-  return { secs: buildTimeline(log).secs, segs: ev.map((e) => e.q - 1), wall: false };
+    }
+    secs.push(t);
+    segs.push(e.q - 1);
+  });
+  return { secs, segs, wall: true };
 }
 
 export function youtubeId(input: string): string | null {
@@ -220,9 +237,9 @@ export function setAnchor(anchors: Anchor[], next: Anchor): Anchor[] {
 export const dropAnchor = (anchors: Anchor[], n: number | null): Anchor[] => anchors.filter((a) => a.n !== n);
 
 /** The moment to check next: the first one in a stretch of play nothing is confirmed in yet, otherwise the one furthest from a confirmed play in its own stretch. */
-export function nextToCheck(moments: Moment[], anchors: Anchor[]): Moment | null {
+export function nextToCheck(moments: Moment[], anchors: Anchor[], skip: number[] = []): Moment | null {
   const pts = resolve(moments, anchors);
-  const done = new Set(pts.map((p) => p.n));
+  const done = new Set([...pts.map((p) => p.n), ...skip]);
   const bare = moments.find((m) => !done.has(m.n) && !pts.some((p) => p.seg === m.seg));
   if (bare) return bare;
   let best: Moment | null = null;
@@ -243,6 +260,13 @@ export function coverage(moments: Moment[], anchors: Anchor[]): { done: number; 
   const pts = resolve(moments, anchors);
   const all = new Set(moments.map((m) => m.seg));
   return { done: [...all].filter((g) => pts.some((p) => p.seg === g)).length, total: all.size };
+}
+
+/** How much of the game sits close to a confirmed play: plays within this many play-seconds of one, in their own period. */
+export function reach(moments: Moment[], anchors: Anchor[], within = 120): { near: number; total: number } {
+  const pts = resolve(moments, anchors);
+  const near = moments.filter((m) => pts.some((p) => p.seg === m.seg && Math.abs(p.sec - m.sec) <= within)).length;
+  return { near, total: moments.length };
 }
 
 export interface Fit {

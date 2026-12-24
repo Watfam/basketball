@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { parsePlayByPlay } from "../stats/parse";
-import { buildClips, clipWindow, dropAnchor, fitCheck, highlightMoments, highlightsText, nextToCheck, placeMoment, playClock, setAnchor, watchUrl, youtubeId, type Anchor, type Moment } from "./clips";
+import { buildClips, clipWindow, dropAnchor, fitCheck, highlightMoments, highlightsText, nextToCheck, placeMoment, playClock, reach, setAnchor, watchUrl, youtubeId, type Anchor, type Moment } from "./clips";
 
 const fixture = (f: string) => parsePlayByPlay(readFileSync(path.join(process.cwd(), "src/lib/stats/fixtures", f), "utf8"));
 const log = fixture("dec2-pbp.csv");
@@ -191,4 +191,48 @@ test("re-uploading a game imported before entry times adds them without touching
   assert.equal(withEntryTimes(merged, fresh), null);
   assert.equal(withEntryTimes(stored, fixture("dec2-pbp.csv")), null);
   assert.equal(withEntryTimes(null, fresh), null);
+});
+
+test("pausing and skipping around while keying stats does not wreck the placement", () => {
+  const c = fixture("dec10-pbp.csv");
+  const honest = c.events.map((e) => e.w as number);
+  // Treat the real entry times as the video, then bend what was recorded: every 15th gap is a pause of
+  // 2 to 6 minutes (nothing happened in the game), every 20th is a skip that squeezes 80 seconds into 10.
+  let drift = 0;
+  const bent = c.events.map((e, i) => {
+    if (i > 0) {
+      const gap = honest[i] - honest[i - 1];
+      if (i % 15 === 0) drift += 120 + ((i * 37) % 240);
+      else if (i % 20 === 0 && gap > 20) drift -= Math.min(gap - 10, 70);
+    }
+    return { ...e, w: honest[i] + drift };
+  });
+  const bentLog = { ...c, events: bent };
+  const ms = highlightMoments(bentLog);
+  const truth = new Map(c.events.map((e, i) => [e.n, honest[i] - honest[0] + 60]));
+  const anchors: Anchor[] = [{ sec: 0, at: 60, n: null }];
+  for (let seg = 0; seg < 4; seg++) {
+    const m = ms.find((x) => x.seg === seg)!;
+    anchors.push({ sec: 0, at: truth.get(m.n)!, n: m.n });
+  }
+  const errs = ms.map((m) => Math.abs((placeMoment(ms, anchors, m) as number) - truth.get(m.n)!)).sort((a, b) => a - b);
+  const median = errs[Math.floor(errs.length / 2)];
+  assert.ok(median < 45, `median miss ${median}s`);
+  // More anchors tighten it: one every few minutes brings the typical miss under the clip's 6s lead-in.
+  const dense = [...anchors];
+  ms.forEach((m, i) => {
+    if (i % 6 === 0 && !dense.some((a) => a.n === m.n)) dense.push({ sec: 0, at: truth.get(m.n)!, n: m.n });
+  });
+  const errs2 = ms.map((m) => Math.abs((placeMoment(ms, dense, m) as number) - truth.get(m.n)!)).sort((a, b) => a - b);
+  assert.ok(errs2[Math.floor(errs2.length / 2)] < 6, `dense median ${errs2[Math.floor(errs2.length / 2)]}s`);
+  console.log("one per period: median", median.toFixed(1), "worst", errs[errs.length - 1].toFixed(1), "| every 6th: median", errs2[Math.floor(errs2.length / 2)].toFixed(1), "worst", errs2[errs2.length - 1].toFixed(1));
+});
+
+test("reach counts the plays close to a pinned one, and skipped plays are not suggested again", () => {
+  const ms = [mk(1, 0), mk(2, 60), mk(3, 400), mk(4, 800)];
+  const tip: Anchor = { sec: 0, at: 60, n: null };
+  assert.deepEqual(reach(ms, [tip]), { near: 2, total: 4 });
+  assert.deepEqual(reach(ms, [tip, { sec: 400, at: 460, n: 3 }]), { near: 3, total: 4 });
+  assert.equal(nextToCheck(ms, [tip])!.n, 4);
+  assert.equal(nextToCheck(ms, [tip], [4])!.n, 3);
 });

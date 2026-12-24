@@ -7,7 +7,7 @@ import { ConfirmDelete } from "@/components/ui/confirm-delete";
 import { cardClass, Eyebrow } from "@/components/ui/card";
 import { cx } from "@/components/ui/cx";
 import { Input, Select } from "@/components/ui/field";
-import { buildClips, clock, dropAnchor, highlightsText, coverage, fitCheck, MOMENT_KINDS, nextToCheck, placeMoment, PRE_ROLL, setAnchor, watchUrl, youtubeId, type Anchor, type Clip, type Mark, type Moment, type MomentKind } from "@/lib/film/clips";
+import { buildClips, clock, dropAnchor, highlightsText, fitCheck, MOMENT_KINDS, nextToCheck, placeMoment, PRE_ROLL, reach, setAnchor, watchUrl, youtubeId, type Anchor, type Clip, type Mark, type Moment, type MomentKind } from "@/lib/film/clips";
 import { YtPlayer, type FilmPlayer } from "./yt-player";
 
 export interface FilmPlayerInfo {
@@ -40,6 +40,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
   const [who, setWho] = useState<string>("all");
   const [kinds, setKinds] = useState<MomentKind[]>(MOMENT_KINDS.map((k) => k.kind));
   const [selected, setSelected] = useState<number | null>(null);
+  const [guided, setGuided] = useState(false);
   const [now, setNow] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [videoError, setVideoError] = useState<number | null>(null);
@@ -56,6 +57,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
   const reelAt = useRef(0);
   const chain = useRef<Promise<void>>(Promise.resolve());
   const pending = useRef(0);
+  const skipped = useRef<number[]>([]);
 
   const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   const tag = (id: string | null) => {
@@ -65,9 +67,10 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
   const clips = useMemo(() => buildClips(moments, anchors, marks), [moments, anchors, marks]);
   const tip = anchors.find((a) => a.n === null) ?? null;
   const confirmed = anchors.filter((a) => a.n !== null).length;
+  const target = selected === null ? null : (moments.find((m) => m.n === selected) ?? null);
   const timed = moments.length > 0 && moments[0].rate === 1;
-  const cover = useMemo(() => coverage(moments, anchors), [moments, anchors]);
   const fit = useMemo(() => fitCheck(moments, anchors), [moments, anchors]);
+  const near = useMemo(() => reach(moments, anchors), [moments, anchors]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(playerRef.current?.time() ?? 0), 400);
@@ -126,7 +129,20 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
   }
 
   function confirmMoment(m: Moment) {
-    persist(setAnchor(anchors, { sec: m.sec, at: playerRef.current?.time() ?? now, n: m.n }), marks);
+    const next = setAnchor(anchors, { sec: m.sec, at: playerRef.current?.time() ?? now, n: m.n });
+    persist(next, marks);
+    if (guided) goTo(nextToCheck(moments, next, skipped.current), next);
+  }
+
+  function goTo(m: Moment | null, using: Anchor[]) {
+    if (!m || reach(moments, using).near === moments.length) {
+      setGuided(false);
+      setSelected(null);
+      return;
+    }
+    setSelected(m.n);
+    const at = placeMoment(moments, using, m);
+    if (at !== null) jumpTo(at);
   }
 
   function nudge(m: Moment, by: number) {
@@ -138,11 +154,9 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
   }
 
   function checkNext() {
-    const m = nextToCheck(moments, anchors);
-    if (!m) return;
-    setSelected(m.n);
-    const at = placeMoment(moments, anchors, m);
-    if (at !== null) jumpTo(at);
+    setGuided(true);
+    skipped.current = [];
+    goTo(nextToCheck(moments, anchors), anchors);
   }
 
   function playClip(list: Clip[], i: number) {
@@ -325,18 +339,49 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
                 </p>
                 <p className="text-xs text-foreground-dim">
                   {timed
-                    ? "The stats were keyed in as the game played, so timeouts and whistles are already in the timing. Confirm one play in each quarter and the rest fall into place. "
-                    : "This game's stats were imported before their entry times were kept, so timing runs off the game clock and stoppages throw it off. Upload the same play-by-play file again on the Stats import page to add the timing. "}
-                  Pick a moment below, watch it, pause on the play and tap <b>It happens now</b>.
+                    ? "The stat entry times help, but pausing and skipping around while you key stats throws them off, so the more plays you pin to the video the tighter every clip gets. "
+                    : "This game's stats were imported without entry times, so timing runs off the game clock and stoppages throw it off. Pin a play every few minutes of the game. "}
+                  <b>Guide me</b> takes you to the play that helps most; watch it, pause on it, tap <b>It happens now</b>, and it jumps to the next one.
                 </p>
                 <p className="text-xs font-bold text-foreground">
-                  {cover.done} of {cover.total} stretches of the game confirmed
-                  {fit ? ` · confirmed plays agree with the estimate to about ${Math.max(1, Math.round(fit.typical))}s (worst ${Math.round(fit.worst)}s)` : ""}
+                  {near.near} of {near.total} plays are within 2 minutes of one you pinned
+                  {fit ? ` · pinned plays agree with the estimate to about ${Math.max(1, Math.round(fit.typical))}s (worst ${Math.round(fit.worst)}s)` : ""}
                 </p>
+                {guided && target && (
+                  <div className="space-y-2 rounded-lg border border-accent bg-accent/5 p-3">
+                    <p className="text-sm font-bold text-foreground">
+                      {target.when} · {tag(target.playerId)} · {describe(target, byId)}
+                    </p>
+                    <p className="text-xs text-foreground-dim">Playing the lead-in now. Pause on the moment it happens, then tap the button. If the clip is nowhere near, scrub to it first.</p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" onClick={() => confirmMoment(target)}>
+                        It happens now ({clock(now)})
+                      </Button>
+                      <Button size="sm" variant="secondary" onClick={() => jumpTo(placeMoment(moments, anchors, target) ?? 0)}>
+                        Replay
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          skipped.current.push(target.n);
+                          goTo(nextToCheck(moments, anchors, skipped.current), anchors);
+                        }}
+                      >
+                        Skip this one
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setGuided(false)}>
+                        Done for now
+                      </Button>
+                    </div>
+                  </div>
+                )}
                 <div className="flex gap-2">
-                  <Button size="sm" onClick={checkNext} disabled={confirmed >= moments.length}>
-                    Check the one I need most
-                  </Button>
+                  {!guided && (
+                    <Button size="sm" onClick={checkNext} disabled={confirmed >= moments.length}>
+                      Guide me
+                    </Button>
+                  )}
                   <Button size="sm" variant="ghost" onClick={() => persist(dropAnchor(anchors, null), marks)}>
                     Reset tip-off
                   </Button>
