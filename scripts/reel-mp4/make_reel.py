@@ -95,7 +95,7 @@ def main():
     abr = 128_000
     vbr = max(500_000, min(3_000_000, int(LIMIT_BYTES * 8 / total * 0.92) - abr))
 
-    clients = ["android_vr", "tv", "web_safari", "mweb", None]
+    clients = [None, "android_vr", "web_safari", "mweb"]
     parts = []
     for i, s in enumerate(segs, 1):
         pad = min(PAD, s["start"])
@@ -103,7 +103,7 @@ def main():
               "--force-keyframes-at-cuts", "--merge-output-format", "mp4", "-o", f"raw{i}.%(ext)s", f"https://www.youtube.com/watch?v={reel['video_id']}"]
         p = None
         errors = []
-        for client in clients:
+        for client in [c for c in clients for _ in range(2)]:
             extra = ["--extractor-args", f"youtube:player_client={client}"] if client else []
             p = subprocess.run([dl[0], *extra, *dl[1:]], capture_output=True, text=True)
             errors.append(f"{client or 'default'}: {(p.stderr or '').strip().splitlines()[-1:] or ['?']}")
