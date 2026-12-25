@@ -15,4 +15,4 @@ One-time setup:
    **Actions: Read and write**. Put it in Vercel (Project > Settings > Environment Variables) as
    `GITHUB_DISPATCH_TOKEN`, then redeploy. `GITHUB_REPO` (default `Watfam/basketball`) only needs setting if the repo moves.
 
-Limits: the storage bucket takes files up to 50 MB (the job lowers the bitrate to fit about 45 MB, so very long reels get softer picture).
+Limits: the storage bucket takes files up to 50 MB (the job aims for about 25 MB, so very long reels get softer picture).

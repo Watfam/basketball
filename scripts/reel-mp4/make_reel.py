@@ -20,7 +20,7 @@ KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
 REEL = os.environ["REEL_ID"]
 FONT = next((f for f in ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/System/Library/Fonts/Supplemental/Arial Bold.ttf"] if os.path.exists(f)), None)
 PAD = 2
-LIMIT_BYTES = 45_000_000  # the storage bucket allows 50 MB
+LIMIT_BYTES = 25_000_000  # kept small so the free storage and download allowance last; the bucket allows 50 MB
 
 
 class Failed(Exception):
@@ -89,7 +89,7 @@ def main():
 
     total = 2.5 + sum(s["end"] - s["start"] for s in segs)
     abr = 128_000
-    vbr = max(500_000, min(4_000_000, int(LIMIT_BYTES * 8 / total * 0.92) - abr))
+    vbr = max(500_000, min(3_000_000, int(LIMIT_BYTES * 8 / total * 0.92) - abr))
 
     parts = []
     for i, s in enumerate(segs, 1):
