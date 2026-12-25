@@ -151,14 +151,14 @@ export function ReelLibrary({ teamId, reels, games }: { teamId: string; reels: R
                   {r.mp4.status === "none" && <p className="text-xs text-foreground-dim">Link only. It plays from YouTube and uses no storage.</p>}
                   <div className="flex flex-wrap gap-2">
                     <a href={`/reel/${r.id}`} className="inline-flex min-h-9 items-center rounded-full border border-line-strong px-3.5 text-xs font-extrabold uppercase tracking-[0.08em] text-foreground">
-                      Watch
+                      {r.mp4.url ? "Share page" : "Watch"}
                     </a>
                     <Button variant="secondary" size="sm" onClick={() => copyLink(r.id)}>
                       {copied === r.id ? "Link copied" : "Copy link"}
                     </Button>
                     {r.mp4.url && (
-                      <a href={r.mp4.url} className="inline-flex min-h-9 items-center rounded-full border border-line-strong px-3.5 text-xs font-extrabold uppercase tracking-[0.08em] text-foreground">
-                        Download
+                      <a href={r.mp4.url} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center rounded-full border border-line-strong px-3.5 text-xs font-extrabold uppercase tracking-[0.08em] text-foreground">
+                        Play MP4
                       </a>
                     )}
                     {r.mp4.status === "done" && (
