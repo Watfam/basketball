@@ -28,7 +28,9 @@ class Failed(Exception):
 
 
 def api(path, body=None, method=None, headers=None, raw=None):
-    h = {"apikey": KEY, "Authorization": f"Bearer {KEY}", "Accept-Profile": "hoops", "Content-Profile": "hoops"}
+    h = {"apikey": KEY, "Accept-Profile": "hoops", "Content-Profile": "hoops"}
+    if not KEY.startswith("sb_"):
+        h["Authorization"] = f"Bearer {KEY}"  # a legacy service_role key is a JWT; the new sb_secret_ keys go in apikey only
     h.update(headers or {})
     data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
     if body is not None:

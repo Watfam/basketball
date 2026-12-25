@@ -9,7 +9,7 @@ One-time setup:
 
 1. Run migrations 0044 and 0045 in the Supabase SQL editor.
 2. GitHub repo > Settings > Secrets and variables > Actions: add `SUPABASE_URL` (the project URL) and
-   `SUPABASE_SERVICE_ROLE_KEY` (Supabase > Project Settings > API > service_role). Optional: `YT_COOKIES`,
+   `SUPABASE_SERVICE_ROLE_KEY` (Supabase > Project Settings > API Keys > Secret keys > default, the `sb_secret_...` value; or the legacy service_role key). Optional: `YT_COOKIES`,
    the text of a cookies.txt export, if YouTube blocks the server downloads.
 3. GitHub > Settings > Developer settings > Fine-grained tokens: a token for this repo with
    **Actions: Read and write**. Put it in Vercel (Project > Settings > Environment Variables) as
