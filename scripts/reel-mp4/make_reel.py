@@ -113,7 +113,7 @@ def main():
         if not os.path.exists(f"raw{i}.mp4"):
             err = " | ".join(errors)[-700:]
             if re.search(r"not a bot|Sign in|confirm|cookies|authentication", err, re.I):
-                raise Failed("YouTube refused the download from the server (bot check). Add YouTube cookies to the job, or use the upload option.")
+                raise Failed("YouTube refused the download from the server (bot check). Add YouTube cookies to the job, or use the upload option. Tried: " + err)
             raise Failed(f"Could not download the video: {err}")
         inside = [c for c in clips if s["start"] <= c["start"] <= s["end"]]
         inside.sort(key=lambda c: c["start"])
