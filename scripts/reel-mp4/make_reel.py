@@ -102,14 +102,16 @@ def main():
         dl = ["yt-dlp", "-q", "--no-warnings", *cookies, "-f", "bv*[height<=720]+ba/b[height<=720]", "--download-sections", f"*{s['start'] - pad}-{s['end'] + 1}",
               "--force-keyframes-at-cuts", "--merge-output-format", "mp4", "-o", f"raw{i}.%(ext)s", f"https://www.youtube.com/watch?v={reel['video_id']}"]
         p = None
+        errors = []
         for client in clients:
             extra = ["--extractor-args", f"youtube:player_client={client}"] if client else []
             p = subprocess.run([dl[0], *extra, *dl[1:]], capture_output=True, text=True)
+            errors.append(f"{client or 'default'}: {(p.stderr or '').strip().splitlines()[-1:] or ['?']}")
             if os.path.exists(f"raw{i}.mp4"):
                 clients = [client]  # keep using the one that worked for the remaining segments
                 break
         if not os.path.exists(f"raw{i}.mp4"):
-            err = (p.stderr or "")[-300:]
+            err = " | ".join(errors)[-700:]
             if re.search(r"not a bot|Sign in|confirm|cookies|authentication", err, re.I):
                 raise Failed("YouTube refused the download from the server (bot check). Add YouTube cookies to the job, or use the upload option.")
             raise Failed(f"Could not download the video: {err}")
