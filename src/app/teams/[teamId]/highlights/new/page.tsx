@@ -47,7 +47,7 @@ export default async function NewReelPage({ params }: { params: Promise<{ teamId
 
   return (
     <div className="flex flex-1 flex-col">
-      <PageHeader back={{ href: `/teams/${teamId}/highlights`, label: "Highlights" }} width="md" />
+      <PageHeader back={{ href: `/teams/${teamId}/highlights`, label: "Highlights", fixed: true }} width="md" />
       <main className="mx-auto w-full max-w-xl flex-1 space-y-5 px-4 py-5 sm:py-8">
         <div>
           <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-accent">Highlight reels</p>

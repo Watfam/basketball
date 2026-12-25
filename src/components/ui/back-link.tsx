@@ -16,11 +16,13 @@ const subscribeNav = (onChange: () => void) => {
  * "Back" that goes to the screen the player came from and says its name (from the workout library: "Workouts", not always "Train").
  * With nowhere recorded (the app was opened on this screen) it is a plain link to `href` with `label`.
  */
-export function BackLink({ href, label }: { href: string; label: ReactNode }) {
+export function BackLink({ href, label, fixed = false }: { href: string; label: ReactNode; fixed?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   // Read from this tab's record of screens; the server (and the first paint) knows nothing of it and shows the default.
-  const from = useSyncExternalStore(subscribeNav, () => cameFrom(pathname), () => null);
+  const recorded = useSyncExternalStore(subscribeNav, () => cameFrom(pathname), () => null);
+  // A fixed back always goes to `href`: screens reached from outside the routed app (the More sheet, a reopened home-screen app) have no history to step back into.
+  const from = fixed ? null : recorded;
   const name = from ? screenName(from) ?? "Back" : null;
   return (
     <Link

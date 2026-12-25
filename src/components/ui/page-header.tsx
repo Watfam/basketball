@@ -15,7 +15,7 @@ export function PageHeader({
   width = "lg",
 }: {
   /** Where back goes, and what it says (the name of the place, e.g. the team or player). */
-  back?: { href: string; label: ReactNode };
+  back?: { href: string; label: ReactNode; fixed?: boolean };
   /** Right-hand links. */
   children?: ReactNode;
   /** The content column the header lines up with. */
@@ -27,7 +27,7 @@ export function PageHeader({
         className={cx("mx-auto flex w-full items-center justify-between gap-4", width === "md" || width === "wide" ? "max-w-md" : "max-w-lg")}
         data-wide={width === "wide" ? "" : undefined}
       >
-        {back ? <BackLink href={back.href} label={back.label} /> : <span />}
+        {back ? <BackLink href={back.href} label={back.label} fixed={back.fixed} /> : <span />}
         {children && <div className="flex items-center gap-4">{children}</div>}
       </div>
     </header>

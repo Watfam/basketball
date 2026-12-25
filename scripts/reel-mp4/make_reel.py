@@ -147,7 +147,10 @@ def main():
     run(["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=0x14110f:s=1280x720:r=30:d=2.5", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "2.5", "-vf", title_vf,
          "-c:v", "libx264", "-b:v", str(vbr), "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", str(abr), "title.mp4"], "Making the title card")
     open("list.txt", "w").write("".join(f"file '{p}'\n" for p in ["title.mp4"] + parts))
-    run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "list.txt", "-c", "copy", "-movflags", "+faststart", "reel.mp4"], "Joining the clips")
+    # Joined with a fresh encode (not a stream copy) so the file is one clean H.264/AAC stream with no edit lists, which iPhones play reliably.
+    run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "list.txt", "-r", "30", "-c:v", "libx264", "-preset", "medium", "-profile:v", "high", "-level", "4.0",
+         "-b:v", str(vbr), "-maxrate", str(int(vbr * 1.3)), "-bufsize", str(vbr * 2), "-g", "60", "-pix_fmt", "yuv420p", "-tag:v", "avc1",
+         "-c:a", "aac", "-b:a", str(abr), "-ar", "48000", "-ac", "2", "-use_editlist", "0", "-movflags", "+faststart", "reel.mp4"], "Joining the clips")
 
     size = os.path.getsize("reel.mp4")
     if size > 50_000_000:

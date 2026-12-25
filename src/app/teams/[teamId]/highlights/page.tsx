@@ -29,7 +29,7 @@ export default async function HighlightsPage({ params }: { params: Promise<{ tea
 
   return (
     <div className="flex flex-1 flex-col">
-      <PageHeader back={{ href: `/teams/${teamId}`, label: team.name }} width="md" />
+      <PageHeader back={{ href: `/teams/${teamId}`, label: team.name, fixed: true }} width="md" />
       <main className="mx-auto w-full max-w-xl flex-1 space-y-5 px-4 py-5 sm:py-8">
         <div className="flex items-end justify-between gap-3">
           <div>
