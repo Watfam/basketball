@@ -31,9 +31,6 @@ export default async function ReelPage({ params }: { params: Promise<{ id: strin
             Download the video
           </a>
         )}
-            <ReelPlayer videoId={reel.videoId} clips={reel.clips} />
-          </>
-        )}
       </div>
     </div>
   );
