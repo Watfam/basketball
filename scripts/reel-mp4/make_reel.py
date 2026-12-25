@@ -6,6 +6,7 @@ variables SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, REEL_ID (optional: YT_COOKIES
 the text of a cookies.txt, if YouTube refuses downloads from the server).
 Uses only the standard library.
 """
+import datetime
 import json
 import os
 import re
@@ -44,10 +45,13 @@ def api(path, body=None, method=None, headers=None, raw=None):
         raise Failed(f"Supabase answered {e.code}: {e.read().decode()[:200]}")
 
 
-def set_status(status, error=None, path=None):
+def set_status(status, error=None, path=None, size=None):
     body = {"mp4_status": status, "mp4_error": error}
     if path:
         body["mp4_path"] = path
+    if size:
+        body["mp4_bytes"] = size
+        body["mp4_finished_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
     api(f"/rest/v1/film_reels?id=eq.{REEL}", body, method="PATCH", headers={"Prefer": "return=minimal"})
 
 
@@ -146,7 +150,7 @@ def main():
     path = f"{REEL}/{slug}-highlights.mp4"
     with open("reel.mp4", "rb") as f:
         api(f"/storage/v1/object/reels/{path}", method="POST", raw=f.read(), headers={"Content-Type": "video/mp4", "x-upsert": "true"})
-    set_status("done", None, path)
+    set_status("done", None, path, size)
     print(f"done: {size} bytes at {path}")
 
 

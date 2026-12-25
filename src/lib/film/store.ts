@@ -142,3 +142,43 @@ export async function getReel(hoops: { rpc: (fn: string, args: Record<string, un
   if (!youtubeId(row.video_id) || clips.length === 0) return null;
   return { title: String(row.title), subtitle: String(row.subtitle ?? ""), videoId: row.video_id, clips, mp4: readMp4(row) };
 }
+
+export interface ReelRow {
+  id: string;
+  gameId: string;
+  title: string;
+  subtitle: string;
+  createdAt: string;
+  clips: ReelClip[];
+  mp4: ReelMp4;
+  bytes: number | null;
+  keep: boolean;
+  finishedAt: string | null;
+}
+
+export const STORAGE_NOT_READY = "Highlights storage needs a database update (migration 0046) that has not been run yet. Run it in the Supabase SQL editor and this page fills in.";
+
+/** Every reel a team has made, newest first, with the MP4 and storage details. */
+export async function listReels(hoops: HoopsDb, teamId: string): Promise<{ reels: ReelRow[]; error: string | null }> {
+  const { data, error } = await hoops
+    .from("film_reels")
+    .select("id, game_id, title, subtitle, created_at, clips, mp4_status, mp4_path, mp4_error, mp4_bytes, mp4_keep, mp4_finished_at")
+    .eq("team_id", teamId)
+    .order("created_at", { ascending: false });
+  if (error) return { reels: [], error: /mp4_(bytes|keep|finished_at)/.test(error.message) ? STORAGE_NOT_READY : REEL_MISSING.test(error.message) ? REEL_NOT_READY : error.message };
+  const reels = (data ?? []).map(
+    (r: Record<string, unknown>): ReelRow => ({
+      id: String(r.id),
+      gameId: String(r.game_id),
+      title: String(r.title),
+      subtitle: String(r.subtitle ?? ""),
+      createdAt: String(r.created_at),
+      clips: cleanReelClips(r.clips),
+      mp4: readMp4(r),
+      bytes: typeof r.mp4_bytes === "number" ? r.mp4_bytes : r.mp4_bytes ? Number(r.mp4_bytes) : null,
+      keep: r.mp4_keep === true,
+      finishedAt: typeof r.mp4_finished_at === "string" ? r.mp4_finished_at : null,
+    }),
+  );
+  return { reels, error: null };
+}

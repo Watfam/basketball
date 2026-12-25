@@ -2,9 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { fullness, mb, REEL_CAP_BYTES, usedBytes } from "@/lib/film/storage";
 import type { Anchor, Mark } from "@/lib/film/clips";
 import { dispatchReelJob } from "@/lib/film/dispatch";
-import { deleteFilm, getReel, saveFilm, saveReel, setReelMp4, type Reel, type ReelMp4 } from "@/lib/film/store";
+import { deleteFilm, getReel, listReels, saveFilm, saveReel, setReelMp4, type Reel, type ReelMp4 } from "@/lib/film/store";
 
 export async function saveFilmAction(
   teamId: string,
@@ -49,6 +50,11 @@ export async function makeReelMp4Action(
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Not signed in." };
   const hoops = supabase.schema("hoops");
+  const { reels } = await listReels(hoops, teamId);
+  const used = usedBytes(reels.map((r) => ({ mp4Status: r.mp4.status, bytes: r.bytes })));
+  if (fullness(used) === "full") {
+    return { error: `Reel storage is full (${mb(used)} of ${mb(REEL_CAP_BYTES)} MB). Delete some reels in Highlights first.` };
+  }
   const saved = await saveReel(hoops, teamId, gameId, user.id, input, true);
   if ("error" in saved) return saved;
   const sent = await dispatchReelJob(saved.id);

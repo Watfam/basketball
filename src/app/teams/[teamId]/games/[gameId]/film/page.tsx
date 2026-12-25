@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FilmRoom } from "@/components/film/film-room";
 import { PageHeader } from "@/components/ui/page-header";
@@ -32,6 +33,9 @@ export default async function GameFilmPage({ params }: { params: Promise<{ teamI
         <div className="mb-4">
           <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-accent">Game film · {date}</p>
           <h1 className="font-display mt-1.5 text-3xl uppercase leading-none tracking-wide text-foreground">{gameName}</h1>
+          <Link href={`/teams/${teamId}/highlights`} className="mt-2 inline-block text-xs font-bold uppercase tracking-[0.1em] text-accent underline">
+            Saved reels and storage
+          </Link>
         </div>
         <FilmRoom
           teamId={teamId}
