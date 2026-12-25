@@ -133,8 +133,8 @@ export function ReelLibrary({ teamId, reels, games }: { teamId: string; reels: R
                 )}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-bold text-foreground">{r.title}</span>
-                  <span className="block truncate text-xs text-foreground-dim">
-                    {r.subtitle || game?.label} · {dateLabel(r.createdAt)} · {duration(reelSeconds(r.clips))}
+                  <span className="block text-xs text-foreground-dim">
+                    {r.subtitle || game?.label} · {duration(reelSeconds(r.clips))} · made {dateLabel(r.createdAt)}
                   </span>
                 </span>
                 <Status r={r} />
