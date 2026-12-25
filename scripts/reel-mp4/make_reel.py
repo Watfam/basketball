@@ -95,18 +95,22 @@ def main():
     abr = 128_000
     vbr = max(500_000, min(3_000_000, int(LIMIT_BYTES * 8 / total * 0.92) - abr))
 
+    clients = ["android_vr", "tv", "web_safari", "mweb", None]
     parts = []
     for i, s in enumerate(segs, 1):
         pad = min(PAD, s["start"])
         dl = ["yt-dlp", "-q", "--no-warnings", *cookies, "-f", "bv*[height<=720]+ba/b[height<=720]", "--download-sections", f"*{s['start'] - pad}-{s['end'] + 1}",
               "--force-keyframes-at-cuts", "--merge-output-format", "mp4", "-o", f"raw{i}.%(ext)s", f"https://www.youtube.com/watch?v={reel['video_id']}"]
-        for attempt in range(3):
-            p = subprocess.run(dl, capture_output=True, text=True)
+        p = None
+        for client in clients:
+            extra = ["--extractor-args", f"youtube:player_client={client}"] if client else []
+            p = subprocess.run([dl[0], *extra, *dl[1:]], capture_output=True, text=True)
             if os.path.exists(f"raw{i}.mp4"):
+                clients = [client]  # keep using the one that worked for the remaining segments
                 break
         if not os.path.exists(f"raw{i}.mp4"):
             err = (p.stderr or "")[-300:]
-            if re.search(r"not a bot|Sign in|confirm", err, re.I):
+            if re.search(r"not a bot|Sign in|confirm|cookies|authentication", err, re.I):
                 raise Failed("YouTube refused the download from the server (bot check). Add YouTube cookies to the job, or use the upload option.")
             raise Failed(f"Could not download the video: {err}")
         inside = [c for c in clips if s["start"] <= c["start"] <= s["end"]]
