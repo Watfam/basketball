@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Cuts a shared highlight reel (hoops.film_reels) into one captioned MP4 and uploads it.
+
+Run by .github/workflows/reel-mp4.yml. Needs ffmpeg, yt-dlp and the environment
+variables SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, REEL_ID (optional: YT_COOKIES,
+the text of a cookies.txt, if YouTube refuses downloads from the server).
+Uses only the standard library.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+
+URL = os.environ["SUPABASE_URL"].rstrip("/")
+KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+REEL = os.environ["REEL_ID"]
+FONT = next((f for f in ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/System/Library/Fonts/Supplemental/Arial Bold.ttf"] if os.path.exists(f)), None)
+PAD = 2
+LIMIT_BYTES = 45_000_000  # the storage bucket allows 50 MB
+
+
+class Failed(Exception):
+    pass
+
+
+def api(path, body=None, method=None, headers=None, raw=None):
+    h = {"apikey": KEY, "Authorization": f"Bearer {KEY}", "Accept-Profile": "hoops", "Content-Profile": "hoops"}
+    h.update(headers or {})
+    data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
+    if body is not None:
+        h["Content-Type"] = "application/json"
+    req = urllib.request.Request(f"{URL}{path}", data=data, headers=h, method=method or ("POST" if data is not None else "GET"))
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            text = r.read().decode() or "null"
+            return json.loads(text) if text.strip()[:1] in "[{n" else text
+    except urllib.error.HTTPError as e:
+        raise Failed(f"Supabase answered {e.code}: {e.read().decode()[:200]}")
+
+
+def set_status(status, error=None, path=None):
+    body = {"mp4_status": status, "mp4_error": error}
+    if path:
+        body["mp4_path"] = path
+    api(f"/rest/v1/film_reels?id=eq.{REEL}", body, method="PATCH", headers={"Prefer": "return=minimal"})
+
+
+def segments(clips):
+    out = []
+    for c in sorted(clips, key=lambda c: c["start"]):
+        if out and c["start"] <= out[-1]["end"] + 1:
+            out[-1]["end"] = max(out[-1]["end"], c["end"])
+        else:
+            out.append({"start": c["start"], "end": c["end"]})
+    return out
+
+
+def run(cmd, what):
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if p.returncode != 0:
+        tail = (p.stderr or p.stdout)[-400:]
+        raise Failed(f"{what} failed: {tail}")
+    return p
+
+
+def main():
+    rows = api("/rest/v1/rpc/get_film_reel", {"reel_id": REEL})
+    if not rows:
+        raise Failed("That reel no longer exists.")
+    reel = rows[0]
+    clips = reel["clips"]
+    if not clips or not re.fullmatch(r"[\w-]{11}", reel["video_id"]):
+        raise Failed("The reel has no clips to cut.")
+    set_status("working")
+    work = tempfile.mkdtemp()
+    os.chdir(work)
+    segs = segments(clips)
+
+    cookies = []
+    if os.environ.get("YT_COOKIES"):
+        open("cookies.txt", "w").write(os.environ["YT_COOKIES"])
+        cookies = ["--cookies", "cookies.txt"]
+
+    total = 2.5 + sum(s["end"] - s["start"] for s in segs)
+    abr = 128_000
+    vbr = max(500_000, min(4_000_000, int(LIMIT_BYTES * 8 / total * 0.92) - abr))
+
+    parts = []
+    for i, s in enumerate(segs, 1):
+        pad = min(PAD, s["start"])
+        dl = ["yt-dlp", "-q", "--no-warnings", *cookies, "-f", "bv*[height<=720]+ba/b[height<=720]", "--download-sections", f"*{s['start'] - pad}-{s['end'] + 1}",
+              "--force-keyframes-at-cuts", "--merge-output-format", "mp4", "-o", f"raw{i}.%(ext)s", f"https://www.youtube.com/watch?v={reel['video_id']}"]
+        for attempt in range(3):
+            p = subprocess.run(dl, capture_output=True, text=True)
+            if os.path.exists(f"raw{i}.mp4"):
+                break
+        if not os.path.exists(f"raw{i}.mp4"):
+            err = (p.stderr or "")[-300:]
+            if re.search(r"not a bot|Sign in|confirm", err, re.I):
+                raise Failed("YouTube refused the download from the server (bot check). Add YouTube cookies to the job, or use the upload option.")
+            raise Failed(f"Could not download the video: {err}")
+        inside = [c for c in clips if s["start"] <= c["start"] <= s["end"]]
+        inside.sort(key=lambda c: c["start"])
+        dur = s["end"] - s["start"]
+        vf = ["scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2", "fps=30"]
+        if FONT:
+            for k, c in enumerate(inside):
+                a = c["start"] - s["start"]
+                b = inside[k + 1]["start"] - s["start"] if k + 1 < len(inside) else dur
+                cap = f"cap{i}_{k}.txt"
+                open(cap, "w").write(f"{(c.get('when') or '').split(' ')[0]}  {c['label']}".strip())
+                vf.append(f"drawtext=fontfile={FONT}:textfile={cap}:fontcolor=white:fontsize=40:box=1:boxcolor=black@0.55:boxborderw=14:x=40:y=h-th-50:enable='between(t,{a},{b})'")
+        run(["ffmpeg", "-y", "-ss", str(pad), "-t", str(dur), "-i", f"raw{i}.mp4", "-vf", ",".join(vf), "-c:v", "libx264", "-preset", "medium", "-b:v", str(vbr), "-maxrate", str(int(vbr * 1.3)), "-bufsize", str(vbr * 2),
+             "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", str(abr), "-ar", "48000", "-ac", "2", f"seg{i}.mp4"], "Cutting a clip")
+        parts.append(f"seg{i}.mp4")
+        os.remove(f"raw{i}.mp4")
+
+    open("t1.txt", "w").write(reel["title"])
+    open("t2.txt", "w").write(reel.get("subtitle") or "")
+    open("t3.txt", "w").write("Highlights")
+    title_vf = "null"
+    if FONT:
+        title_vf = ",".join([
+            f"drawtext=fontfile={FONT}:textfile=t3.txt:fontcolor=0xf5a524:fontsize=36:x=(w-tw)/2:y=205",
+            f"drawtext=fontfile={FONT}:textfile=t1.txt:fontcolor=white:fontsize=84:x=(w-tw)/2:y=250",
+            f"drawtext=fontfile={FONT}:textfile=t2.txt:fontcolor=0xd9d2c8:fontsize=32:x=(w-tw)/2:y=380",
+        ])
+    run(["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=0x14110f:s=1280x720:r=30:d=2.5", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "2.5", "-vf", title_vf,
+         "-c:v", "libx264", "-b:v", str(vbr), "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", str(abr), "title.mp4"], "Making the title card")
+    open("list.txt", "w").write("".join(f"file '{p}'\n" for p in ["title.mp4"] + parts))
+    run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "list.txt", "-c", "copy", "-movflags", "+faststart", "reel.mp4"], "Joining the clips")
+
+    size = os.path.getsize("reel.mp4")
+    if size > 50_000_000:
+        raise Failed(f"The finished video is {size // 1_000_000} MB, over the 50 MB storage limit. Pick fewer clips.")
+    slug = re.sub(r"[^a-z0-9]+", "-", reel["title"].lower()).strip("-") or "highlights"
+    path = f"{REEL}/{slug}-highlights.mp4"
+    with open("reel.mp4", "rb") as f:
+        api(f"/storage/v1/object/reels/{path}", method="POST", raw=f.read(), headers={"Content-Type": "video/mp4", "x-upsert": "true"})
+    set_status("done", None, path)
+    print(f"done: {size} bytes at {path}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Failed as e:
+        print(f"FAILED: {e}", file=sys.stderr)
+        try:
+            set_status("failed", str(e)[:300])
+        except Exception as e2:  # noqa: BLE001
+            print(f"could not record the failure: {e2}", file=sys.stderr)
+        sys.exit(1)
+    except Exception as e:  # noqa: BLE001
+        print(f"FAILED: {e!r}", file=sys.stderr)
+        try:
+            set_status("failed", "Something unexpected went wrong while making the video.")
+        except Exception:  # noqa: BLE001
+            pass
+        sys.exit(1)

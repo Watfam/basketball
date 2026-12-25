@@ -75,6 +75,17 @@ export interface Reel {
   clips: ReelClip[];
 }
 
+export type Mp4Status = "none" | "queued" | "working" | "done" | "failed";
+
+export interface ReelMp4 {
+  status: Mp4Status;
+  /** Public address of the finished file, once there is one. */
+  url: string | null;
+  error: string | null;
+}
+
+export const MP4_NOT_READY = "Making an MP4 needs a database update (migration 0045) that has not been run yet. Run it in the Supabase SQL editor and the button works.";
+
 export const REEL_NOT_READY = "Sharing a reel needs a database update (migration 0044) that has not been run yet. Run it in the Supabase SQL editor and the Share button works.";
 const REEL_MISSING = /row-level security|permission denied|function .*get_film_reel.* does not exist|relation .*film_reels.* does not exist|could not find the (table|function)/i;
 
@@ -86,27 +97,48 @@ export function cleanReelClips(v: unknown): ReelClip[] {
     .map((c) => ({ start: Math.max(0, Math.floor(c.start)), end: Math.ceil(c.end), label: String(c.label ?? "").slice(0, 80), when: String(c.when ?? "").slice(0, 40) }));
 }
 
-export async function saveReel(hoops: HoopsDb, teamId: string, gameId: string, userId: string, input: Reel): Promise<{ id: string } | { error: string }> {
+export async function saveReel(hoops: HoopsDb, teamId: string, gameId: string, userId: string, input: Reel, wantMp4 = false): Promise<{ id: string } | { error: string }> {
   const videoId = youtubeId(input.videoId);
   const clips = cleanReelClips(input.clips);
   if (!videoId || clips.length === 0) return { error: "There are no clips to share yet." };
   const { data, error } = await hoops
     .from("film_reels")
-    .insert({ team_id: teamId, game_id: gameId, created_by: userId, title: input.title.slice(0, 120), subtitle: input.subtitle.slice(0, 160), video_id: videoId, clips })
+    .insert({ team_id: teamId, game_id: gameId, created_by: userId, title: input.title.slice(0, 120), subtitle: input.subtitle.slice(0, 160), video_id: videoId, clips, ...(wantMp4 ? { mp4_status: "queued", mp4_requested_at: new Date().toISOString() } : {}) })
     .select("id")
     .single();
-  if (error) return { error: REEL_MISSING.test(error.message) ? REEL_NOT_READY : error.message };
+  if (error) {
+    if (/mp4_(status|requested_at)/.test(error.message)) return { error: MP4_NOT_READY };
+    return { error: REEL_MISSING.test(error.message) ? REEL_NOT_READY : error.message };
+  }
   return { id: data.id as string };
+}
+
+export async function setReelMp4(hoops: HoopsDb, reelId: string, status: Mp4Status, error: string | null): Promise<void> {
+  await hoops.from("film_reels").update({ mp4_status: status, mp4_error: error }).eq("id", reelId);
+}
+
+export function mp4PublicUrl(path: string): string {
+  const base = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/$/, "");
+  const name = path.split("/").pop() ?? "highlights.mp4";
+  return `${base}/storage/v1/object/public/reels/${path.split("/").map(encodeURIComponent).join("/")}?download=${encodeURIComponent(name)}`;
+}
+
+const STATUSES: Mp4Status[] = ["none", "queued", "working", "done", "failed"];
+
+function readMp4(row: { mp4_status?: unknown; mp4_path?: unknown; mp4_error?: unknown }): ReelMp4 {
+  const status = STATUSES.includes(row.mp4_status as Mp4Status) ? (row.mp4_status as Mp4Status) : "none";
+  const path = typeof row.mp4_path === "string" && row.mp4_path ? row.mp4_path : null;
+  return { status: status === "done" && !path ? "failed" : status, url: status === "done" && path ? mp4PublicUrl(path) : null, error: typeof row.mp4_error === "string" ? row.mp4_error : null };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function getReel(hoops: { rpc: (fn: string, args: Record<string, unknown>) => any }, id: string): Promise<Reel | null> { // eslint-disable-line @typescript-eslint/no-explicit-any
+export async function getReel(hoops: { rpc: (fn: string, args: Record<string, unknown>) => any }, id: string): Promise<(Reel & { mp4: ReelMp4 }) | null> { // eslint-disable-line @typescript-eslint/no-explicit-any
   if (!UUID.test(id)) return null;
   const { data } = await hoops.rpc("get_film_reel", { reel_id: id });
   const row = Array.isArray(data) ? data[0] : null;
   if (!row) return null;
   const clips = cleanReelClips(row.clips);
   if (!youtubeId(row.video_id) || clips.length === 0) return null;
-  return { title: String(row.title), subtitle: String(row.subtitle ?? ""), videoId: row.video_id, clips };
+  return { title: String(row.title), subtitle: String(row.subtitle ?? ""), videoId: row.video_id, clips, mp4: readMp4(row) };
 }

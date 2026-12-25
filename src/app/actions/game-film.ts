@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import type { Anchor, Mark } from "@/lib/film/clips";
-import { deleteFilm, saveFilm, saveReel, type Reel } from "@/lib/film/store";
+import { dispatchReelJob } from "@/lib/film/dispatch";
+import { deleteFilm, getReel, saveFilm, saveReel, setReelMp4, type Reel, type ReelMp4 } from "@/lib/film/store";
 
 export async function saveFilmAction(
   teamId: string,
@@ -36,4 +37,32 @@ export async function shareReelAction(
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Not signed in." };
   return saveReel(supabase.schema("hoops"), teamId, gameId, user.id, input);
+}
+
+/** Saves the reel as a shareable link and starts the job that cuts it into a downloadable MP4. */
+export async function makeReelMp4Action(
+  teamId: string,
+  gameId: string,
+  input: Reel,
+): Promise<{ id: string } | { error: string }> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Not signed in." };
+  const hoops = supabase.schema("hoops");
+  const saved = await saveReel(hoops, teamId, gameId, user.id, input, true);
+  if ("error" in saved) return saved;
+  const sent = await dispatchReelJob(saved.id);
+  if (sent.error) {
+    await setReelMp4(hoops, saved.id, "failed", sent.error);
+    return { error: sent.error };
+  }
+  return saved;
+}
+
+export async function reelMp4StatusAction(reelId: string): Promise<ReelMp4 | null> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return null;
+  const reel = await getReel(supabase.schema("hoops"), reelId);
+  return reel ? reel.mp4 : null;
 }

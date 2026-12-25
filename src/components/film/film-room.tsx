@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { removeFilmAction, saveFilmAction, shareReelAction } from "@/app/actions/game-film";
+import { makeReelMp4Action, reelMp4StatusAction, removeFilmAction, saveFilmAction, shareReelAction } from "@/app/actions/game-film";
 import { Button, buttonClass } from "@/components/ui/button";
 import { ConfirmDelete } from "@/components/ui/confirm-delete";
 import { cardClass, Eyebrow } from "@/components/ui/card";
 import { cx } from "@/components/ui/cx";
 import { Input, Select } from "@/components/ui/field";
 import { buildClips, checkReason, clock, dropAnchor, highlightsText, fitCheck, importAnchors, MOMENT_KINDS, nextToCheck, placeMoment, PRE_ROLL, reach, reelSegments, setAnchor, watchUrl, youtubeId, type Anchor, type Clip, type Mark, type Moment, type MomentKind } from "@/lib/film/clips";
+import type { ReelMp4 } from "@/lib/film/store";
 import { YtPlayer, type FilmPlayer } from "./yt-player";
 
 export interface FilmPlayerInfo {
@@ -48,6 +49,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
   const [reel, setReel] = useState<{ i: number; total: number } | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [shared, setShared] = useState<{ ok: boolean; text: string } | null>(null);
+  const [mp4, setMp4] = useState<{ id: string; link: string; state: ReelMp4 } | null>(null);
   const [markText, setMarkText] = useState("");
   const [link, setLink] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
@@ -79,6 +81,17 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
     const t = setInterval(() => setNow(playerRef.current?.time() ?? 0), 400);
     return () => clearInterval(t);
   }, []);
+
+  const mp4Id = mp4?.id ?? null;
+  const mp4Active = mp4?.state.status === "queued" || mp4?.state.status === "working";
+  useEffect(() => {
+    if (!mp4Id || !mp4Active) return;
+    const t = setInterval(async () => {
+      const state = await reelMp4StatusAction(mp4Id);
+      if (state) setMp4((cur) => (cur && cur.id === mp4Id ? { ...cur, state } : cur));
+    }, 8000);
+    return () => clearInterval(t);
+  }, [mp4Id, mp4Active]);
 
   function persist(nextAnchors: Anchor[], nextMarks: Mark[]) {
     if (!videoId) return;
@@ -184,16 +197,35 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
     playerRef.current?.playClip(list[i].start, list[i].end);
   }
 
+  function reelInput(playerId: string, list: Clip[]) {
+    return {
+      title: tag(playerId),
+      subtitle: gameName,
+      videoId: videoId ?? "",
+      clips: list.map((c) => ({ start: c.start, end: c.end, label: c.label, when: c.when })),
+    };
+  }
+
+  function makeMp4(playerId: string, list: Clip[]) {
+    if (!videoId) return;
+    setShared(null);
+    setMp4(null);
+    startBusy(async () => {
+      const res = await makeReelMp4Action(teamId, gameId, reelInput(playerId, list));
+      if ("error" in res) {
+        setShared({ ok: false, text: res.error });
+        return;
+      }
+      setMp4({ id: res.id, link: `${window.location.origin}/reel/${res.id}`, state: { status: "queued", url: null, error: null } });
+    });
+  }
+
   function shareReel(playerId: string, list: Clip[]) {
     if (!videoId) return;
     setShared(null);
+    setMp4(null);
     startBusy(async () => {
-      const res = await shareReelAction(teamId, gameId, {
-        title: tag(playerId),
-        subtitle: gameName,
-        videoId,
-        clips: list.map((c) => ({ start: c.start, end: c.end, label: c.label, when: c.when })),
-      });
+      const res = await shareReelAction(teamId, gameId, reelInput(playerId, list));
       if ("error" in res) {
         setShared({ ok: false, text: res.error });
         return;
@@ -577,12 +609,44 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
                 <div className="space-y-2 rounded-xl border border-line bg-surface p-3">
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-xs text-foreground-dim">
-                      Send {tag(clipPlayer)}&rsquo;s reel as one link anyone can watch, no login. It is a snapshot of these {playerClips.length} clips as they are now.
+                      Send {tag(clipPlayer)}&rsquo;s reel as one link anyone can watch, no login. It is a snapshot of these {playerClips.length} clips as they are now. Make MP4 also builds a video file people can save.
                     </p>
-                    <Button size="sm" disabled={busy} onClick={() => shareReel(clipPlayer, playerClips)}>
-                      {busy ? "Making link…" : copied === "reel" ? "Link copied" : "Share reel"}
-                    </Button>
+                    <div className="flex shrink-0 gap-2">
+                      <Button size="sm" variant="secondary" disabled={busy || mp4Active} onClick={() => makeMp4(clipPlayer, playerClips)}>
+                        Make MP4
+                      </Button>
+                      <Button size="sm" disabled={busy} onClick={() => shareReel(clipPlayer, playerClips)}>
+                        {busy ? "Working…" : copied === "reel" ? "Link copied" : "Share reel"}
+                      </Button>
+                    </div>
                   </div>
+                  {mp4 && (
+                    <div className="space-y-1 rounded-lg bg-accent/5 p-2.5 text-xs">
+                      {mp4.state.status === "done" && mp4.state.url ? (
+                        <p className="font-bold text-foreground">
+                          The MP4 is ready.{" "}
+                          <a href={mp4.state.url} className="underline">
+                            Download it
+                          </a>
+                        </p>
+                      ) : mp4.state.status === "failed" ? (
+                        <p role="alert" className="font-semibold text-danger">
+                          The MP4 did not finish. {mp4.state.error ?? ""}
+                        </p>
+                      ) : (
+                        <p role="status" className="font-bold text-foreground">
+                          {mp4.state.status === "working" ? "Cutting the clips" : "Waiting for the MP4 maker to start"}. This usually takes 2 to 4 minutes; you can leave this page and the link will have the video when it is done.
+                        </p>
+                      )}
+                      <p className="break-all text-foreground-dim">
+                        Share link:{" "}
+                        <button type="button" className="font-semibold underline" onClick={() => copy("mp4", mp4.link)}>
+                          {copied === "mp4" ? "Copied" : "Copy"}
+                        </button>{" "}
+                        {mp4.link}
+                      </p>
+                    </div>
+                  )}
                   {shared && (
                     <p role={shared.ok ? "status" : "alert"} className={cx("break-all text-xs font-semibold", shared.ok ? "text-foreground" : "text-danger")}>
                       {shared.ok ? (

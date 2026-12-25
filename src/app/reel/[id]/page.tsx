@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { BrandLockup } from "@/components/brand";
+import { buttonClass } from "@/components/ui/button";
 import { ReelPlayer } from "@/components/film/reel-player";
 import { getReel } from "@/lib/film/store";
 import { createClient } from "@/lib/supabase/server";
@@ -21,7 +22,21 @@ export default async function ReelPage({ params }: { params: Promise<{ id: strin
           <h1 className="mt-1 font-display text-4xl uppercase leading-none tracking-wide text-foreground">{reel.title}</h1>
           {reel.subtitle && <p className="mt-2 text-sm text-foreground-dim">{reel.subtitle}</p>}
         </div>
-        <ReelPlayer videoId={reel.videoId} clips={reel.clips} />
+        {reel.mp4.url ? (
+          <div className="space-y-3">
+            <video src={reel.mp4.url.split("?")[0]} controls playsInline preload="metadata" className="aspect-video w-full rounded-xl bg-black" />
+            <a href={reel.mp4.url} className={buttonClass({ size: "lg" })}>
+              Download the video
+            </a>
+          </div>
+        ) : (
+          <>
+            {(reel.mp4.status === "queued" || reel.mp4.status === "working") && (
+              <p className="rounded-xl border border-line bg-surface p-3 text-xs text-foreground-dim">A downloadable video of this reel is being made. Reload this page in a few minutes to get it. You can watch it here in the meantime.</p>
+            )}
+            <ReelPlayer videoId={reel.videoId} clips={reel.clips} />
+          </>
+        )}
       </div>
     </div>
   );

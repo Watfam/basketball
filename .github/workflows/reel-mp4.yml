@@ -1,0 +1,29 @@
+name: Make highlight reel MP4
+
+on:
+  workflow_dispatch:
+    inputs:
+      reel_id:
+        description: The film_reels id to cut
+        required: true
+
+jobs:
+  cut:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/reel-mp4
+      - name: Install ffmpeg and yt-dlp
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          python3 -m pip install -q -U "yt-dlp[default]"
+      - name: Cut and upload the reel
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+          REEL_ID: ${{ inputs.reel_id }}
+        run: python3 scripts/reel-mp4/make_reel.py
