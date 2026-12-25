@@ -24,6 +24,7 @@ export function ReelLibrary({ teamId, reels, games }: { teamId: string; reels: R
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [playing, setPlaying] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, startBusy] = useTransition();
 
@@ -157,9 +158,9 @@ export function ReelLibrary({ teamId, reels, games }: { teamId: string; reels: R
                       {copied === r.id ? "Link copied" : "Copy link"}
                     </Button>
                     {r.mp4.url && (
-                      <a href={r.mp4.url} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center rounded-full border border-line-strong px-3.5 text-xs font-extrabold uppercase tracking-[0.08em] text-foreground">
-                        Play MP4
-                      </a>
+                      <Button variant="secondary" size="sm" onClick={() => setPlaying(playing === r.id ? null : r.id)}>
+                        {playing === r.id ? "Hide video" : "Play MP4"}
+                      </Button>
                     )}
                     {r.mp4.status === "done" && (
                       <Button variant="secondary" size="sm" disabled={busy} onClick={() => keep(r)}>
@@ -167,6 +168,14 @@ export function ReelLibrary({ teamId, reels, games }: { teamId: string; reels: R
                       </Button>
                     )}
                   </div>
+                  {playing === r.id && r.mp4.url && (
+                    <div className="space-y-2">
+                      <video src={r.mp4.url} controls playsInline autoPlay preload="metadata" className="aspect-video w-full rounded-xl bg-black" />
+                      <a href={r.mp4.url} download className="text-xs font-bold uppercase tracking-[0.1em] text-accent underline">
+                        Save the file
+                      </a>
+                    </div>
+                  )}
                   <ConfirmDelete
                     label="Delete reel"
                     question="Delete this reel? The video file and the share link both go, and it can't be undone."
