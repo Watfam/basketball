@@ -116,7 +116,10 @@ def main():
                 cap = f"cap{i}_{k}.txt"
                 open(cap, "w").write(f"{(c.get('when') or '').split(' ')[0]}  {c['label']}".strip())
                 vf.append(f"drawtext=fontfile={FONT}:textfile={cap}:fontcolor=white:fontsize=40:box=1:boxcolor=black@0.55:boxborderw=14:x=40:y=h-th-50:enable='between(t,{a},{b})'")
-        run(["ffmpeg", "-y", "-ss", str(pad), "-t", str(dur), "-i", f"raw{i}.mp4", "-vf", ",".join(vf), "-c:v", "libx264", "-preset", "medium", "-b:v", str(vbr), "-maxrate", str(int(vbr * 1.3)), "-bufsize", str(vbr * 2),
+        fd = 0.3
+        vf += [f"fade=t=in:st=0:d={fd}", f"fade=t=out:st={max(dur - fd, 0)}:d={fd}"]
+        af = f"afade=t=in:st=0:d={fd},afade=t=out:st={max(dur - fd, 0)}:d={fd}"
+        run(["ffmpeg", "-y", "-ss", str(pad), "-t", str(dur), "-i", f"raw{i}.mp4", "-vf", ",".join(vf), "-af", af, "-c:v", "libx264", "-preset", "medium", "-b:v", str(vbr), "-maxrate", str(int(vbr * 1.3)), "-bufsize", str(vbr * 2),
              "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", str(abr), "-ar", "48000", "-ac", "2", f"seg{i}.mp4"], "Cutting a clip")
         parts.append(f"seg{i}.mp4")
         os.remove(f"raw{i}.mp4")
