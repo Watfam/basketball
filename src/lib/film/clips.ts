@@ -382,6 +382,24 @@ export function clipWindow(at: number): { start: number; end: number } {
   return { start: Math.max(0, Math.floor(at - PRE_ROLL)), end: Math.ceil(at + POST_ROLL) };
 }
 
+export type Pace = "tight" | "standard" | "long";
+
+/** Seconds before and after the moment for each pace. Estimated clips get 2 extra seconds of lead-in since their time can be off. */
+export const PACES: { pace: Pace; label: string; pre: number; post: number }[] = [
+  { pace: "tight", label: "Tight", pre: 5, post: 2 },
+  { pace: "standard", label: "Standard", pre: PRE_ROLL, post: POST_ROLL },
+  { pace: "long", label: "Long", pre: 10, post: 7 },
+];
+
+/** The same clips with their windows reset to the chosen pace. */
+export function applyPace(clips: Clip[], pace: Pace): Clip[] {
+  const p = PACES.find((x) => x.pace === pace) ?? PACES[1];
+  return clips.map((c) => {
+    const pre = p.pre + (c.confirmed || pace === "standard" ? 0 : 2);
+    return { ...c, start: Math.max(0, Math.floor(c.at - pre)), end: Math.ceil(c.at + p.post) };
+  });
+}
+
 /** Every clip we can place in the video: moments through the anchors, plus the hand marks. */
 export function buildClips(moments: Moment[], anchors: Anchor[], marks: Mark[]): Clip[] {
   const out: Clip[] = [];

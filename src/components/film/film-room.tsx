@@ -7,7 +7,7 @@ import { ConfirmDelete } from "@/components/ui/confirm-delete";
 import { cardClass, Eyebrow } from "@/components/ui/card";
 import { cx } from "@/components/ui/cx";
 import { Input, Select } from "@/components/ui/field";
-import { buildClips, checkReason, clock, dropAnchor, highlightsText, fitCheck, importAnchors, MOMENT_KINDS, nextToCheck, placeMoment, PRE_ROLL, reach, reelSegments, setAnchor, watchUrl, youtubeId, type Anchor, type Clip, type Mark, type Moment, type MomentKind } from "@/lib/film/clips";
+import { applyPace, buildClips, checkReason, clock, dropAnchor, highlightsText, fitCheck, importAnchors, MOMENT_KINDS, nextToCheck, PACES, placeMoment, PRE_ROLL, reach, reelSegments, setAnchor, watchUrl, youtubeId, type Anchor, type Clip, type Mark, type Moment, type MomentKind, type Pace } from "@/lib/film/clips";
 import type { ReelMp4 } from "@/lib/film/store";
 import { YtPlayer, type FilmPlayer } from "./yt-player";
 
@@ -39,6 +39,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
   const [marks, setMarks] = useState<Mark[]>(initial?.marks ?? []);
   const [tab, setTab] = useState<"sync" | "clips">(initial && initial.anchors.length ? "clips" : "sync");
   const [who, setWho] = useState<string>("all");
+  const [pace, setPace] = useState<Pace>("tight");
   const [kinds, setKinds] = useState<MomentKind[]>(MOMENT_KINDS.map((k) => k.kind));
   const [selected, setSelected] = useState<number | null>(null);
   const [guided, setGuided] = useState(false);
@@ -300,7 +301,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
     .filter((x) => x.count > 0)
     .sort((a, b) => b.count - a.count);
   const clipPlayer = who === "all" ? (withMoments[0]?.p.id ?? null) : who;
-  const playerClips = clips.filter((c) => c.playerId === clipPlayer && (c.kind === null || kinds.includes(c.kind))).sort((a, b) => a.at - b.at);
+  const playerClips = applyPace(clips.filter((c) => c.playerId === clipPlayer && (c.kind === null || kinds.includes(c.kind))).sort((a, b) => a.at - b.at), pace);
   const estimated = playerClips.filter((c) => !c.confirmed).length;
   const saveText = save === "saving" ? "Saving…" : save === "saved" ? "Saved" : save === "idle" ? "" : save;
 
@@ -604,6 +605,21 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
                     {copied === "all" ? "Copied" : "Copy links"}
                   </Button>
                 </div>
+              </div>
+              <div className="flex items-center gap-2 text-xs text-foreground-dim">
+                <span>Clip length</span>
+                {PACES.map((x) => (
+                  <button
+                    key={x.pace}
+                    type="button"
+                    onClick={() => setPace(x.pace)}
+                    aria-pressed={pace === x.pace}
+                    className={`min-h-9 rounded-full border px-3 font-medium ${pace === x.pace ? "border-accent bg-accent/10 text-foreground" : "border-line"}`}
+                  >
+                    {x.label}
+                  </button>
+                ))}
+                <span>{PACES.find((x) => x.pace === pace)?.pre}s before, {PACES.find((x) => x.pace === pace)?.post}s after</span>
               </div>
               {clipPlayer && playerClips.length > 0 && (
                 <div className="space-y-2 rounded-xl border border-line bg-surface p-3">

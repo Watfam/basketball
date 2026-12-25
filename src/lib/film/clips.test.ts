@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { parsePlayByPlay } from "../stats/parse";
-import { buildClips, clipWindow, dropAnchor, fitCheck, highlightMoments, highlightsText, importAnchors, checkReason, nextToCheck, placeMoment, playClock, reach, reelSegments, setAnchor, watchUrl, youtubeId, type Anchor, type Moment } from "./clips";
+import { applyPace, buildClips, clipWindow, dropAnchor, fitCheck, highlightMoments, highlightsText, importAnchors, checkReason, nextToCheck, placeMoment, playClock, reach, reelSegments, setAnchor, watchUrl, youtubeId, type Anchor, type Moment } from "./clips";
 
 const fixture = (f: string) => parsePlayByPlay(readFileSync(path.join(process.cwd(), "src/lib/stats/fixtures", f), "utf8"));
 const log = fixture("dec2-pbp.csv");
@@ -280,4 +280,13 @@ test("reelSegments: clips that touch or overlap play as one stretch, others stay
     { start: 100, end: 130, labels: ["Three", "Assist", "Bucket"] },
     { start: 300, end: 312, labels: ["Steal"] },
   ]);
+});
+
+test("pace: tight clips end sooner, estimated ones keep a little more lead-in", () => {
+  const base = { id: "a", playerId: "p", kind: null, label: "x", when: "Q1", start: 0, end: 0 } as const;
+  const [c, e] = applyPace([{ ...base, at: 100, confirmed: true }, { ...base, at: 100, confirmed: false }], "tight");
+  assert.deepEqual([c.start, c.end], [95, 102]);
+  assert.deepEqual([e.start, e.end], [93, 102]);
+  const [s] = applyPace([{ ...base, at: 100, confirmed: false }], "standard");
+  assert.deepEqual([s.start, s.end], [92, 104]);
 });
