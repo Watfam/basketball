@@ -1,7 +1,7 @@
-"""Reads the orange 7-segment game clock from a frame of the BallerCam stream.
+"""Reads the game clock from a frame of the BallerCam stream.
 
-Pure numpy + Pillow. read_clock(rgb) returns seconds left in the period, or None
-when no clock can be read confidently."""
+Pure numpy + Pillow. read_clock(rgb) returns seconds left in the period on an orange board, or None
+when no clock can be read confidently; red_candidates(rgb) gives the best few guesses for a red board."""
 import numpy as np
 
 SEGMENTS = {
@@ -144,6 +144,151 @@ def read_clock(rgb, _info=None):
     return int(mins) * 60 + int(tens) * 10 + int(ones)
 
 
+# Red board (a small, soft picture where each lit segment is a blurred pink bar). The clock is found as a
+# block of lit pixels, then every possible reading is drawn as blurred 7-segment digits (geometry measured
+# from a real game, scaled to the block's height) and the one that matches the picture best wins. Drawing
+# the neighbours too is what keeps one digit's glow from being read as another digit's segment.
+RED_H = 20.0
+RED = dict(w=10.96, p=12.27, q=13.92, t=3.06, cx=2.68, cs=2.96, h=19.78, blur=1.28, tail=0.95)
+RED_DIGITS = {
+    "0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc",
+    "5": "afgcd", "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg",
+}
+RED_WH = 1.9
+RED_SS = 4
+_RED_CACHE = {}
+
+
+def red_lit(rgb):
+    """How strongly each pixel looks like a lit red segment (0-1): bright red, pinkish, and not yellow-orange."""
+    a = rgb.astype(np.float32)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    return np.clip((r - 110) / 120, 0, 1) * np.clip((r - g - 35) / 30, 0, 1) * ((b - g) > -12)
+
+
+def _blur(img, sigma):
+    n = max(1, int(round(3 * sigma)))
+    xs = np.arange(-n, n + 1)
+    g = np.exp(-(xs**2) / (2 * sigma * sigma))
+    g /= g.sum()
+    img = np.apply_along_axis(lambda v: np.convolve(v, g, "same"), 0, img)
+    return np.apply_along_axis(lambda v: np.convolve(v, g, "same"), 1, img)
+
+
+def red_templates(h):
+    """Blurred pictures of each digit in each of the three cells, and of the colon, for a clock h pixels tall."""
+    if h in _RED_CACHE:
+        return _RED_CACHE[h]
+    k = h / RED_H
+    w, p, q, t, cs, ch = (RED[n] * k for n in ("w", "p", "q", "t", "cs", "h"))
+    umin, umax, vmin, vmax = -int(np.ceil(p + q + w)) - 4, 5, -4, int(np.ceil(ch)) + 4
+    cw, chh = umax - umin, vmax - vmin
+    canvas = lambda: np.zeros((chh * RED_SS, cw * RED_SS), np.float32)  # noqa: E731
+
+    def box(img, x0, x1, y0, y1):
+        a, b, c, d = (int(round(v * RED_SS)) for v in ((x0 - umin), (x1 - umin), (y0 - vmin), (y1 - vmin)))
+        img[max(c, 0) : max(d, 0), max(a, 0) : max(b, 0)] = 1
+
+    def fin(img):
+        img = img.reshape(chh, RED_SS, cw, RED_SS).mean(axis=(1, 3))
+        return _blur(img, RED["blur"] * k).ravel()
+
+    def digit(xr, d):
+        img, xl = canvas(), xr - w + 1
+        for seg in RED_DIGITS[d]:
+            if seg == "a":
+                box(img, xl + t / 2, xl + w - t / 2, 0, t)
+            elif seg == "g":
+                box(img, xl + t / 2, xl + w - t / 2, ch / 2 - t / 2, ch / 2 + t / 2)
+            elif seg == "d":
+                box(img, xl + t / 2, xl + w - t / 2, ch - t, ch)
+            else:
+                x = xl if seg in "fe" else xl + w - t
+                y0, y1 = (t / 2, ch / 2) if seg in "fb" else (ch / 2, ch - t / 2)
+                box(img, x, x + t, y0, y1)
+        return fin(img)
+
+    offs = (p + q, p, 0.0)
+    cells = [np.stack([digit(-off, d) for d in "0123456789"]) for off in offs]
+    img = canvas()
+    cx = -p - q + RED["cx"] * k
+    for f in (0.3, 0.7):
+        box(img, cx - cs / 2, cx + cs / 2, f * ch - cs / 2, f * ch + cs / 2)
+    colon = fin(img)
+    gram = lambda x, y: x @ y.T  # noqa: E731
+    out = dict(
+        umin=umin, umax=umax, vmin=vmin, vmax=vmax, cells=cells, colon=colon,
+        self=[np.einsum("ij,ij->i", c, c) for c in cells], cc=float(colon @ colon),
+        ab=gram(cells[0], cells[1]), bc=gram(cells[1], cells[2]), ac=gram(cells[0], cells[2]),
+        col=[c @ colon for c in cells],
+    )
+    _RED_CACHE[h] = out
+    return out
+
+
+def red_fit(win, tpl):
+    """(score, minutes, tens, ones, runner-up score): cosine match of the window against every reading."""
+    l = win.ravel()
+    ln = float(np.sqrt(l @ l)) + 1e-9
+    dm, dt, do = (c @ l for c in tpl["cells"])
+    dt, tt = dt[:6], tpl["cells"][1][:6]
+    dot = dm[:, None, None] + dt[None, :, None] + do[None, None, :] + float(tpl["colon"] @ l)
+    sm, st, so = tpl["self"]
+    cm, ct, co = tpl["col"]
+    n2 = (
+        sm[:, None, None] + st[None, :6, None] + so[None, None, :] + tpl["cc"]
+        + 2 * (tpl["ab"][:, :6, None] + tpl["bc"][None, :6, :] + tpl["ac"][:, None, :] + cm[:, None, None] + ct[None, :6, None] + co[None, None, :])
+    )
+    score = dot / (np.sqrt(np.maximum(n2, 1e-9)) * ln)
+    flat = score.ravel()
+    order = np.argsort(flat)[::-1]
+    m, t, o = np.unravel_index(order[0], score.shape)
+    return float(flat[order[0]]), int(m), int(t), int(o), float(flat[order[1]]), flat
+
+
+def red_candidates(rgb, top=8):
+    """The best few readings [(score, seconds left)] of a red M:SS clock, best first; empty when no clock is found."""
+    L = red_lit(rgb)
+    m = L > 0.3
+    block = None
+    for ya, yb in runs(m.sum(axis=1) >= 3, 1):
+        if not 12 <= yb - ya + 1 <= 34:
+            continue
+        band = m[ya : yb + 1]
+        for xa, xb in runs(band.sum(axis=0) >= 1, 14):
+            if 24 <= xb - xa + 1 <= 72:
+                mass = int(band[:, xa : xb + 1].sum())
+                if block is None or mass > block[0]:
+                    block = (mass, ya, yb, xa, xb)
+    if block is None:
+        return []
+    _, ya, yb, xa, xb = block
+    yc = (ya + yb) / 2
+    pad = np.pad(L, ((24, 24), (80, 80)))
+    best = None
+    # Glow can stretch the block taller than the digits, so the width gives a second guess at the scale.
+    for h in sorted({yb - ya + 1, int(round((xb - xa + 1) / RED_WH))}):
+        if not 12 <= h <= 34:
+            continue
+        tpl = red_templates(h)
+        xe0 = int(round(xb - RED["tail"] * h / RED_H))
+        yt = int(round(yc - h / 2))
+        for dx in range(-2, 3):
+            for dy in (-1, 0, 1):
+                xe, y0 = xe0 + dx, yt + dy
+                win = pad[y0 + tpl["vmin"] + 24 : y0 + tpl["vmax"] + 24, xe + tpl["umin"] + 80 : xe + tpl["umax"] + 80]
+                if win.shape != (tpl["vmax"] - tpl["vmin"], tpl["umax"] - tpl["umin"]):
+                    continue
+                r = red_fit(win, tpl)
+                if best is None or r[0] > best[0]:
+                    best = r
+    if best is None:
+        return []
+    flat = best[5]
+    idx = np.argsort(flat)[::-1][:top]
+    return [(float(flat[i]), int((i // 60) * 60 + ((i // 10) % 6) * 10 + i % 10)) for i in idx]
+
+
 def read_period(mask, y1, h, x0, x1):
     """The single period digit under the clock (1-4, or more in overtime), or None."""
     rows = runs(mask[y1 + 3 : y1 + 3 + int(2.4 * h)].sum(axis=1) >= 2, 0)
@@ -168,5 +313,7 @@ def read_frame(rgb):
     """(seconds left, period) from one frame; either may be None."""
     info = {}
     clock = read_clock(rgb, info)
+    if clock is None:
+        return None, None
     period = read_period(info["mask"], info["y1"], info["h"], info["x0"], info["x1"]) if info else None
     return clock, (int(period) if period else None)
