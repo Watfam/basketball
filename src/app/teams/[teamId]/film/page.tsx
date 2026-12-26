@@ -23,7 +23,9 @@ export default async function FilmHubPage({ params }: { params: Promise<{ teamId
 
   const reelCount = new Map<string, number>();
   for (const r of reels.reels) reelCount.set(r.gameId, (reelCount.get(r.gameId) ?? 0) + 1);
-  const games: HubGame[] = film.games.map((g) => ({
+  // Only games already played (or with film attached); the server runs in UTC, so "today" is read in the team's time zone.
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+  const games: HubGame[] = film.games.filter((g) => g.date <= today || g.videoId !== null).map((g) => ({
     id: g.id,
     name: g.name,
     dateLabel: g.dateLabel,
@@ -46,7 +48,7 @@ export default async function FilmHubPage({ params }: { params: Promise<{ teamId
             {film.error ?? "Game film needs a database update (migration 0043) that has not been run yet. Run it in the Supabase SQL editor and this page fills in."}
           </p>
         ) : games.length === 0 ? (
-          <p className="rounded-xl border border-line bg-surface p-5 text-center text-sm text-foreground-dim">No games yet. Add a game and its film shows up here.</p>
+          <p className="rounded-xl border border-line bg-surface p-5 text-center text-sm text-foreground-dim">No games played yet. Once a game is played, its film shows up here.</p>
         ) : (
           <FilmHub teamId={teamId} games={games} />
         )}
