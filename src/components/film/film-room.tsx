@@ -438,7 +438,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
               <p className="text-sm text-foreground-dim">
                 There is no play-by-play for this game yet, so there are no moments to line up. You can still watch it and add clips by hand on the Highlights tab.
               </p>
-            ) : !tip ? (
+            ) : anchors.length === 0 ? (
               <>
                 <p className="text-sm text-foreground">
                   <b>Step 1.</b> Play the video to the opening tip, pause right as the ball goes up, then tap the button.
@@ -450,7 +450,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
             ) : (
               <>
                 <p className="text-sm text-foreground">
-                  Tip-off at {clock(tip.at)}. {confirmed} of {moments.length} moments lined up.
+                  {tip ? `Tip-off at ${clock(tip.at)}. ` : ""}{confirmed} of {moments.length} moments lined up.
                 </p>
                 <p className="text-xs text-foreground-dim">
                   {timed
@@ -626,7 +626,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
                               Replay lead-in
                             </Button>
                           )}
-                          <Button size="sm" onClick={() => confirmMoment(m)} disabled={!tip}>
+                          <Button size="sm" onClick={() => confirmMoment(m)} disabled={anchors.length === 0}>
                             It happens now ({clock(now)})
                           </Button>
                           {mine && (
