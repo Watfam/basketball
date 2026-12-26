@@ -20,7 +20,7 @@ export default async function PlayerMeetingPage({
       <PageHeader back={{ href: `/teams/${teamId}/stats?tab=players`, label: "Stats" }} width="wide" />
       <main data-wide className="mx-auto w-full max-w-md flex-1 px-4 py-5 sm:py-8">
         {load.status === "ok" && input.players.length > 0 ? (
-          <MeetingView input={input} initialPlayer={player ?? null} teamName={teamName} />
+          <MeetingView input={input} initialPlayer={player ?? null} teamName={teamName} teamId={teamId} />
         ) : (
           <NotReady message={load.status === "error" ? load.message : "Import a game and the player meeting screen fills in."} />
         )}

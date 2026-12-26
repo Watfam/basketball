@@ -26,7 +26,7 @@ export async function deleteReelsAction(teamId: string, ids: string[]): Promise<
   }
   const { error } = await hoops.from("film_reels").delete().eq("team_id", teamId).in("id", mine.map((r) => r.id));
   if (error) return { error: error.message, deleted: 0 };
-  revalidatePath(`/teams/${teamId}/highlights`);
+  revalidatePath(`/teams/${teamId}/film/reels`);
   return { error: null, deleted: mine.length };
 }
 
@@ -37,6 +37,6 @@ export async function setReelKeepAction(teamId: string, id: string, keep: boolea
   if (!user) return { error: "Not signed in." };
   const { error } = await supabase.schema("hoops").from("film_reels").update({ mp4_keep: keep }).eq("team_id", teamId).eq("id", id);
   if (error) return { error: error.message };
-  revalidatePath(`/teams/${teamId}/highlights`);
+  revalidatePath(`/teams/${teamId}/film/reels`);
   return { error: null };
 }

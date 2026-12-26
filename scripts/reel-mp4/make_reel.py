@@ -55,13 +55,22 @@ def set_status(status, error=None, path=None, size=None):
     api(f"/rest/v1/film_reels?id=eq.{REEL}", body, method="PATCH", headers={"Prefer": "return=minimal"})
 
 
-def segments(clips):
+def segments(clips, default_video):
+    """Clips as stretches, one video at a time in the order each video first appears; touching clips of one video join up."""
+    order = []
+    for c in clips:
+        v = c.get("v") or default_video
+        if v not in order:
+            order.append(v)
     out = []
-    for c in sorted(clips, key=lambda c: c["start"]):
-        if out and c["start"] <= out[-1]["end"] + 1:
-            out[-1]["end"] = max(out[-1]["end"], c["end"])
-        else:
-            out.append({"start": c["start"], "end": c["end"]})
+    for v in order:
+        mine = []
+        for c in sorted((c for c in clips if (c.get("v") or default_video) == v), key=lambda c: c["start"]):
+            if mine and c["start"] <= mine[-1]["end"] + 1:
+                mine[-1]["end"] = max(mine[-1]["end"], c["end"])
+            else:
+                mine.append({"start": c["start"], "end": c["end"], "v": v})
+        out += mine
     return out
 
 
@@ -84,7 +93,7 @@ def main():
     set_status("working")
     work = tempfile.mkdtemp()
     os.chdir(work)
-    segs = segments(clips)
+    segs = segments(clips, reel["video_id"])
 
     cookies = []
     if os.environ.get("YT_COOKIES"):
@@ -100,7 +109,7 @@ def main():
     for i, s in enumerate(segs, 1):
         pad = min(PAD, s["start"])
         dl = ["yt-dlp", "-q", "--no-warnings", *cookies, "-f", "bv*[height<=720]+ba/b[height<=720]", "--download-sections", f"*{s['start'] - pad}-{s['end'] + 1}",
-              "--force-keyframes-at-cuts", "--merge-output-format", "mp4", "-o", f"raw{i}.%(ext)s", f"https://www.youtube.com/watch?v={reel['video_id']}"]
+              "--force-keyframes-at-cuts", "--merge-output-format", "mp4", "-o", f"raw{i}.%(ext)s", f"https://www.youtube.com/watch?v={s['v']}"]
         p = None
         errors = []
         for client in [c for c in clients for _ in range(2)]:
@@ -115,7 +124,7 @@ def main():
             if re.search(r"not a bot|Sign in|confirm|cookies|authentication", err, re.I):
                 raise Failed("YouTube refused the download from the server (bot check). Add YouTube cookies to the job, or use the upload option. Tried: " + err)
             raise Failed(f"Could not download the video: {err}")
-        inside = [c for c in clips if s["start"] <= c["start"] <= s["end"]]
+        inside = [c for c in clips if (c.get("v") or reel["video_id"]) == s["v"] and s["start"] <= c["start"] <= s["end"]]
         inside.sort(key=lambda c: c["start"])
         dur = s["end"] - s["start"]
         vf = ["scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2", "fps=30"]
@@ -124,7 +133,7 @@ def main():
                 a = c["start"] - s["start"]
                 b = inside[k + 1]["start"] - s["start"] if k + 1 < len(inside) else dur
                 cap = f"cap{i}_{k}.txt"
-                open(cap, "w").write(f"{(c.get('when') or '').split(' ')[0]}  {c['label']}".strip())
+                open(cap, "w").write(f"{(c.get('g') or '') + ' ' if c.get('g') else ''}{(c.get('when') or '').split(' ')[0]}  {c['label']}".strip())
                 vf.append(f"drawtext=fontfile={FONT}:textfile={cap}:fontcolor=white:fontsize=40:box=1:boxcolor=black@0.55:boxborderw=14:x=40:y=h-th-50:enable='between(t,{a},{b})'")
         fd = 0.3
         vf += [f"fade=t=in:st=0:d={fd}", f"fade=t=out:st={max(dur - fd, 0)}:d={fd}"]

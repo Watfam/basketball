@@ -282,6 +282,20 @@ test("reelSegments: clips that touch or overlap play as one stretch, others stay
   ]);
 });
 
+test("reelSegments: a reel through several games keeps each video's stretches together, in the order the videos first appear", () => {
+  const segs = reelSegments([
+    { start: 200, end: 210, label: "Three", v: "AAAAAAAAAAA", g: "Dec 2" },
+    { start: 50, end: 60, label: "Steal", v: "BBBBBBBBBBB", g: "Dec 10" },
+    { start: 205, end: 215, label: "Assist", v: "AAAAAAAAAAA", g: "Dec 2" },
+    { start: 205, end: 215, label: "Same seconds, other game", v: "BBBBBBBBBBB", g: "Dec 10" },
+  ]);
+  assert.deepEqual(segs, [
+    { start: 200, end: 215, labels: ["Three", "Assist"], v: "AAAAAAAAAAA", g: "Dec 2" },
+    { start: 50, end: 60, labels: ["Steal"], v: "BBBBBBBBBBB", g: "Dec 10" },
+    { start: 205, end: 215, labels: ["Same seconds, other game"], v: "BBBBBBBBBBB", g: "Dec 10" },
+  ]);
+});
+
 test("pace: tight clips end sooner, estimated ones keep a little more lead-in", () => {
   const base = { id: "a", playerId: "p", kind: null, label: "x", when: "Q1", start: 0, end: 0 } as const;
   const [c, e] = applyPace([{ ...base, at: 100, confirmed: true }, { ...base, at: 100, confirmed: false }], "tight");

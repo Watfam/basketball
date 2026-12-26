@@ -434,17 +434,31 @@ export interface ReelSegment {
   end: number;
   /** The plays inside this stretch, in order. */
   labels: string[];
+  /** The video this stretch is cut from, when the reel spans more than one. */
+  v?: string;
+  /** Which game it is from, when the reel spans more than one. */
+  g?: string;
 }
 
-/** Clips as one continuous run: clips that touch or overlap play as a single stretch so there is no reload between them. */
-export function reelSegments(clips: { start: number; end: number; label: string }[]): ReelSegment[] {
+/**
+ * Clips as continuous runs: clips that touch or overlap play as a single stretch so there is no reload between them.
+ * A reel can run through several videos: each video's stretches stay together, in the order the videos first appear.
+ */
+export function reelSegments(clips: { start: number; end: number; label: string; v?: string; g?: string }[]): ReelSegment[] {
+  const videos: string[] = [];
+  for (const c of clips) if (!videos.includes(c.v ?? "")) videos.push(c.v ?? "");
   const out: ReelSegment[] = [];
-  for (const c of [...clips].sort((a, b) => a.start - b.start)) {
-    const last = out[out.length - 1];
-    if (last && c.start <= last.end + 1) {
-      last.end = Math.max(last.end, c.end);
-      last.labels.push(c.label);
-    } else out.push({ start: c.start, end: c.end, labels: [c.label] });
+  for (const v of videos) {
+    let last: ReelSegment | undefined;
+    for (const c of clips.filter((x) => (x.v ?? "") === v).sort((a, b) => a.start - b.start)) {
+      if (last && c.start <= last.end + 1) {
+        last.end = Math.max(last.end, c.end);
+        last.labels.push(c.label);
+      } else {
+        last = { start: c.start, end: c.end, labels: [c.label], ...(c.v ? { v: c.v } : {}), ...(c.g ? { g: c.g } : {}) };
+        out.push(last);
+      }
+    }
   }
   return out;
 }

@@ -16,7 +16,10 @@ export async function saveFilmAction(
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Not signed in." };
   const res = await saveFilm(supabase.schema("hoops"), teamId, gameId, input);
-  if (!res.error) revalidatePath(`/teams/${teamId}/games/${gameId}/film`);
+  if (!res.error) {
+    revalidatePath(`/teams/${teamId}/games/${gameId}/film`);
+    revalidatePath(`/teams/${teamId}/film`, "layout");
+  }
   return res;
 }
 
@@ -25,7 +28,10 @@ export async function removeFilmAction(teamId: string, gameId: string): Promise<
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Not signed in." };
   const res = await deleteFilm(supabase.schema("hoops"), teamId, gameId);
-  if (!res.error) revalidatePath(`/teams/${teamId}/games/${gameId}/film`);
+  if (!res.error) {
+    revalidatePath(`/teams/${teamId}/games/${gameId}/film`);
+    revalidatePath(`/teams/${teamId}/film`, "layout");
+  }
   return res;
 }
 
@@ -53,7 +59,7 @@ export async function makeReelMp4Action(
   const { reels } = await listReels(hoops, teamId);
   const used = usedBytes(reels.map((r) => ({ mp4Status: r.mp4.status, bytes: r.bytes })));
   if (fullness(used) === "full") {
-    return { error: `Reel storage is full (${mb(used)} of ${mb(REEL_CAP_BYTES)} MB). Delete some reels in Highlights first.` };
+    return { error: `Reel storage is full (${mb(used)} of ${mb(REEL_CAP_BYTES)} MB). Delete some reels under Film, Reels first.` };
   }
   const saved = await saveReel(hoops, teamId, gameId, user.id, input, true);
   if ("error" in saved) return saved;

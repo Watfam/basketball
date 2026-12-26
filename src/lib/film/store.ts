@@ -129,6 +129,10 @@ export interface ReelClip {
   end: number;
   label: string;
   when: string;
+  /** The YouTube video this clip is cut from, for a reel that runs through several games; the reel's own video when absent. */
+  v?: string;
+  /** Short name of the game it is from, shown on the reel when it spans several. */
+  g?: string;
 }
 
 export interface Reel {
@@ -157,7 +161,11 @@ export function cleanReelClips(v: unknown): ReelClip[] {
   return v
     .filter((c) => c && num(c.start) && num(c.end) && c.end > c.start)
     .slice(0, 150)
-    .map((c) => ({ start: Math.max(0, Math.floor(c.start)), end: Math.ceil(c.end), label: String(c.label ?? "").slice(0, 80), when: String(c.when ?? "").slice(0, 40) }));
+    .map((c) => {
+      const v = typeof c.v === "string" ? youtubeId(c.v) : null;
+      const g = typeof c.g === "string" ? c.g.trim().slice(0, 24) : "";
+      return { start: Math.max(0, Math.floor(c.start)), end: Math.ceil(c.end), label: String(c.label ?? "").slice(0, 80), when: String(c.when ?? "").slice(0, 40), ...(v ? { v } : {}), ...(g ? { g } : {}) };
+    });
 }
 
 export async function saveReel(hoops: HoopsDb, teamId: string, gameId: string, userId: string, input: Reel, wantMp4 = false): Promise<{ id: string } | { error: string }> {

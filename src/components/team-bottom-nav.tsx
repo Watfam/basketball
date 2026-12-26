@@ -61,7 +61,7 @@ export function TabIcon({ tab, className }: { tab: string; className?: string })
           <path d="M8 16.5 15.5 8.5" strokeDasharray="2.2 2" />
         </svg>
       );
-    case "highlights":
+    case "film":
       return (
         <svg {...common}>
           <rect x="3" y="5" width="18" height="14" rx="3" />

@@ -24,6 +24,7 @@ export default async function PlayerStatsPage({ params }: { params: Promise<{ te
   return (
     <div className="flex flex-1 flex-col">
       <PageHeader back={{ href: `${base}?tab=players`, label: "Stats" }} width="wide">
+        <HeaderLink href={`/teams/${teamId}/film/clips?player=${p.id}`}>Film clips</HeaderLink>
         <HeaderLink href={`${base}/meeting?player=${p.id}`}>Meeting view</HeaderLink>
       </PageHeader>
       <main data-wide className="mx-auto w-full max-w-md flex-1 space-y-5 px-4 py-5 sm:py-8">

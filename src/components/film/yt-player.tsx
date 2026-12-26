@@ -55,7 +55,7 @@ export interface FilmPlayer {
   time(): number;
   seek(sec: number, play?: boolean): void;
   toggle(): void;
-  playClip(start: number, end: number): void;
+  playClip(start: number, end: number, video?: string): void;
 }
 
 /** The YouTube player for one video, with just what clip review needs. */
@@ -85,7 +85,7 @@ export const YtPlayer = forwardRef<
       if (p.getPlayerState() === YT_PLAYING) p.pauseVideo();
       else p.playVideo();
     },
-    playClip: (start, end) => player.current?.loadVideoById({ videoId, startSeconds: start, endSeconds: end }),
+    playClip: (start, end, video) => player.current?.loadVideoById({ videoId: video ?? videoId, startSeconds: start, endSeconds: end }),
   }));
 
   useEffect(() => {

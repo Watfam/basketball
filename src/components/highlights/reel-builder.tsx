@@ -147,7 +147,7 @@ export function ReelBuilder({ teamId, games, used }: { teamId: string; games: Bu
             {watching && game && <ReelPlayer videoId={game.videoId} clips={clips.map((c) => ({ start: c.start, end: c.end, label: c.label, when: c.when }))} />}
             {full && (
               <p className="text-xs font-semibold text-danger">
-                Storage is full ({mb(used)} of {mb(REEL_CAP_BYTES)} MB). Delete reels in <Link href={`/teams/${teamId}/highlights`} className="underline">Highlights</Link> to make an MP4. A share link still works.
+                Storage is full ({mb(used)} of {mb(REEL_CAP_BYTES)} MB). Delete reels in <Link href={`/teams/${teamId}/film/reels`} className="underline">Film, Reels</Link> to make an MP4. A share link still works.
               </p>
             )}
             <div className="flex flex-wrap gap-2">
@@ -163,8 +163,8 @@ export function ReelBuilder({ teamId, games, used }: { teamId: string; games: Bu
                 {result.ok ? (
                   <>
                     {result.made ? "Making the MP4. " : ""}Link copied: {result.text}{" "}
-                    <Link href={`/teams/${teamId}/highlights`} className="text-accent underline">
-                      See it in Highlights
+                    <Link href={`/teams/${teamId}/film/reels`} className="text-accent underline">
+                      See it in Reels
                     </Link>
                   </>
                 ) : (

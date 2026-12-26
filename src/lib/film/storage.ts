@@ -14,7 +14,7 @@ const TITLE_CARD_SECONDS = 2.5;
 const BYTES_PER_SECOND = (3_000_000 + 128_000) / 8;
 
 /** Running time of the finished video: the merged stretches plus the title card. */
-export function reelSeconds(clips: { start: number; end: number; label: string }[]): number {
+export function reelSeconds(clips: { start: number; end: number; label: string; v?: string }[]): number {
   return Math.round(TITLE_CARD_SECONDS + reelSegments(clips).reduce((n, s) => n + (s.end - s.start), 0));
 }
 

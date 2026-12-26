@@ -20,7 +20,7 @@ export function ReelPlayer({ videoId, clips }: { videoId: string; clips: ReelCli
     at.current = i;
     setCurrent(i);
     setDone(false);
-    playerRef.current?.playClip(segments[i].start, segments[i].end);
+    playerRef.current?.playClip(segments[i].start, segments[i].end, segments[i].v);
   }
 
   function onEnded() {
@@ -50,14 +50,14 @@ export function ReelPlayer({ videoId, clips }: { videoId: string; clips: ReelCli
       {error && (
         <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-xs font-semibold text-danger">
           YouTube will not play this video here.{" "}
-          <a href={watchUrl(videoId, segments[0].start)} target="_blank" rel="noopener noreferrer" className="underline">
+          <a href={watchUrl(segments[0].v ?? videoId, segments[0].start)} target="_blank" rel="noopener noreferrer" className="underline">
             Open it on YouTube
           </a>
         </p>
       )}
       <ol className="space-y-1.5">
         {segments.map((s, i) => (
-          <li key={s.start}>
+          <li key={`${s.v ?? ""}${s.start}`}>
             <button
               type="button"
               onClick={() => run(i)}
@@ -66,7 +66,7 @@ export function ReelPlayer({ videoId, clips }: { videoId: string; clips: ReelCli
                 current === i ? "border-accent bg-accent/10" : "border-line bg-surface hover:border-accent",
               )}
             >
-              <span className="w-12 shrink-0 text-xs font-bold tabular-nums text-foreground-mute">{clock(s.start)}</span>
+              <span className="w-12 shrink-0 text-xs font-bold tabular-nums text-foreground-mute">{s.g ?? clock(s.start)}</span>
               <span className="min-w-0 flex-1 truncate text-sm font-bold text-foreground">{s.labels.join(" · ")}</span>
             </button>
           </li>

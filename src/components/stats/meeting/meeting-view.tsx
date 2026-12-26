@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { Card, Eyebrow } from "@/components/ui/card";
 import { derive, fix, pct } from "@/lib/stats/derive";
@@ -116,7 +117,7 @@ function Mini({ label, made, att, pctv }: { label: string; made: number; att: nu
   );
 }
 
-export function MeetingView({ input, initialPlayer, teamName }: { input: MeetingInput; initialPlayer: string | null; teamName: string }) {
+export function MeetingView({ input, initialPlayer, teamName, teamId }: { input: MeetingInput; initialPlayer: string | null; teamName: string; teamId: string }) {
   const [playerId, setPlayerId] = useState(() => (input.players.some((p) => p.id === initialPlayer) ? initialPlayer! : (input.players[0]?.id ?? "")));
   const [win, setWin] = useState<Window>("all");
   const [mode, setMode] = useState<Mode>("game");
@@ -183,6 +184,9 @@ export function MeetingView({ input, initialPlayer, teamName }: { input: Meeting
           Played {playedOf} games
           {small && line.gp > 0 ? " - a short stretch, so read the percentages with care" : ""}
         </p>
+        <Link href={`/teams/${teamId}/film/clips?player=${player.id}`} className="mt-2 inline-block text-xs font-bold uppercase tracking-[0.1em] text-accent underline">
+          Film clips
+        </Link>
       </header>
 
       {line.gp === 0 ? (
