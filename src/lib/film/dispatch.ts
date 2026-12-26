@@ -6,6 +6,8 @@ export const DISPATCH_NOT_READY =
   "The MP4 maker is not connected yet: add GITHUB_DISPATCH_TOKEN to the Vercel environment variables (see the setup notes), then try again.";
 
 export async function dispatchReelJob(reelId: string): Promise<{ error: string | null }> {
+  // GitHub's servers are blocked by YouTube, so reels wait as "queued" for the Mac worker (scripts/reel-mp4/local_run.py) unless this is switched on.
+  if (process.env.REEL_WORKER !== "github") return { error: null };
   const token = process.env.GITHUB_DISPATCH_TOKEN;
   if (!token) return { error: DISPATCH_NOT_READY };
   try {
