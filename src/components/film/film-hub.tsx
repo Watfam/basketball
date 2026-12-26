@@ -1,8 +1,6 @@
 "use client";
 
-import Link from "next/link";
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { saveFilmAction } from "@/app/actions/game-film";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
@@ -46,7 +44,6 @@ export function FilmHub({ teamId, games }: { teamId: string; games: HubGame[] })
 }
 
 function GameRow({ teamId, game }: { teamId: string; game: HubGame }) {
-  const router = useRouter();
   const [link, setLink] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
@@ -57,7 +54,9 @@ function GameRow({ teamId, game }: { teamId: string; game: HubGame }) {
     start(async () => {
       const res = await saveFilmAction(teamId, game.id, { video: link, anchors: [], marks: [] });
       if (res.error) setError(res.error);
-      else router.push(href);
+      // A full page load: the film page's YouTube player is blocked if it is reached by an in-app navigation (see next.config.ts).
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      else window.location.assign(href);
     });
   }
 
@@ -74,9 +73,9 @@ function GameRow({ teamId, game }: { teamId: string; game: HubGame }) {
         </div>
         <Chip state={game.state} percent={game.percent} />
         {game.state !== "none" && (
-          <Link href={href} className="inline-flex min-h-9 shrink-0 items-center rounded-full border border-line-strong px-3.5 text-xs font-extrabold uppercase tracking-[0.08em] text-foreground">
+          <a href={href} className="inline-flex min-h-9 shrink-0 items-center rounded-full border border-line-strong px-3.5 text-xs font-extrabold uppercase tracking-[0.08em] text-foreground">
             Open
-          </Link>
+          </a>
         )}
       </div>
       {game.state !== "none" && game.state !== "synced" && <p className="text-xs text-foreground-dim">{NEXT[game.state]}.</p>}

@@ -89,6 +89,12 @@ export const YtPlayer = forwardRef<
   }));
 
   useEffect(() => {
+    // Reached by an in-app link, this page still has the isolation of the page before it, which blocks YouTube (next.config.ts);
+    // a full reload brings the headers this page is meant to have.
+    if (window.crossOriginIsolated) {
+      window.location.reload();
+      return;
+    }
     let dead = false;
     const host = document.createElement("div");
     wrap.current?.appendChild(host);
