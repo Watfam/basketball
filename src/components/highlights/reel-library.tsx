@@ -170,7 +170,7 @@ export function ReelLibrary({ teamId, reels, games }: { teamId: string; reels: R
                   </div>
                   {playing === r.id && r.mp4.url && (
                     <div className="space-y-2">
-                      <video src={r.mp4.url} controls playsInline autoPlay preload="metadata" className="aspect-video w-full rounded-xl bg-black" />
+                      <video src={r.mp4.url} crossOrigin="anonymous" controls playsInline autoPlay preload="metadata" className="aspect-video w-full rounded-xl bg-black" />
                       <a href={r.mp4.url} download className="text-xs font-bold uppercase tracking-[0.1em] text-accent underline">
                         Save the file
                       </a>
