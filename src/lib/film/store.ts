@@ -21,7 +21,7 @@ const num = (v: unknown): v is number => typeof v === "number" && Number.isFinit
 /** Drops anything in stored JSON that is not the shape we wrote, so a bad row cannot break the page. */
 export function cleanAnchors(v: unknown): Anchor[] {
   if (!Array.isArray(v)) return [];
-  return v.filter((a) => a && num(a.sec) && num(a.at) && (a.n === null || num(a.n))).map((a) => ({ sec: a.sec, at: a.at, n: a.n ?? null }));
+  return v.filter((a) => a && num(a.sec) && num(a.at) && (a.n === null || num(a.n))).map((a) => (a.auto === true ? { sec: a.sec, at: a.at, n: a.n ?? null, auto: true } : { sec: a.sec, at: a.at, n: a.n ?? null }));
 }
 
 export function cleanMarks(v: unknown): Mark[] {
@@ -59,6 +59,69 @@ export async function saveFilm(hoops: HoopsDb, teamId: string, gameId: string, i
 export async function deleteFilm(hoops: HoopsDb, teamId: string, gameId: string): Promise<{ error: string | null }> {
   const { error } = await hoops.from("game_film").delete().eq("team_id", teamId).eq("game_id", gameId);
   return { error: error ? error.message : null };
+}
+
+export type SyncStatus = "none" | "queued" | "working" | "done" | "failed";
+
+export interface FilmSync {
+  status: SyncStatus;
+  error: string | null;
+  samples: { t: number; c: number }[];
+  finishedAt: string | null;
+}
+
+const SYNC_STATUSES: SyncStatus[] = ["none", "queued", "working", "done", "failed"];
+
+export const SYNC_NOT_READY = "Auto-sync needs a database update (migration 0047) that has not been run yet. Run it in the Supabase SQL editor and this fills in.";
+
+function cleanSamples(v: unknown): { t: number; c: number }[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((r) => r && num(r.t) && num(r.c)).map((r) => ({ t: r.t, c: r.c })).slice(0, 5000);
+}
+
+/** The scoreboard-reading job for a game's film. Null before migration 0047, so the page still works without it. */
+export async function loadSync(hoops: HoopsDb, teamId: string, gameId: string): Promise<FilmSync | null> {
+  const { data, error } = await hoops
+    .from("game_film")
+    .select("sync_status, sync_error, sync_samples, sync_finished_at")
+    .eq("team_id", teamId)
+    .eq("game_id", gameId)
+    .maybeSingle();
+  if (error || !data) return null;
+  const status = SYNC_STATUSES.includes(data.sync_status) ? (data.sync_status as SyncStatus) : "none";
+  return { status, error: data.sync_error ?? null, samples: cleanSamples(data.sync_samples), finishedAt: data.sync_finished_at ?? null };
+}
+
+export async function requestSync(hoops: HoopsDb, teamId: string, gameId: string): Promise<{ error: string | null }> {
+  const { data, error } = await hoops
+    .from("game_film")
+    .update({ sync_status: "queued", sync_error: null, sync_requested_at: new Date().toISOString() })
+    .eq("team_id", teamId)
+    .eq("game_id", gameId)
+    .select("id");
+  if (error) return { error: /sync_status|column/i.test(error.message) ? SYNC_NOT_READY : error.message };
+  if (!data || data.length === 0) return { error: "Link the video first." };
+  return { error: null };
+}
+
+export interface FilmSummary {
+  gameId: string;
+  videoId: string;
+  anchors: Anchor[];
+  marks: Mark[];
+}
+
+/** Every game of the team that has a video linked. */
+export async function listFilms(hoops: HoopsDb, teamId: string): Promise<{ films: FilmSummary[]; notReady: boolean; error: string | null }> {
+  const { data, error } = await hoops.from("game_film").select("game_id, video_id, anchors, marks").eq("team_id", teamId);
+  if (error) return MISSING.test(error.message) ? { films: [], notReady: true, error: null } : { films: [], notReady: false, error: error.message };
+  const films = (data ?? []).map((r: { game_id: string; video_id: string; anchors: unknown; marks: unknown }) => ({
+    gameId: r.game_id,
+    videoId: r.video_id,
+    anchors: cleanAnchors(r.anchors),
+    marks: cleanMarks(r.marks),
+  }));
+  return { films, notReady: false, error: null };
 }
 
 export interface ReelClip {

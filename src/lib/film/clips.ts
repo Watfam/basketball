@@ -14,6 +14,8 @@ export interface Anchor {
   at: number;
   /** The play-by-play event it was confirmed against; null for the tip-off anchor. */
   n: number | null;
+  /** Lined up by reading the scoreboard in the video, not confirmed by a person. */
+  auto?: boolean;
 }
 
 /** A clip the coach marked by hand, for something the play-by-play does not have. */

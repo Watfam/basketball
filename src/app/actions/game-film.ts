@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { fullness, mb, REEL_CAP_BYTES, usedBytes } from "@/lib/film/storage";
 import type { Anchor, Mark } from "@/lib/film/clips";
 import { dispatchReelJob } from "@/lib/film/dispatch";
-import { deleteFilm, getReel, listReels, saveFilm, saveReel, setReelMp4, type Reel, type ReelMp4 } from "@/lib/film/store";
+import { deleteFilm, getReel, listReels, loadSync, requestSync, saveFilm, saveReel, setReelMp4, type FilmSync, type Reel, type ReelMp4 } from "@/lib/film/store";
 
 export async function saveFilmAction(
   teamId: string,
@@ -71,4 +71,19 @@ export async function reelMp4StatusAction(reelId: string): Promise<ReelMp4 | nul
   if (!user) return null;
   const reel = await getReel(supabase.schema("hoops"), reelId);
   return reel ? reel.mp4 : null;
+}
+
+/** Asks the Mac worker to read the scoreboard clock out of this game's video. */
+export async function requestSyncAction(teamId: string, gameId: string): Promise<{ error: string | null }> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Not signed in." };
+  return requestSync(supabase.schema("hoops"), teamId, gameId);
+}
+
+export async function syncStatusAction(teamId: string, gameId: string): Promise<FilmSync | null> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return null;
+  return loadSync(supabase.schema("hoops"), teamId, gameId);
 }

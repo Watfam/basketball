@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { makeReelMp4Action, reelMp4StatusAction, removeFilmAction, saveFilmAction, shareReelAction } from "@/app/actions/game-film";
+import { useRouter } from "next/navigation";
+import { makeReelMp4Action, reelMp4StatusAction, removeFilmAction, requestSyncAction, saveFilmAction, shareReelAction } from "@/app/actions/game-film";
+import { applyAutoAnchors } from "@/lib/film/autosync";
 import { Button, buttonClass } from "@/components/ui/button";
 import { ConfirmDelete } from "@/components/ui/confirm-delete";
 import { cardClass, Eyebrow } from "@/components/ui/card";
 import { cx } from "@/components/ui/cx";
 import { Input, Select } from "@/components/ui/field";
 import { applyPace, buildClips, checkReason, clock, dropAnchor, highlightsText, fitCheck, importAnchors, MOMENT_KINDS, nextToCheck, PACES, placeMoment, PRE_ROLL, reach, reelSegments, setAnchor, watchUrl, youtubeId, type Anchor, type Clip, type Mark, type Moment, type MomentKind, type Pace } from "@/lib/film/clips";
-import type { ReelMp4 } from "@/lib/film/store";
+import type { ReelMp4, SyncStatus } from "@/lib/film/store";
 import { YtPlayer, type FilmPlayer } from "./yt-player";
 
 export interface FilmPlayerInfo {
@@ -25,6 +27,9 @@ interface Props {
   moments: Moment[];
   initial: { videoId: string; anchors: Anchor[]; marks: Mark[] } | null;
   notReady: string | null;
+  sync: { status: SyncStatus; error: string | null; finishedAt: string | null; readings: number } | null;
+  hasLog: boolean;
+  proposal: { anchors: Anchor[]; kept: number; given: number; placed: number; total: number } | { error: string } | null;
 }
 
 const chip = (on: boolean) =>
@@ -33,7 +38,8 @@ const chip = (on: boolean) =>
     on ? "border-accent bg-accent text-on-accent" : "border-line-strong bg-surface text-foreground-dim hover:border-accent",
   );
 
-export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, notReady }: Props) {
+export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, notReady, sync, hasLog, proposal }: Props) {
+  const router = useRouter();
   const [videoId, setVideoId] = useState(initial?.videoId ?? null);
   const [anchors, setAnchors] = useState<Anchor[]>(initial?.anchors ?? []);
   const [marks, setMarks] = useState<Mark[]>(initial?.marks ?? []);
@@ -152,6 +158,38 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
       text: `Lined up ${res.used} play${res.used === 1 ? "" : "s"}${res.replaced ? `, replacing ${res.replaced} you had already pinned` : ""}${res.unmatched ? `. ${res.unmatched} did not match a play in this game and were skipped` : ""}.`,
     });
     setTab("clips");
+  }
+
+  const syncing = sync?.status === "queued" || sync?.status === "working";
+  useEffect(() => {
+    if (!syncing) return;
+    const t = setInterval(() => router.refresh(), 8000);
+    return () => clearInterval(t);
+  }, [syncing, router]);
+
+  const [syncMsg, setSyncMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const autoCount = anchors.filter((a) => a.auto).length;
+
+  function askSync() {
+    setSyncMsg(null);
+    startBusy(async () => {
+      const res = await requestSyncAction(teamId, gameId);
+      if (res.error) setSyncMsg({ ok: false, text: res.error });
+      else router.refresh();
+    });
+  }
+
+  function applySync() {
+    if (!proposal || "error" in proposal) return;
+    const next = applyAutoAnchors(anchors, proposal.anchors);
+    persist(next, marks);
+    setSyncMsg({ ok: true, text: `Lined up ${proposal.anchors.length} play${proposal.anchors.length === 1 ? "" : "s"} from the scoreboard. Check a few; anything you pin yourself replaces it.` });
+    setTab("clips");
+  }
+
+  function clearAuto() {
+    persist(anchors.filter((a) => !a.auto), marks);
+    setSyncMsg({ ok: true, text: "Removed the plays lined up automatically. The ones you pinned stay." });
   }
 
   function jumpTo(at: number) {
@@ -470,6 +508,53 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
             )}
           </div>
 
+          {moments.length > 0 && videoId && (
+            <div className={cx(cardClass, "space-y-2.5 p-4")}>
+              <Eyebrow>Auto-sync</Eyebrow>
+              {!hasLog || !sync ? (
+                <p className="text-xs text-foreground-dim">Needs the game&apos;s stats and a saved video, and the database update for syncing.</p>
+              ) : (
+                <>
+                  <p className="text-xs text-foreground-dim">
+                    Your Mac reads the scoreboard clock in the video and lines the plays up for you. You confirm; anything you pin yourself always wins.
+                  </p>
+                  {syncing && (
+                    <p role="status" className="text-xs font-semibold text-accent">
+                      Waiting for your Mac to read the video. On the Mac run: python3 scripts/reel-mp4/local_run.py
+                    </p>
+                  )}
+                  {sync.status === "failed" && <p role="alert" className="text-xs font-semibold text-danger">That did not finish. {sync.error ?? ""}</p>}
+                  {sync.status === "done" && proposal && "error" in proposal && <p role="alert" className="text-xs font-semibold text-danger">{proposal.error}</p>}
+                  {sync.status === "done" && proposal && !("error" in proposal) && (
+                    <p className="text-xs text-foreground">
+                      Read the clock {proposal.kept} times and lined up {proposal.placed} of {proposal.total} plays. The rest (the last minute of each period, mostly) need a tap.
+                    </p>
+                  )}
+                  {syncMsg && (
+                    <p role={syncMsg.ok ? "status" : "alert"} className={cx("text-xs font-semibold", syncMsg.ok ? "text-[var(--data-positive)]" : "text-danger")}>
+                      {syncMsg.text}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {sync.status === "done" && proposal && !("error" in proposal) && proposal.anchors.length > 0 && (
+                      <Button size="sm" onClick={applySync}>
+                        Apply to {proposal.anchors.length} plays
+                      </Button>
+                    )}
+                    <Button size="sm" variant="secondary" disabled={busy || syncing} onClick={askSync}>
+                      {sync.status === "done" || sync.status === "failed" ? "Read again" : "Read the scoreboard"}
+                    </Button>
+                    {autoCount > 0 && (
+                      <Button size="sm" variant="ghost" onClick={clearAuto}>
+                        Clear {autoCount} automatic
+                      </Button>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
           {moments.length > 0 && (
             <details className={cx(cardClass, "p-4")}>
               <summary className="cursor-pointer text-xs font-extrabold uppercase tracking-[0.1em] text-foreground-dim">Import timings</summary>
@@ -531,7 +616,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
                           <span className="block truncate text-xs text-foreground-dim">{describe(m, byId)}</span>
                         </span>
                         <span className={cx("shrink-0 text-xs font-bold tabular-nums", mine ? "text-[var(--data-positive)]" : "text-foreground-mute")}>
-                          {mine ? `✓ ${clock(mine.at)}` : est !== null ? `~${clock(est)}` : ""}
+                          {mine ? `${mine.auto ? "auto" : "✓"} ${clock(mine.at)}` : est !== null ? `~${clock(est)}` : ""}
                         </span>
                       </button>
                       {open && (

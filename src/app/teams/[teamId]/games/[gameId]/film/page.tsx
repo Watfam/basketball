@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { FilmRoom } from "@/components/film/film-room";
 import { PageHeader } from "@/components/ui/page-header";
 import { highlightMoments } from "@/lib/film/clips";
-import { FILM_NOT_READY, loadFilm } from "@/lib/film/store";
+import { syncFromClock } from "@/lib/film/autosync";
+import { FILM_NOT_READY, loadFilm, loadSync } from "@/lib/film/store";
 import { loadTeamStats } from "@/lib/stats/load";
 import { createClient } from "@/lib/supabase/server";
 
@@ -21,6 +22,14 @@ export default async function GameFilmPage({ params }: { params: Promise<{ teamI
     if (sameDay.length === 1) log = sameDay[0].log;
   }
   const filmLoad = await loadFilm(hoops, teamId, gameId);
+  const sync = filmLoad.status === "ok" && filmLoad.film ? await loadSync(hoops, teamId, gameId) : null;
+  const proposal =
+    sync && sync.status === "done" && log
+      ? (() => {
+          const res = syncFromClock(sync.samples, log, highlightMoments(log), filmLoad.status === "ok" && filmLoad.film ? filmLoad.film.anchors : []);
+          return "error" in res ? res : { anchors: res.anchors, kept: res.kept, given: res.given, placed: res.placed, total: res.total };
+        })()
+      : null;
 
   const where = game.location === "away" ? "at" : "vs";
   const gameName = `${where} ${game.opponent}`;
@@ -33,8 +42,8 @@ export default async function GameFilmPage({ params }: { params: Promise<{ teamI
         <div className="mb-4">
           <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-accent">Game film · {date}</p>
           <h1 className="font-display mt-1.5 text-3xl uppercase leading-none tracking-wide text-foreground">{gameName}</h1>
-          <Link href={`/teams/${teamId}/highlights`} className="mt-2 inline-block text-xs font-bold uppercase tracking-[0.1em] text-accent underline">
-            Saved reels and storage
+          <Link href={`/teams/${teamId}/film`} className="mt-2 inline-block text-xs font-bold uppercase tracking-[0.1em] text-accent underline">
+            All game film
           </Link>
         </div>
         <FilmRoom
@@ -44,6 +53,9 @@ export default async function GameFilmPage({ params }: { params: Promise<{ teamI
           players={log ? log.players.map((p) => ({ id: p.id, jersey: p.jersey, name: p.name })) : []}
           moments={log ? highlightMoments(log) : []}
           initial={filmLoad.status === "ok" ? filmLoad.film : null}
+          sync={sync ? { status: sync.status, error: sync.error, finishedAt: sync.finishedAt, readings: sync.samples.length } : null}
+          hasLog={log !== null}
+          proposal={proposal}
           notReady={filmLoad.status === "not-ready" ? FILM_NOT_READY : filmLoad.status === "error" ? filmLoad.message : null}
         />
       </main>

@@ -2,16 +2,19 @@
 """Cuts waiting highlight reels on this Mac instead of GitHub, where YouTube does not block the download.
 
   python3 scripts/reel-mp4/local_run.py setup   # once: stores the Supabase secret key in the macOS Keychain
-  python3 scripts/reel-mp4/local_run.py         # makes every reel that is queued or failed
+  python3 scripts/reel-mp4/local_run.py         # makes every reel that is queued or failed, and reads the scoreboard for every game film waiting to be synced
 
 Needs ffmpeg (brew install ffmpeg). It keeps its own current yt-dlp in ~/.hardwood-reel.
 """
 import getpass
 import json
 import os
+import datetime
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.request
 
 HOME = os.path.expanduser("~/.hardwood-reel")
@@ -46,15 +49,69 @@ def ensure_ytdlp():
     if not os.path.exists(exe):
         os.makedirs(HOME, exist_ok=True)
         subprocess.run([sys.executable, "-m", "venv", VENV], check=True)
-    subprocess.run([os.path.join(VENV, "bin", "pip"), "install", "-q", "-U", "yt-dlp[default]"], check=True)
+    subprocess.run([os.path.join(VENV, "bin", "pip"), "install", "-q", "-U", "yt-dlp[default]", "numpy", "pillow"], check=True)
+
+
+def rest(url, key, path, body=None, method=None):
+    h = {"apikey": key, "Accept-Profile": "hoops", "Content-Profile": "hoops"}
+    if not key.startswith("sb_"):
+        h["Authorization"] = f"Bearer {key}"
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode()
+        h["Content-Type"] = "application/json"
+        h["Prefer"] = "return=minimal"
+    req = urllib.request.Request(f"{url}/rest/v1/{path}", data=data, headers=h, method=method or ("PATCH" if data else "GET"))
+    with urllib.request.urlopen(req, timeout=120) as r:
+        text = r.read().decode()
+    return json.loads(text) if text.strip() else None
 
 
 def waiting(url, key):
-    h = {"apikey": key, "Accept-Profile": "hoops"}
-    if not key.startswith("sb_"):
-        h["Authorization"] = f"Bearer {key}"
-    req = urllib.request.Request(f"{url}/rest/v1/film_reels?select=id,title,mp4_status&mp4_status=in.(queued,failed)&order=created_at.asc", headers=h)
-    return json.load(urllib.request.urlopen(req, timeout=60))
+    return rest(url, key, "film_reels?select=id,title,mp4_status&mp4_status=in.(queued,failed)&order=created_at.asc")
+
+
+def sync_waiting(url, key):
+    try:
+        return rest(url, key, "game_film?select=id,video_id&sync_status=eq.queued&order=sync_requested_at.asc")
+    except Exception:
+        return []  # migration 0047 not run yet
+
+
+def sync_one(url, key, job, env):
+    """Downloads the game video small, reads the scoreboard clock, and stores the readings."""
+    where = f"game_film?id=eq.{job['id']}"
+    rest(url, key, where, {"sync_status": "working", "sync_error": None})
+    tmp = tempfile.mkdtemp(prefix="hardwood-sync-")
+    try:
+        video = os.path.join(tmp, "game.mp4")
+        err = ""
+        for client in (None, "android_vr", "web_safari", "mweb"):
+            extra = ["--extractor-args", f"youtube:player_client={client}"] if client else []
+            p = subprocess.run(
+                [os.path.join(VENV, "bin", "yt-dlp"), "-q", "--no-warnings", *extra, "-f", "bv*[height<=720][ext=mp4]/bv*[height<=720]/b[height<=720]", "--merge-output-format", "mp4",
+                 "-o", video, f"https://www.youtube.com/watch?v={job['video_id']}"],
+                capture_output=True, text=True,
+            )
+            err = (p.stderr or "").strip().splitlines()[-1:] or ["?"]
+            if os.path.exists(video):
+                break
+        if not os.path.exists(video):
+            raise RuntimeError(f"Could not download the video: {err[0][:300]}")
+        out = os.path.join(tmp, "readings.json")
+        done = subprocess.run([os.path.join(VENV, "bin", "python"), os.path.join(ROOT, "scripts/film-sync/read_clock.py"), video, out], env=env, capture_output=True, text=True)
+        if done.returncode != 0 or not os.path.exists(out):
+            raise RuntimeError("Could not read the video: " + (done.stderr or done.stdout)[-300:])
+        readings = json.load(open(out))["readings"]
+        if len(readings) < 10:
+            raise RuntimeError("The scoreboard clock could not be read in this video (is the scoreboard in the picture?).")
+        rest(url, key, where, {"sync_status": "done", "sync_samples": readings, "sync_finished_at": datetime.datetime.now(datetime.timezone.utc).isoformat()})
+        print(f"  read the clock {len(readings)} times")
+    except Exception as e:  # noqa: BLE001
+        rest(url, key, where, {"sync_status": "failed", "sync_error": str(e)[:400], "sync_finished_at": datetime.datetime.now(datetime.timezone.utc).isoformat()})
+        print("  failed:", e)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def main():
@@ -68,9 +125,13 @@ def main():
     url = supabase_url()
     ensure_ytdlp()
     reels = waiting(url, key)
-    if not reels:
-        return print("No reels waiting.")
+    jobs = sync_waiting(url, key)
+    if not reels and not jobs:
+        return print("Nothing waiting.")
     env = {**os.environ, "SUPABASE_URL": url, "SUPABASE_SERVICE_ROLE_KEY": key, "PATH": os.path.join(VENV, "bin") + os.pathsep + os.environ["PATH"]}
+    for j in jobs:
+        print(f"Reading the scoreboard for film {j['id']} ...", flush=True)
+        sync_one(url, key, j, env)
     for r in reels:
         print(f"Making {r['title']} ({r['id']}) ...", flush=True)
         done = subprocess.run([sys.executable, os.path.join(ROOT, "scripts/reel-mp4/make_reel.py")], env={**env, "REEL_ID": r["id"]})
