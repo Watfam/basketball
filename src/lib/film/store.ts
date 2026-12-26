@@ -2,6 +2,7 @@
 
 import type { Anchor, Mark } from "./clips";
 import { youtubeId } from "./clips";
+import { cleanResults, cleanTags, cleanWindows, type Guess, type Tag, type TagWindow } from "./tags";
 
 export type HoopsDb = { from: (table: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -100,6 +101,59 @@ export async function requestSync(hoops: HoopsDb, teamId: string, gameId: string
     .eq("game_id", gameId)
     .select("id");
   if (error) return { error: /sync_status|column/i.test(error.message) ? SYNC_NOT_READY : error.message };
+  if (!data || data.length === 0) return { error: "Link the video first." };
+  return { error: null };
+}
+
+export type TagStatus = SyncStatus;
+
+export interface FilmTags {
+  /** What the coach has saved. */
+  tags: Tag[];
+  /** The worker's guesses, one per shot it could read. */
+  results: (Guess & { n: number })[];
+  status: TagStatus;
+  error: string | null;
+  finishedAt: string | null;
+}
+
+export const TAGS_NOT_READY = "Shot breakdown needs a database update (migration 0048) that has not been run yet. Run it in the Supabase SQL editor and this fills in.";
+
+/** The shot tags for a game's film. Null before migration 0048, so the page still works without it. */
+export async function loadTags(hoops: HoopsDb, teamId: string, gameId: string): Promise<FilmTags | null> {
+  const { data, error } = await hoops
+    .from("game_film")
+    .select("tags, tag_status, tag_error, tag_results, tag_finished_at")
+    .eq("team_id", teamId)
+    .eq("game_id", gameId)
+    .maybeSingle();
+  if (error || !data) return null;
+  const status = SYNC_STATUSES.includes(data.tag_status) ? (data.tag_status as TagStatus) : "none";
+  return { tags: cleanTags(data.tags), results: cleanResults(data.tag_results), status, error: data.tag_error ?? null, finishedAt: data.tag_finished_at ?? null };
+}
+
+export async function saveTags(hoops: HoopsDb, teamId: string, gameId: string, tags: Tag[]): Promise<{ error: string | null }> {
+  const { data, error } = await hoops
+    .from("game_film")
+    .update({ tags: cleanTags(tags).slice(0, 600), updated_at: new Date().toISOString() })
+    .eq("team_id", teamId)
+    .eq("game_id", gameId)
+    .select("id");
+  if (error) return { error: /tags|column/i.test(error.message) ? TAGS_NOT_READY : error.message };
+  if (!data || data.length === 0) return { error: "Link the video first." };
+  return { error: null };
+}
+
+export async function requestTags(hoops: HoopsDb, teamId: string, gameId: string, windows: TagWindow[]): Promise<{ error: string | null }> {
+  const clean = cleanWindows(windows);
+  if (clean.length === 0) return { error: "There are no shots lined up with the video yet. Line up a few plays first." };
+  const { data, error } = await hoops
+    .from("game_film")
+    .update({ tag_status: "queued", tag_error: null, tag_request: clean, tag_requested_at: new Date().toISOString() })
+    .eq("team_id", teamId)
+    .eq("game_id", gameId)
+    .select("id");
+  if (error) return { error: /tag_|column/i.test(error.message) ? TAGS_NOT_READY : error.message };
   if (!data || data.length === 0) return { error: "Link the video first." };
   return { error: null };
 }

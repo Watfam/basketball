@@ -4,13 +4,15 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { makeReelMp4Action, reelMp4StatusAction, removeFilmAction, requestSyncAction, saveFilmAction, shareReelAction } from "@/app/actions/game-film";
 import { applyAutoAnchors } from "@/lib/film/autosync";
+import { Breakdown } from "./breakdown";
+import type { Guess, Tag } from "@/lib/film/tags";
 import { Button, buttonClass } from "@/components/ui/button";
 import { ConfirmDelete } from "@/components/ui/confirm-delete";
 import { cardClass, Eyebrow } from "@/components/ui/card";
 import { cx } from "@/components/ui/cx";
 import { Input, Select } from "@/components/ui/field";
-import { applyPace, buildClips, checkReason, clock, dropAnchor, highlightsText, fitCheck, importAnchors, MOMENT_KINDS, nextToCheck, PACES, placeMoment, PRE_ROLL, reach, reelSegments, setAnchor, watchUrl, youtubeId, type Anchor, type Clip, type Mark, type Moment, type MomentKind, type Pace } from "@/lib/film/clips";
-import type { ReelMp4, SyncStatus } from "@/lib/film/store";
+import { applyPace, buildClips, checkReason, clock, dropAnchor, highlightsText, fitCheck, importAnchors, MOMENT_KINDS, nextToCheck, PACES, placeMoment, PRE_ROLL, reach, reelSegments, setAnchor, watchUrl, youtubeId, type Anchor, type Clip, type Mark, type Moment, type MomentKind, type Pace, type ShotMoment } from "@/lib/film/clips";
+import type { ReelMp4, SyncStatus, TagStatus } from "@/lib/film/store";
 import { YtPlayer, type FilmPlayer } from "./yt-player";
 
 export interface FilmPlayerInfo {
@@ -30,6 +32,9 @@ interface Props {
   sync: { status: SyncStatus; error: string | null; finishedAt: string | null; readings: number } | null;
   hasLog: boolean;
   proposal: { anchors: Anchor[]; kept: number; given: number; placed: number; total: number } | { error: string } | null;
+  shots: ShotMoment[];
+  /** The saved shot tags and the worker's guesses; null before migration 0048. */
+  breakdown: { tags: Tag[]; results: (Guess & { n: number })[]; status: TagStatus; error: string | null; finishedAt: string | null } | null;
 }
 
 const chip = (on: boolean) =>
@@ -38,12 +43,12 @@ const chip = (on: boolean) =>
     on ? "border-accent bg-accent text-on-accent" : "border-line-strong bg-surface text-foreground-dim hover:border-accent",
   );
 
-export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, notReady, sync, hasLog, proposal }: Props) {
+export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, notReady, sync, hasLog, proposal, shots, breakdown }: Props) {
   const router = useRouter();
   const [videoId, setVideoId] = useState(initial?.videoId ?? null);
   const [anchors, setAnchors] = useState<Anchor[]>(initial?.anchors ?? []);
   const [marks, setMarks] = useState<Mark[]>(initial?.marks ?? []);
-  const [tab, setTab] = useState<"sync" | "clips">(initial && initial.anchors.length ? "clips" : "sync");
+  const [tab, setTab] = useState<"sync" | "clips" | "breakdown">(initial && initial.anchors.length ? "clips" : "sync");
   const [who, setWho] = useState<string>("all");
   const [pace, setPace] = useState<Pace>("tight");
   const [kinds, setKinds] = useState<MomentKind[]>(MOMENT_KINDS.map((k) => k.kind));
@@ -401,6 +406,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
           [
             ["sync", "Line it up"],
             ["clips", "Highlights"],
+            ["breakdown", "Breakdown"],
           ] as const
         ).map(([k, label]) => (
           <button
@@ -419,7 +425,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
         ))}
       </div>
 
-      {moments.length > 0 && (
+      {moments.length > 0 && tab !== "breakdown" && (
         <div className="space-y-2">
           <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
             {MOMENT_KINDS.map((k) => (
@@ -431,7 +437,23 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
         </div>
       )}
 
-      {tab === "sync" ? (
+      {tab === "breakdown" ? (
+        <Breakdown
+          teamId={teamId}
+          gameId={gameId}
+          shots={shots}
+          moments={moments}
+          anchors={anchors}
+          players={players}
+          stored={breakdown?.tags ?? []}
+          results={breakdown?.results ?? []}
+          status={breakdown?.status ?? "none"}
+          error={breakdown?.error ?? null}
+          finishedAt={breakdown?.finishedAt ?? null}
+          notReady={breakdown === null}
+          onPlay={playClip}
+        />
+      ) : tab === "sync" ? (
         <section className="space-y-3">
           <div className={cx(cardClass, "space-y-2 p-4")}>
             {moments.length === 0 ? (

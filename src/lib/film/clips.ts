@@ -180,6 +180,42 @@ export function highlightMoments(log: GameLog): Moment[] {
   return out.sort((a, b) => a.sec - b.sec || a.n - b.n);
 }
 
+/** One of our field-goal attempts, made or missed, placed on the same play clock as the highlight moments. */
+export interface ShotMoment extends Moment {
+  made: boolean;
+  three: boolean;
+  /** Where it was taken, feet in the half-court frame; null when the stat sheet has no spot for it. */
+  x: number | null;
+  y: number | null;
+}
+
+/** Every shot our players took, in game order. Each carries the same `n` the stat log gave it, so a made one lines up with its highlight anchor. */
+export function shotMoments(log: GameLog): ShotMoment[] {
+  const tl = buildTimeline(log);
+  const pc = playClock(log);
+  const out: ShotMoment[] = [];
+  log.events.forEach((e, i) => {
+    if (e.s !== 0 || !e.p || (e.k !== "fg2" && e.k !== "fg3")) return;
+    const made = !!e.m;
+    out.push({
+      n: e.n,
+      kind: e.k === "fg3" ? "three" : "bucket",
+      playerId: e.p,
+      sec: pc.secs[i],
+      seg: pc.segs[i],
+      rate: pc.wall ? 1 : CLOCK_RATE,
+      when: secLabel(tl, tl.secs[i]).replace(/^Tip-off$/, "Q1"),
+      label: `${e.k === "fg3" ? "Three" : "Two"} ${made ? "made" : "missed"}`,
+      withId: null,
+      made,
+      three: e.k === "fg3",
+      x: e.x ?? null,
+      y: e.y ?? null,
+    });
+  });
+  return out.sort((a, b) => a.sec - b.sec || a.n - b.n);
+}
+
 interface Placed {
   sec: number;
   seg: number;
