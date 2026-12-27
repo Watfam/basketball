@@ -34,6 +34,7 @@ test("moments are only our highlight plays, in game order, and match the box sco
   assert.equal(count("steal"), mine.filter((e) => e.k === "stl").length);
   assert.equal(count("block"), mine.filter((e) => e.k === "blk").length);
   assert.equal(count("bucket") + count("putback"), mine.filter((e) => e.k === "fg2" && e.m).length);
+  assert.equal(count("freethrow"), mine.filter((e) => e.k === "ft" && e.m).length);
   assert.ok(ms.some((m) => m.withId), "some buckets know who assisted");
   for (const m of ms.filter((x) => x.withId)) assert.notEqual(m.withId, m.playerId);
 });

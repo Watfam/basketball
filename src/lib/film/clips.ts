@@ -28,7 +28,7 @@ export interface Mark {
   label: string;
 }
 
-export type MomentKind = "three" | "bucket" | "assist" | "steal" | "block" | "putback";
+export type MomentKind = "three" | "bucket" | "assist" | "steal" | "block" | "putback" | "freethrow";
 
 export interface Moment {
   /** The play-by-play event number. */
@@ -55,6 +55,7 @@ export const MOMENT_KINDS: { kind: MomentKind; label: string }[] = [
   { kind: "steal", label: "Steals" },
   { kind: "block", label: "Blocks" },
   { kind: "putback", label: "Putbacks" },
+  { kind: "freethrow", label: "Free throws" },
 ];
 
 /** Seconds of lead-in and tail around the moment when a clip plays. */
@@ -155,6 +156,7 @@ export function highlightMoments(log: GameLog): Moment[] {
     if (e.s !== 0 || !e.p) return;
     let kind: MomentKind | null = null;
     if ((e.k === "fg3" || e.k === "fg2") && e.m) kind = e.k === "fg3" ? "three" : "bucket";
+    else if (e.k === "ft" && e.m) kind = "freethrow";
     else if (e.k === "ast") kind = "assist";
     else if (e.k === "stl") kind = "steal";
     else if (e.k === "blk") kind = "block";
