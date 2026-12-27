@@ -191,14 +191,14 @@ export function Breakdown({ teamId, gameId, shots, shotClock, moments, anchors, 
   return (
     <section className="space-y-3">
       <div className={cx(cardClass, "space-y-3 p-4")}>
-        <div className="flex items-end justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
           <div>
             <Eyebrow>Shot by shot</Eyebrow>
             <p className="text-sm text-foreground-dim">
-              {shots.length} shots, {made} made · {tagged} tagged · {acc.open} to check
+              {shots.length} shots, {made} made · {tagged} tagged{acc.open > 0 ? ` · ${acc.open} to check` : ""}
             </p>
           </div>
-          <Button size="sm" disabled={busy || running || placedCount === 0} onClick={askForTags}>
+          <Button size="sm" variant="secondary" className="shrink-0 whitespace-nowrap" disabled={busy || running || placedCount === 0} onClick={askForTags}>
             {running ? "Working…" : busy ? "Sending…" : status === "done" ? "Tag again" : "Ask for tags"}
           </Button>
         </div>
@@ -219,61 +219,8 @@ export function Breakdown({ teamId, gameId, shots, shotClock, moments, anchors, 
             {ask.text}
           </p>
         )}
-        <Meter acc={acc} />
+        {tags.some((t) => t.ai) && <Meter acc={acc} />}
       </div>
-
-      <div className="space-y-2">
-        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
-          {(
-            [
-              ["all", "All shots"],
-              ["check", "To check"],
-              ["made", "Made"],
-              ["missed", "Missed"],
-            ] as [Shown, string][]
-          ).map(([k, label]) => (
-            <button key={k} type="button" className={chip(shown === k)} aria-pressed={shown === k} onClick={() => setShown(k)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        {defs.length > 0 && (
-          <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
-            <button type="button" className={chip(defFilter === null)} aria-pressed={defFilter === null} onClick={() => setDefFilter(null)}>
-              Any defense
-            </button>
-            {defs.map((d) => (
-              <button key={d.label} type="button" className={chip(defFilter === d.label)} aria-pressed={defFilter === d.label} onClick={() => setDefFilter(defFilter === d.label ? null : d.label)}>
-                {d.label} · {d.made}/{d.att}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <svg viewBox={`-1 -1 52 ${VISIBLE + 2}`} className="block w-full select-none rounded-xl bg-raised" role="img" aria-label={`Shot map, ${visible.length} shots`}>
-        <CourtLines />
-        {shots.map((s) => {
-          if (s.x === null || s.y === null) return null;
-          const on = visible.some((v) => v.n === s.n);
-          const sel = shot?.n === s.n;
-          const t = tagOf.get(s.n);
-          return (
-            <g key={s.n} opacity={on ? 1 : 0.18} onClick={() => on && pick(s.n)} style={{ cursor: on ? "pointer" : "default" }}>
-              <circle cx={s.x} cy={s.y} r={2.2} fill="transparent" />
-              {sel && <circle cx={s.x} cy={s.y} r={2} fill="none" style={{ stroke: "var(--accent)" }} strokeWidth={0.5} />}
-              {s.made ? (
-                <circle cx={s.x} cy={s.y} r={1} style={{ fill: "var(--data-positive)", stroke: "var(--surface)" }} strokeWidth={0.2} />
-              ) : (
-                <path d={`M${s.x - 0.8},${s.y - 0.8}l1.6,1.6m0,-1.6l-1.6,1.6`} style={{ stroke: "var(--danger)" }} strokeWidth={0.5} strokeLinecap="round" />
-              )}
-              {t && !t.reviewed && <circle cx={s.x + 1.2} cy={s.y - 1.2} r={0.45} style={{ fill: "var(--accent)" }} />}
-              <title>{`${who(s.playerId)} · ${s.when} · ${s.label}`}</title>
-            </g>
-          );
-        })}
-      </svg>
-      <p className="text-xs text-foreground-mute">Green dots are makes, red crosses are misses. A small orange dot means the AI has guessed and you have not checked it.</p>
 
       {shot ? (
         <div className={cx(cardClass, "space-y-3 p-4")}>
@@ -309,11 +256,66 @@ export function Breakdown({ teamId, gameId, shots, shotClock, moments, anchors, 
           {tag && tag.reviewed && <p className="text-xs font-bold text-[var(--data-positive)]">{verdict(tag) === "right" ? "You confirmed the AI's guess." : verdict(tag) === "fixed" ? "You fixed the AI's guess." : "Tagged by you."}</p>}
 
           <Pick label="What was the action" options={ACTIONS.map((a) => ({ id: a }))} value={tag?.action ?? null} ai={tag?.ai?.action ?? null} onPick={(v) => change(editTag(base(shot), "action", v))} />
-          <Pick label="What defense was it against (you call this one)" options={DEFENSES.map((d) => ({ id: d.id }))} value={tag?.defense ?? null} ai={null} onPick={(v) => change(editTag(base(shot), "defense", v))} />
+          <Pick label="What defense was it against" options={DEFENSES.map((d) => ({ id: d.id }))} value={tag?.defense ?? null} ai={null} onPick={(v) => change(editTag(base(shot), "defense", v))} />
         </div>
       ) : (
         <p className="rounded-xl border border-line bg-surface p-4 text-center text-sm text-foreground-mute">No shots match those filters.</p>
       )}
+
+      <div className={cx(cardClass, "space-y-3 p-4")}>
+      <div className="space-y-2">
+        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
+          {(
+            [
+              ["all", "All shots"],
+              ...(tags.some((t) => t.ai) ? ([["check", "To check"]] as [Shown, string][]) : []),
+              ["made", "Made"],
+              ["missed", "Missed"],
+            ] as [Shown, string][]
+          ).map(([k, label]) => (
+            <button key={k} type="button" className={chip(shown === k)} aria-pressed={shown === k} onClick={() => setShown(k)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {defs.length > 0 && (
+          <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
+            <button type="button" className={chip(defFilter === null)} aria-pressed={defFilter === null} onClick={() => setDefFilter(null)}>
+              Any defense
+            </button>
+            {defs.map((d) => (
+              <button key={d.label} type="button" className={chip(defFilter === d.label)} aria-pressed={defFilter === d.label} onClick={() => setDefFilter(defFilter === d.label ? null : d.label)}>
+                {d.label} · {d.made}/{d.att}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <svg viewBox={`-1 -1 52 ${VISIBLE + 2}`} className="mx-auto block w-full max-w-sm select-none rounded-xl bg-raised" role="img" aria-label={`Shot map, ${visible.length} shots`}>
+        <CourtLines />
+        {shots.map((s) => {
+          if (s.x === null || s.y === null) return null;
+          const on = visible.some((v) => v.n === s.n);
+          const sel = shot?.n === s.n;
+          const t = tagOf.get(s.n);
+          return (
+            <g key={s.n} opacity={on ? 1 : 0.18} onClick={() => on && pick(s.n)} style={{ cursor: on ? "pointer" : "default" }}>
+              <circle cx={s.x} cy={s.y} r={2.2} fill="transparent" />
+              {sel && <circle cx={s.x} cy={s.y} r={2} fill="none" style={{ stroke: "var(--accent)" }} strokeWidth={0.5} />}
+              {s.made ? (
+                <circle cx={s.x} cy={s.y} r={1} style={{ fill: "var(--data-positive)", stroke: "var(--surface)" }} strokeWidth={0.2} />
+              ) : (
+                <path d={`M${s.x - 0.8},${s.y - 0.8}l1.6,1.6m0,-1.6l-1.6,1.6`} style={{ stroke: "var(--danger)" }} strokeWidth={0.5} strokeLinecap="round" />
+              )}
+              {t && !t.reviewed && <circle cx={s.x + 1.2} cy={s.y - 1.2} r={0.45} style={{ fill: "var(--accent)" }} />}
+              <title>{`${who(s.playerId)} · ${s.when} · ${s.label}`}</title>
+            </g>
+          );
+        })}
+      </svg>
+      <p className="text-xs text-foreground-mute">Green dots are makes, red crosses are misses{tags.some((t) => t.ai && !t.reviewed) ? ". A small orange dot means the AI has guessed and you have not checked it" : ""}. Tap one to review it.</p>
+      </div>
 
       {found.length > 0 && (
         <div className={cx(cardClass, "space-y-2 p-4")}>

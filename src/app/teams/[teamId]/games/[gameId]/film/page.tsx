@@ -41,8 +41,8 @@ export default async function GameFilmPage({ params }: { params: Promise<{ teamI
 
   return (
     <div className="flex flex-1 flex-col">
-      <PageHeader back={{ href: `/teams/${teamId}/games/${gameId}`, label: "Game" }} width="md" />
-      <main className="mx-auto w-full max-w-xl flex-1 px-4 py-5 sm:py-8">
+      <PageHeader back={{ href: `/teams/${teamId}/games/${gameId}`, label: "Game" }} width="wide" />
+      <main data-wide className="mx-auto w-full max-w-xl flex-1 px-4 py-5 sm:py-8">
         <div className="mb-4">
           <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-accent">Game film · {date}</p>
           <h1 className="font-display mt-1.5 text-3xl uppercase leading-none tracking-wide text-foreground">{gameName}</h1>

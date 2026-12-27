@@ -61,8 +61,8 @@ export interface FilmPlayer {
 /** The YouTube player for one video, with just what clip review needs. */
 export const YtPlayer = forwardRef<
   FilmPlayer,
-  { videoId: string; onEnded: () => void; onError: (code: number) => void; onState: (playing: boolean) => void }
->(function YtPlayer({ videoId, onEnded, onError, onState }, ref) {
+  { videoId: string; flat?: boolean; onEnded: () => void; onError: (code: number) => void; onState: (playing: boolean) => void }
+>(function YtPlayer({ videoId, flat, onEnded, onError, onState }, ref) {
   const wrap = useRef<HTMLDivElement>(null);
   const player = useRef<YTPlayer | null>(null);
   const handlers = useRef({ onEnded, onError, onState });
@@ -127,5 +127,5 @@ export const YtPlayer = forwardRef<
     };
   }, [videoId]);
 
-  return <div ref={wrap} className="aspect-video w-full overflow-hidden rounded-xl bg-black [&>*]:h-full [&>*]:w-full" />;
+  return <div ref={wrap} className={`aspect-video w-full overflow-hidden bg-black [&>*]:h-full [&>*]:w-full${flat ? "" : " rounded-xl"}`} />;
 });
