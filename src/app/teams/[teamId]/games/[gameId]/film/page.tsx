@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { FilmRoom } from "@/components/film/film-room";
 import { PageHeader } from "@/components/ui/page-header";
 import { highlightMoments, shotMoments } from "@/lib/film/clips";
-import { syncFromClock } from "@/lib/film/autosync";
+import { shotTimes, syncFromClock } from "@/lib/film/autosync";
 import { FILM_NOT_READY, loadFilm, loadSync, loadTags } from "@/lib/film/store";
 import { loadTeamStats } from "@/lib/stats/load";
 import { createClient } from "@/lib/supabase/server";
@@ -32,6 +32,9 @@ export default async function GameFilmPage({ params }: { params: Promise<{ teamI
         })()
       : null;
 
+  const shots = log ? shotMoments(log) : [];
+  const shotClock = log && sync ? Object.fromEntries(shotTimes(sync.samples, log, shots)) : {};
+
   const where = game.location === "away" ? "at" : "vs";
   const gameName = `${where} ${game.opponent}`;
   const date = new Date(game.game_date + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -55,7 +58,8 @@ export default async function GameFilmPage({ params }: { params: Promise<{ teamI
           moments={log ? highlightMoments(log) : []}
           initial={filmLoad.status === "ok" ? filmLoad.film : null}
           sync={sync ? { status: sync.status, error: sync.error, finishedAt: sync.finishedAt, readings: sync.samples.length } : null}
-          shots={log ? shotMoments(log) : []}
+          shots={shots}
+          shotClock={shotClock}
           breakdown={breakdown}
           hasLog={log !== null}
           proposal={proposal}

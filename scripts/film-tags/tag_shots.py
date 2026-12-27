@@ -1,9 +1,9 @@
-"""Watches a few frames around each shot in a game video and guesses the offensive action and the defense.
+"""Watches a few frames around each shot in a game video and guesses the offensive action.
 
   python3 tag_shots.py game.mp4 request.json results.json [--dry-run]
 
 request.json is [{"n": 41, "start": 812, "end": 824, "hint": "#12, a made three-pointer in Q2"}] (the app writes it).
-results.json gets [{"n": 41, "action": "Ball screen", "defense": "3-2 zone"}] for every shot the model answered.
+results.json gets [{"n": 41, "action": "Ball screen"}] for every shot the model answered.
 Needs ffmpeg and the Anthropic key in the macOS Keychain (local_run.py setup-ai). --dry-run only cuts the frames and prints the prompt."""
 import argparse
 import base64
@@ -18,14 +18,10 @@ import urllib.request
 
 MODEL = "claude-sonnet-5"
 
-# Keep these two lists the same as ACTIONS and DEFENSES in src/lib/film/tags.ts (test_tag_shots.py checks they match).
+# Keep this list the same as ACTIONS in src/lib/film/tags.ts (test_tag_shots.py checks it matches). The defense is not guessed: one panning camera never shows all five defenders.
 ACTIONS = [
     "Ball screen", "Back screen", "Off-ball screen", "Dribble handoff", "Isolation", "Post up",
     "Drive and kick", "Cut or backdoor", "Transition", "Putback", "Out of bounds",
-]
-DEFENSES = [
-    "Man to man", "2-3 zone", "3-2 zone", "1-3-1 zone", "1-2-2 zone", "2-1-2 zone",
-    "Box-and-1", "Half-court trap", "Full-court press", "None (fast break)",
 ]
 
 FRAME_EVERY = 1.5
@@ -34,20 +30,19 @@ MAX_FRAMES = 9
 
 def build_prompt(hint):
     lines = [
-        "These frames, in order, are a few seconds of a high school basketball game filmed from the stands. The last frames show the shot.",
-        "Tell me two things about the possession that ended in the shot, from the point of view of the team that took it.",
-        "action: the main thing the offense ran to get the shot. One of: " + "; ".join(ACTIONS) + ".",
-        "defense: what the defending team was doing. One of: " + "; ".join(DEFENSES) + ".",
-        "A zone is named by how the defenders line up from the top of the key down, for example 3-2 means three on top and two low. A fast break with no set defense is None (fast break).",
+        "These frames, in order, are a few seconds of a high school basketball game filmed from the stands by one camera that pans and zooms. The shot is near the end, so the last frames may show the ball in the air or just after.",
+        "Tell me the main thing the offense ran to get the shot, from the point of view of the team that took it.",
+        "action: one of: " + "; ".join(ACTIONS) + ".",
+        "Transition means the offense pushed the ball up the floor before the defense was set. Putback means a shot taken right after an offensive rebound.",
     ]
     if hint:
         lines.append("About the shooter: " + hint + ".")
-    lines.append('If you cannot tell, use null for that field rather than guessing. Reply with only JSON: {"action": ..., "defense": ...}')
+    lines.append('If you cannot tell, use null rather than guessing. Reply with only JSON: {"action": ...}')
     return "\n".join(lines)
 
 
 def parse_reply(text):
-    """The model's reply as (action, defense), each None when missing or not on our lists. None when there is no JSON at all."""
+    """The model's reply as {"action": ...}, the action None when missing or not on our list. None when there is no JSON at all."""
     m = re.search(r"\{.*?\}", text or "", re.S)
     if not m:
         return None
@@ -57,9 +52,7 @@ def parse_reply(text):
         return None
     if not isinstance(o, dict):
         return None
-    action = o.get("action") if o.get("action") in ACTIONS else None
-    defense = o.get("defense") if o.get("defense") in DEFENSES else None
-    return action, defense
+    return {"action": o.get("action") if o.get("action") in ACTIONS else None}
 
 
 def frames(video, start, end, out_dir):
@@ -111,8 +104,8 @@ def run(video, requests, key, dry_run=False, log=print):
                 parsed = parse_reply(ask_model(key, paths, w.get("hint")))
                 if parsed is None:
                     raise RuntimeError("no usable answer")
-                if parsed[0] or parsed[1]:
-                    results.append({"n": w["n"], "action": parsed[0], "defense": parsed[1]})
+                if parsed["action"]:
+                    results.append({"n": w["n"], "action": parsed["action"]})
             except Exception as e:  # noqa: BLE001
                 failures.append("shot %s: %s" % (w["n"], e))
         if (i + 1) % 10 == 0:

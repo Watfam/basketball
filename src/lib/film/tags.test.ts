@@ -6,7 +6,7 @@ import { parsePlayByPlay } from "../stats/parse";
 import { highlightMoments, shotMoments } from "./clips";
 import { ACTIONS, accuracy, byDefense, cleanResults, cleanTags, cleanWindows, confirmTag, DEFENSES, editTag, report, upsertTag, verdict, withGuesses, type Tag } from "./tags";
 
-const ai = (n: number, action: string, defense: string): Tag => ({ n, action, defense, ai: { action, defense }, reviewed: false });
+const ai = (n: number, action: string, defense: string | null = null): Tag => ({ n, action, defense, ai: { action }, reviewed: false });
 
 test("the defense list has the zones the team actually sees", () => {
   const ids = DEFENSES.map((d) => d.id);
@@ -16,10 +16,11 @@ test("the defense list has the zones the team actually sees", () => {
 });
 
 test("verdicts: right when confirmed as guessed, fixed when changed, coach for a hand tag", () => {
-  const t = ai(1, "Ball screen", "3-2 zone");
+  const t = ai(1, "Ball screen");
   assert.equal(verdict(t), "open");
   assert.equal(verdict(confirmTag(t)), "right");
-  assert.equal(verdict(editTag(t, "defense", "1-2-2 zone")), "fixed");
+  assert.equal(verdict(editTag(t, "action", "Isolation")), "fixed");
+  assert.equal(verdict(editTag(t, "defense", "1-2-2 zone")), "right", "picking the defense is not a correction of the AI");
   assert.equal(verdict({ n: 2, action: "Isolation", defense: null, ai: null, reviewed: true }), "coach");
 });
 
@@ -30,7 +31,7 @@ test("changing a field back to the AI's guess counts as right", () => {
 
 test("accuracy is right over right plus fixed, and null before any review", () => {
   assert.equal(accuracy([ai(1, "Isolation", "Man to man")]).pct, null);
-  const tags = [confirmTag(ai(1, "Isolation", "Man to man")), confirmTag(ai(2, "Isolation", "Man to man")), confirmTag(ai(3, "Isolation", "Man to man")), editTag(ai(4, "Isolation", "Man to man"), "defense", "2-3 zone"), ai(5, "Isolation", "Man to man")];
+  const tags = [confirmTag(ai(1, "Isolation", "Man to man")), confirmTag(ai(2, "Isolation", "Man to man")), confirmTag(ai(3, "Isolation", "Man to man")), editTag(ai(4, "Isolation", "Man to man"), "action", "Post up"), ai(5, "Isolation", "Man to man")];
   assert.deepEqual(accuracy(tags), { right: 3, fixed: 1, open: 1, pct: 75 });
 });
 
@@ -38,7 +39,7 @@ test("cleanTags drops junk, unknown labels and repeats", () => {
   const out = cleanTags([{ n: 1, action: "Ball screen", defense: "Made up zone", reviewed: true, ai: { action: "Ball screen", defense: "3-2 zone" } }, { n: 1 }, null, { n: "x" }, { n: 2 }]);
   assert.equal(out.length, 2);
   assert.equal(out[0].defense, null);
-  assert.equal(out[0].ai?.defense, "3-2 zone");
+  assert.deepEqual(out[0].ai, { action: "Ball screen" });
   assert.equal(out[1].reviewed, false);
   assert.deepEqual(cleanTags("nope"), []);
 });
@@ -50,6 +51,7 @@ test("withGuesses adds the AI guess only where the coach has no tag", () => {
   assert.equal(out.length, 2);
   assert.equal(out.find((t) => t.n === 1)?.defense, "3-2 zone");
   assert.equal(out.find((t) => t.n === 2)?.reviewed, false);
+  assert.equal(out.find((t) => t.n === 2)?.defense, null, "the AI never fills in a defense");
 });
 
 test("upsertTag replaces by shot number", () => {

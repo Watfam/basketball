@@ -33,6 +33,8 @@ interface Props {
   hasLog: boolean;
   proposal: { anchors: Anchor[]; kept: number; given: number; placed: number; total: number } | { error: string } | null;
   shots: ShotMoment[];
+  /** Where the scoreboard clock puts each shot in the video, by shot number. */
+  shotClock: Record<number, { at: number; spread: number }>;
   /** The saved shot tags and the worker's guesses; null before migration 0048. */
   breakdown: { tags: Tag[]; results: (Guess & { n: number })[]; status: TagStatus; error: string | null; finishedAt: string | null } | null;
 }
@@ -43,7 +45,7 @@ const chip = (on: boolean) =>
     on ? "border-accent bg-accent text-on-accent" : "border-line-strong bg-surface text-foreground-dim hover:border-accent",
   );
 
-export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, notReady, sync, hasLog, proposal, shots, breakdown }: Props) {
+export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, notReady, sync, hasLog, proposal, shots, shotClock, breakdown }: Props) {
   const router = useRouter();
   const [videoId, setVideoId] = useState(initial?.videoId ?? null);
   const [anchors, setAnchors] = useState<Anchor[]>(initial?.anchors ?? []);
@@ -442,6 +444,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
           teamId={teamId}
           gameId={gameId}
           shots={shots}
+          shotClock={shotClock}
           moments={moments}
           anchors={anchors}
           players={players}

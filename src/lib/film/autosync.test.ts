@@ -4,7 +4,8 @@ import path from "node:path";
 import test from "node:test";
 import { parsePlayByPlay } from "../stats/parse";
 import { highlightMoments } from "./clips";
-import { applyAutoAnchors, splitPeriods, syncFromClock, videoSecond, type ClockReading } from "./autosync";
+import { applyAutoAnchors, locate, shotTimes, splitPeriods, syncFromClock, videoSecond, type ClockReading } from "./autosync";
+import { shotMoments } from "./clips";
 
 const log = parsePlayByPlay(readFileSync(path.join(process.cwd(), "src/lib/stats/fixtures/dec2-pbp.csv"), "utf8"));
 const moments = highlightMoments(log);
@@ -104,4 +105,26 @@ test("applying keeps pinned anchors, replaces earlier automatic ones, and stays 
   ];
   const out = applyAutoAnchors(existing, proposed);
   assert.deepEqual(out.map((a) => [a.n, a.at]), [[null, 50], [1, 100], [2, 222], [3, 333]]);
+});
+
+test("when the clock stops between two readings, the play sits where the clock ran to, and the stop is the spread", () => {
+  // 4:58 at video 305, then 4:55 at 315: the clock ran 3 seconds and sat still for the other 7 (a whistle).
+  const r: ClockReading[] = [{ t: 295, c: 308 }, { t: 305, c: 298 }, { t: 315, c: 295 }, { t: 320, c: 295 }];
+  assert.deepEqual(locate(r, 296), { at: 307, spread: 7 });
+  assert.equal(videoSecond(r, 296), 307);
+  // A clock that ran the whole way has nothing to spread.
+  assert.deepEqual(locate(r, 303), { at: 300, spread: 0 });
+});
+
+test("shotTimes places misses as well as makes, straight from the clock", () => {
+  const shots = shotMoments(log);
+  const times = shotTimes(readingsFor(), log, shots);
+  assert.ok(shots.some((s) => !s.made));
+  const placedMisses = shots.filter((s) => !s.made && times.has(s.n)).length;
+  assert.ok(placedMisses > 0, "misses get a position");
+  const s = shots.find((x) => times.has(x.n))!;
+  const e = log.events.find((x) => x.n === s.n)!;
+  assert.ok(Math.abs(times.get(s.n)!.at - truth(e.q, e.c as number)) < 2);
+  assert.equal(shotTimes([], log, shots).size, 0);
+  assert.equal(shotTimes(readingsFor(), { ...log, hasClock: false }, shots).size, 0);
 });

@@ -16,6 +16,7 @@ interface Props {
   teamId: string;
   gameId: string;
   shots: ShotMoment[];
+  shotClock: Record<number, { at: number; spread: number }>;
   moments: Moment[];
   anchors: Anchor[];
   players: FilmPlayerInfo[];
@@ -30,7 +31,7 @@ interface Props {
 
 type Shown = "all" | "check" | "made" | "missed";
 
-const PRE = 7;
+const PRE = 8;
 const POST = 3;
 
 const chip = (on: boolean) =>
@@ -39,7 +40,7 @@ const chip = (on: boolean) =>
     on ? "border-accent bg-accent text-on-accent" : "border-line-strong bg-surface text-foreground-dim hover:border-accent",
   );
 
-export function Breakdown({ teamId, gameId, shots, moments, anchors, players, stored, results, status, error, finishedAt, notReady, onPlay }: Props) {
+export function Breakdown({ teamId, gameId, shots, shotClock, moments, anchors, players, stored, results, status, error, finishedAt, notReady, onPlay }: Props) {
   const router = useRouter();
   const [reviewed, setReviewed] = useState<Tag[]>(stored.filter((t) => t.reviewed));
   const [picked, setPicked] = useState<number | null>(null);
@@ -55,15 +56,28 @@ export function Breakdown({ teamId, gameId, shots, moments, anchors, players, st
   const tags = useMemo(() => withGuesses(reviewed, results), [reviewed, results]);
   const tagOf = useMemo(() => new Map(tags.map((t) => [t.n, t])), [tags]);
 
+  // A position a person pinned wins; then the scoreboard clock, which reaches misses too; then an automatic anchor; then an estimate from the plays around it.
   const placed = useMemo(() => {
     const out = new Map<number, { at: number; exact: boolean; start: number; end: number }>();
     for (const s of shots) {
       const mine = anchors.find((a) => a.n === s.n);
-      const at = mine ? mine.at : placeMoment(moments, anchors, s);
-      if (at !== null) out.set(s.n, { at, exact: !!mine, start: Math.max(0, Math.floor(at - PRE)), end: Math.ceil(at + POST) });
+      const clk = shotClock[s.n];
+      let at: number | null;
+      let exact = true;
+      let spread = 0;
+      if (mine && !mine.auto) at = mine.at;
+      else if (clk) {
+        at = clk.at;
+        spread = clk.spread;
+      } else if (mine) at = mine.at;
+      else {
+        at = placeMoment(moments, anchors, s);
+        exact = false;
+      }
+      if (at !== null) out.set(s.n, { at, exact, start: Math.max(0, Math.floor(at - PRE)), end: Math.ceil(at + POST + spread) });
     }
     return out;
-  }, [shots, moments, anchors]);
+  }, [shots, shotClock, moments, anchors]);
 
   const acc = accuracy(tags);
   const found = useMemo(() => report(shots, tags), [shots, tags]);
@@ -285,7 +299,7 @@ export function Breakdown({ teamId, gameId, shots, moments, anchors, players, st
           {tag?.ai && !tag.reviewed && (
             <div className="space-y-2 rounded-lg bg-accent/5 p-3">
               <p className="text-xs text-foreground-dim">
-                AI guessed: <b className="text-foreground">{tag.ai.action ?? "no action"}</b> against <b className="text-foreground">{tag.ai.defense ?? "no defense"}</b>
+                AI guessed the action: <b className="text-foreground">{tag.ai.action ?? "none"}</b>
               </p>
               <Button size="sm" onClick={() => right(shot)}>
                 Right, next
@@ -295,7 +309,7 @@ export function Breakdown({ teamId, gameId, shots, moments, anchors, players, st
           {tag && tag.reviewed && <p className="text-xs font-bold text-[var(--data-positive)]">{verdict(tag) === "right" ? "You confirmed the AI's guess." : verdict(tag) === "fixed" ? "You fixed the AI's guess." : "Tagged by you."}</p>}
 
           <Pick label="What was the action" options={ACTIONS.map((a) => ({ id: a }))} value={tag?.action ?? null} ai={tag?.ai?.action ?? null} onPick={(v) => change(editTag(base(shot), "action", v))} />
-          <Pick label="What defense was it against" options={DEFENSES.map((d) => ({ id: d.id }))} value={tag?.defense ?? null} ai={tag?.ai?.defense ?? null} onPick={(v) => change(editTag(base(shot), "defense", v))} />
+          <Pick label="What defense was it against (you call this one)" options={DEFENSES.map((d) => ({ id: d.id }))} value={tag?.defense ?? null} ai={null} onPick={(v) => change(editTag(base(shot), "defense", v))} />
         </div>
       ) : (
         <p className="rounded-xl border border-line bg-surface p-4 text-center text-sm text-foreground-mute">No shots match those filters.</p>

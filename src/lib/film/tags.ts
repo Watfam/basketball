@@ -1,4 +1,4 @@
-/** What a coach says each shot was: the offensive action and the defense it came against. The AI makes a first guess; the coach confirms or fixes it. */
+/** What a coach says each shot was: the offensive action and the defense it came against. The AI makes a first guess at the action only (a defense cannot be read from one panning camera); the coach confirms or fixes the action and picks the defense by hand. */
 
 export const ACTIONS = [
   "Ball screen",
@@ -32,12 +32,14 @@ export const DEFENSES: { id: string; kind: DefenseKind }[] = [
 const ACTION_IDS: readonly string[] = ACTIONS;
 const DEFENSE_IDS = DEFENSES.map((d) => d.id);
 
+/** What the AI says about a shot. */
 export interface Guess {
   action: string | null;
-  defense: string | null;
 }
 
 export interface Tag extends Guess {
+  /** The defense, always the coach's own call. */
+  defense: string | null;
   /** The stat-log event number of the shot. */
   n: number;
   /** What the AI first said, kept so accuracy can be measured. Null for a tag the coach made alone. */
@@ -49,7 +51,7 @@ export interface Tag extends Guess {
 const known = (list: readonly string[], v: unknown): string | null => (typeof v === "string" && list.includes(v) ? v : null);
 const guess = (v: unknown): Guess => {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
-  return { action: known(ACTION_IDS, o.action), defense: known(DEFENSE_IDS, o.defense) };
+  return { action: known(ACTION_IDS, o.action) };
 };
 
 /** Drops anything in stored JSON that is not the shape we wrote, so a bad row cannot break the page. */
@@ -60,7 +62,7 @@ export function cleanTags(v: unknown): Tag[] {
   for (const t of v) {
     if (!t || typeof t.n !== "number" || !Number.isFinite(t.n) || seen.has(t.n)) continue;
     seen.add(t.n);
-    out.push({ n: t.n, ...guess(t), ai: t.ai ? guess(t.ai) : null, reviewed: t.reviewed === true });
+    out.push({ n: t.n, ...guess(t), defense: known(DEFENSE_IDS, t.defense), ai: t.ai ? guess(t.ai) : null, reviewed: t.reviewed === true });
   }
   return out;
 }
@@ -76,8 +78,8 @@ export function withGuesses(stored: Tag[], results: (Guess & { n: number })[]): 
   const have = new Map(stored.map((t) => [t.n, t]));
   const out = [...stored];
   for (const r of results) {
-    if (have.has(r.n) || (!r.action && !r.defense)) continue;
-    out.push({ n: r.n, action: r.action, defense: r.defense, ai: { action: r.action, defense: r.defense }, reviewed: false });
+    if (have.has(r.n) || !r.action) continue;
+    out.push({ n: r.n, action: r.action, defense: null, ai: { action: r.action }, reviewed: false });
   }
   return out;
 }
@@ -87,13 +89,13 @@ export type Verdict = "open" | "right" | "fixed" | "coach";
 export function verdict(t: Tag): Verdict {
   if (!t.reviewed) return "open";
   if (!t.ai) return "coach";
-  return t.ai.action === t.action && t.ai.defense === t.defense ? "right" : "fixed";
+  return t.ai.action === t.action ? "right" : "fixed";
 }
 
 /** The coach confirms the AI's guess as it stands. */
 export const confirmTag = (t: Tag): Tag => ({ ...t, reviewed: true });
 
-/** The coach changes one field; the AI's original guess stays for the accuracy count. */
+/** The coach changes one field; the AI's original guess stays for the accuracy count (the defense is not part of it). */
 export const editTag = (t: Tag, field: "action" | "defense", value: string | null): Tag => ({ ...t, [field]: value, reviewed: true });
 
 export function upsertTag(tags: Tag[], next: Tag): Tag[] {

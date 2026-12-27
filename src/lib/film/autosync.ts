@@ -105,14 +105,24 @@ export function splitPeriods(input: ClockReading[], periods: number, periodLen: 
   return out.map((l) => (l.length >= MIN_PER_PERIOD ? l : []));
 }
 
-/** The video second a game clock value falls at, within one period's readings; null when the readings do not reach it closely enough. */
-export function videoSecond(readings: ClockReading[], c: number): number | null {
+/** Longest stoppage between two readings that is allowed to widen a shot's window. */
+const MAX_SPREAD = 20;
+
+export interface Located {
+  /** The video second the clock reached this value. */
+  at: number;
+  /** Seconds the play could sit later than `at`: the clock stopped somewhere between the two readings around it. */
+  spread: number;
+}
+
+/** Where a game clock value falls in the video, within one period's readings; null when the readings do not reach it closely enough. */
+export function locate(readings: ClockReading[], c: number): Located | null {
   const n = readings.length;
   if (!n) return null;
   const first = readings[0];
   const last = readings[n - 1];
-  if (c > first.c) return first.c - c >= -EDGE_REACH ? Math.max(0, first.t - (c - first.c)) : null;
-  if (c < last.c) return last.c - c <= EDGE_REACH ? last.t + (last.c - c) : null;
+  if (c > first.c) return first.c - c >= -EDGE_REACH ? { at: Math.max(0, first.t - (c - first.c)), spread: 0 } : null;
+  if (c < last.c) return last.c - c <= EDGE_REACH ? { at: last.t + (last.c - c), spread: 0 } : null;
   for (let i = 0; i < n - 1; i++) {
     const a = readings[i];
     const b = readings[i + 1];
@@ -120,17 +130,20 @@ export function videoSecond(readings: ClockReading[], c: number): number | null 
     if (a.c === b.c) {
       // The clock was stopped (a timeout or whistle): the play is somewhere in the stretch showing this value.
       let lo = i;
-      let hi = i + 1;
       while (lo > 0 && readings[lo - 1].c === c) lo--;
-      while (hi < n - 1 && readings[hi + 1].c === c) hi++;
-      return readings[lo].t;
+      return { at: readings[lo].t, spread: 0 };
     }
+    const stop = b.t - a.t - (a.c - b.c);
     // A long gap is fine while the clock ran the whole way (the video and the clock moved together); it is a stoppage that makes the middle a guess.
-    if (b.t - a.t > MAX_BRACKET && b.t - a.t - (a.c - b.c) > STOP_TOLERANCE) return null;
-    return a.t + ((a.c - c) / (a.c - b.c)) * (b.t - a.t);
+    if (b.t - a.t > MAX_BRACKET && stop > STOP_TOLERANCE) return null;
+    // Play stops after most plays (a make, a whistle), so the clock ran on from the earlier reading until it did; the stop after that is the spread.
+    return { at: a.t + (a.c - c), spread: Math.min(MAX_SPREAD, Math.max(0, stop)) };
   }
   return null;
 }
+
+/** The video second a game clock value falls at, or null when the readings do not reach it closely enough. */
+export const videoSecond = (readings: ClockReading[], c: number): number | null => locate(readings, c)?.at ?? null;
 
 /** Anchors for every highlight moment the clock readings can place, leaving the ones already confirmed alone. */
 export function syncFromClock(readings: ClockReading[], log: GameLog, moments: Moment[], existing: Anchor[] = []): SyncResult | { error: string } {
@@ -167,4 +180,21 @@ export function applyAutoAnchors(existing: Anchor[], proposed: Anchor[]): Anchor
   const pinned = existing.filter((a) => !a.auto);
   const taken = new Set(pinned.filter((a) => a.n !== null).map((a) => a.n));
   return [...pinned, ...proposed.filter((a) => a.n !== null && !taken.has(a.n))].sort((x, y) => x.sec - y.sec);
+}
+
+/** Where each shot falls in the video straight from the scoreboard clock, for every shot (a miss as well as a make) the readings reach. */
+export function shotTimes(readings: ClockReading[], log: GameLog, shots: { n: number }[]): Map<number, Located> {
+  const out = new Map<number, Located>();
+  if (!log.hasClock) return out;
+  const split = splitPeriods(readings, Math.max(1, log.periods), log.periodLen);
+  if (split.reduce((s, l) => s + l.length, 0) < MIN_PER_PERIOD) return out;
+  const byN = new Map(log.events.map((e) => [e.n, e]));
+  for (const s of shots) {
+    const e = byN.get(s.n);
+    if (!e || e.c === null) continue;
+    const list = split[e.q - 1];
+    const hit = list && list.length ? locate(list, e.c) : null;
+    if (hit) out.set(s.n, { at: Math.round(hit.at * 10) / 10, spread: Math.round(hit.spread * 10) / 10 });
+  }
+  return out;
 }

@@ -12,13 +12,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 class Parse(unittest.TestCase):
     def test_plain_json(self):
-        self.assertEqual(tag_shots.parse_reply('{"action": "Ball screen", "defense": "3-2 zone"}'), ("Ball screen", "3-2 zone"))
+        self.assertEqual(tag_shots.parse_reply('{"action": "Ball screen"}'), {"action": "Ball screen"})
 
     def test_json_inside_chatter(self):
-        self.assertEqual(tag_shots.parse_reply('Sure!\n```json\n{"action": "Isolation", "defense": "1-2-2 zone"}\n```'), ("Isolation", "1-2-2 zone"))
+        self.assertEqual(tag_shots.parse_reply('Sure!\n```json\n{"action": "Isolation"}\n```'), {"action": "Isolation"})
 
     def test_unknown_labels_and_nulls_become_none(self):
-        self.assertEqual(tag_shots.parse_reply('{"action": "Pick and roll", "defense": null}'), (None, None))
+        self.assertEqual(tag_shots.parse_reply('{"action": "Pick and roll"}'), {"action": None})
+        self.assertEqual(tag_shots.parse_reply('{"action": null}'), {"action": None})
 
     def test_no_json(self):
         self.assertIsNone(tag_shots.parse_reply("I could not tell."))
@@ -29,7 +30,7 @@ class Parse(unittest.TestCase):
 class Prompt(unittest.TestCase):
     def test_names_every_option_and_the_hint(self):
         p = tag_shots.build_prompt("#12, a made three-pointer in Q2")
-        for label in tag_shots.ACTIONS + tag_shots.DEFENSES:
+        for label in tag_shots.ACTIONS:
             self.assertIn(label, p)
         self.assertIn("#12", p)
 
@@ -43,10 +44,6 @@ class SameLists(unittest.TestCase):
     def test_actions(self):
         block = re.search(r"export const ACTIONS = \[(.*?)\] as const", self.read(), re.S).group(1)
         self.assertEqual(re.findall(r'"([^"]+)"', block), tag_shots.ACTIONS)
-
-    def test_defenses(self):
-        block = re.search(r"export const DEFENSES[^=]*= \[(.*?)\n\];", self.read(), re.S).group(1)
-        self.assertEqual(re.findall(r'id: "([^"]+)"', block), tag_shots.DEFENSES)
 
 
 if __name__ == "__main__":
