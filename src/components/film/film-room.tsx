@@ -6,7 +6,7 @@ import { makeReelMp4Action, reelMp4StatusAction, removeFilmAction, requestSyncAc
 import { applyAutoAnchors } from "@/lib/film/autosync";
 import { Breakdown } from "./breakdown";
 import type { Guess, Tag } from "@/lib/film/tags";
-import { Button, buttonClass } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { ConfirmDelete } from "@/components/ui/confirm-delete";
 import { cardClass, Eyebrow } from "@/components/ui/card";
 import { cx } from "@/components/ui/cx";
@@ -70,6 +70,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
   const [importText, setImportText] = useState("");
   const [importMsg, setImportMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, startBusy] = useTransition();
+  const [nowId, setNowId] = useState<string | null>(null);
 
   const playerRef = useRef<FilmPlayer>(null);
   const reelRef = useRef<{ start: number; end: number }[] | null>(null);
@@ -77,6 +78,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
   const chain = useRef<Promise<void>>(Promise.resolve());
   const pending = useRef(0);
   const skipped = useRef<number[]>([]);
+  const reelIds = useRef<string[] | null>(null);
 
   const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   const tag = (id: string | null) => {
@@ -236,7 +238,10 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
     goTo(nextToCheck(moments, anchors), anchors);
   }
 
-  function playClip(list: { start: number; end: number }[], i: number) {
+  /** Plays list[i] and on through the rest. ids names the clips when list is one clip per tile (null for a reel of merged segments); leave it out to keep the last one. */
+  function playClip(list: { start: number; end: number }[], i: number, ids?: string[] | null) {
+    if (ids !== undefined) reelIds.current = ids;
+    setNowId(reelIds.current?.[i] ?? null);
     reelRef.current = list;
     reelAt.current = i;
     setReel({ i, total: list.length });
@@ -348,12 +353,53 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
   const clipPlayer = who === "all" ? (withMoments[0]?.p.id ?? null) : who;
   const playerClips = applyPace(clips.filter((c) => c.playerId === clipPlayer && (c.kind === null || kinds.includes(c.kind))).sort((a, b) => a.at - b.at), pace);
   const estimated = playerClips.filter((c) => !c.confirmed).length;
+  const nowIndex = nowId === null ? -1 : playerClips.findIndex((c) => c.id === nowId);
+  const nowClip = nowIndex >= 0 ? playerClips[nowIndex] : null;
+  const clipIds = playerClips.map((c) => c.id);
+  const clipsMode = tab === "clips";
+  const clipsBlocked = !tip && confirmed === 0 && moments.length > 0 && marks.length === 0;
   const saveText = save === "saving" ? "Saving…" : save === "saved" ? "Saved" : save === "idle" ? "" : save;
 
+  const paceNow = PACES.find((x) => x.pace === pace);
+
   return (
-    <div className="@container">
-    <div className="space-y-4 @2xl:grid @2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] @2xl:items-start @2xl:gap-6 @2xl:space-y-0">
-      <div className="sticky top-14 z-[5] -mx-4 bg-background px-4 pb-1 pt-3 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-4 after:bg-gradient-to-b after:from-background after:to-transparent @2xl:top-[4.5rem] @2xl:mx-0 @2xl:bg-transparent @2xl:p-0 @2xl:after:hidden">
+    <div className="@container space-y-4">
+      <div className="flex gap-1 rounded-xl border border-line bg-surface p-1" role="tablist">
+        {(
+          [
+            ["sync", "Line it up"],
+            ["clips", "Highlights"],
+            ["breakdown", "Breakdown"],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            role="tab"
+            aria-selected={tab === k}
+            type="button"
+            onClick={() => setTab(k)}
+            className={cx(
+              "min-h-10 flex-1 rounded-lg text-xs font-extrabold uppercase tracking-[0.1em] transition-colors",
+              tab === k ? "bg-accent text-on-accent" : "text-foreground-dim hover:text-foreground",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div
+        className={cx(
+          "space-y-4 @2xl:grid @2xl:gap-x-6 @2xl:gap-y-4 @2xl:space-y-0",
+          clipsMode ? "@2xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] @2xl:items-stretch" : "@2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] @2xl:items-start",
+        )}
+      >
+        <div
+          className={cx(
+            "sticky top-14 z-[5] -mx-4 bg-background px-4 pb-1 pt-3 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-4 after:bg-gradient-to-b after:from-background after:to-transparent @2xl:mx-0 @2xl:bg-transparent @2xl:p-0 @2xl:after:hidden",
+            clipsMode ? "@2xl:static" : "@2xl:top-[4.5rem]",
+          )}
+        >
         <div className="space-y-2">
           <div className="overflow-hidden rounded-2xl border border-line bg-surface">
             <YtPlayer
@@ -407,44 +453,131 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
             </p>
           )}
         </div>
-      </div>
-
-      <div className="min-w-0 space-y-4">
-        <div className="flex gap-1 rounded-xl border border-line bg-surface p-1" role="tablist">
-          {(
-            [
-              ["sync", "Line it up"],
-              ["clips", "Highlights"],
-              ["breakdown", "Breakdown"],
-            ] as const
-          ).map(([k, label]) => (
-            <button
-              key={k}
-              role="tab"
-              aria-selected={tab === k}
-              type="button"
-              onClick={() => setTab(k)}
-              className={cx(
-                "min-h-10 flex-1 rounded-lg text-xs font-extrabold uppercase tracking-[0.1em] transition-colors",
-                tab === k ? "bg-accent text-on-accent" : "text-foreground-dim hover:text-foreground",
-              )}
-            >
-              {label}
-            </button>
-          ))}
         </div>
 
-        {moments.length > 0 && tab !== "breakdown" && (
-          <div className="space-y-2">
-            <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
-              {MOMENT_KINDS.map((k) => (
-                <button key={k.kind} type="button" className={chip(kinds.includes(k.kind))} aria-pressed={kinds.includes(k.kind)} onClick={() => toggleKind(k.kind)}>
-                  {k.label}
-                </button>
-              ))}
-            </div>
+        {clipsMode ? (
+          <div className="min-w-0">
+            {clipsBlocked ? (
+              <p className="rounded-2xl border border-line bg-surface p-4 text-sm text-foreground-dim">Line up the tip-off first (the other tab) and the clips appear here.</p>
+            ) : (
+              <div className={cx(cardClass, "flex h-full flex-col gap-3 p-4")}>
+                <Eyebrow>
+                  {nowClip
+                    ? `Now playing · ${nowIndex + 1} of ${playerClips.length}`
+                    : reel
+                      ? `Reel · part ${reel.i + 1} of ${reel.total}`
+                      : clipPlayer
+                        ? tag(clipPlayer)
+                        : "Hand-marked clips"}
+                </Eyebrow>
+                {nowClip ? (
+                  <div className="space-y-1">
+                    <p className="font-display text-4xl leading-none text-foreground">{nowClip.label}</p>
+                    <p className="text-sm font-semibold text-foreground">
+                      {clipPlayer ? tag(clipPlayer) : "Hand-marked"} · {nowClip.when}
+                    </p>
+                    <p className={cx("text-xs font-semibold", nowClip.confirmed ? "text-[var(--data-positive)]" : "text-foreground-mute")}>
+                      {nowClip.confirmed ? "Lined up" : "Estimated"} · {clock(nowClip.start)} to {clock(nowClip.end)}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-sm text-foreground-dim">
+                    {playerClips.length} clip{playerClips.length === 1 ? "" : "s"}
+                    {estimated > 0 && ` · ${estimated} estimated`}. Tap a clip below to watch it, or play them all in a row.
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="secondary" disabled={nowIndex <= 0} onClick={() => playClip(playerClips, nowIndex - 1, clipIds)}>
+                    Previous
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={!playerClips.length || (nowClip !== null && nowIndex >= playerClips.length - 1)}
+                    onClick={() => playClip(playerClips, nowClip ? nowIndex + 1 : 0, clipIds)}
+                  >
+                    {nowClip ? "Next clip" : "Play first clip"}
+                  </Button>
+                  <Button size="sm" variant="secondary" disabled={!nowClip} onClick={() => nowClip && copy(nowClip.id, watchUrl(videoId, nowClip.start))}>
+                    {nowClip && copied === nowClip.id ? "Copied" : "Link"}
+                  </Button>
+                  {nowClip && marks.some((m) => m.id === nowClip.id) && (
+                    <Button size="sm" variant="ghost" onClick={() => persist(anchors, marks.filter((m) => m.id !== nowClip.id))}>
+                      Remove
+                    </Button>
+                  )}
+                </div>
+                {clipPlayer && playerClips.length > 0 && (
+                  <div className="mt-auto space-y-2 border-t border-line pt-3">
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button size="sm" variant="secondary" onClick={() => playClip(reelSegments(playerClips), 0, null)}>
+                        Play reel
+                      </Button>
+                      <Button size="sm" variant="secondary" onClick={() => copy("all", highlightsText(tag(clipPlayer), gameName, videoId, playerClips))}>
+                        {copied === "all" ? "Copied" : "Copy links"}
+                      </Button>
+                      <Button size="sm" variant="secondary" disabled={busy || mp4Active} onClick={() => makeMp4(clipPlayer, playerClips)}>
+                        Make MP4
+                      </Button>
+                      <Button size="sm" disabled={busy} onClick={() => shareReel(clipPlayer, playerClips)}>
+                        {busy ? "Working…" : copied === "reel" ? "Link copied" : "Share reel"}
+                      </Button>
+                    </div>
+                    <p className="text-xs text-foreground-dim">Share reel makes one link anyone can watch, no login. Make MP4 also builds a video file people can save.</p>
+                    {mp4 && (
+                      <div className="space-y-1 rounded-lg bg-accent/5 p-2.5 text-xs">
+                        {mp4.state.status === "done" && mp4.state.url ? (
+                          <p className="font-bold text-foreground">
+                            The MP4 is ready.{" "}
+                            <a href={mp4.state.url} className="underline">
+                              Download it
+                            </a>
+                          </p>
+                        ) : mp4.state.status === "failed" ? (
+                          <p role="alert" className="font-semibold text-danger">
+                            The MP4 did not finish. {mp4.state.error ?? ""}
+                          </p>
+                        ) : (
+                          <p role="status" className="font-bold text-foreground">
+                            {mp4.state.status === "working" ? "Cutting the clips" : "Waiting for the MP4 maker to start"}. This usually takes 2 to 4 minutes; you can leave this page and the link will have the video when it is done.
+                          </p>
+                        )}
+                        <p className="break-all text-foreground-dim">
+                          Share link:{" "}
+                          <button type="button" className="font-semibold underline" onClick={() => copy("mp4", mp4.link)}>
+                            {copied === "mp4" ? "Copied" : "Copy"}
+                          </button>{" "}
+                          {mp4.link}
+                        </p>
+                      </div>
+                    )}
+                    {shared && (
+                      <p role={shared.ok ? "status" : "alert"} className={cx("break-all text-xs font-semibold", shared.ok ? "text-foreground" : "text-danger")}>
+                        {shared.ok ? (
+                          <>
+                            {shared.text}
+                            {copied === "reel" ? " (copied to your clipboard)" : ""}
+                          </>
+                        ) : (
+                          shared.text
+                        )}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
-        )}
+        ) : (
+          <div className="min-w-0 space-y-4">
+            {moments.length > 0 && tab === "sync" && (
+              <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
+                {MOMENT_KINDS.map((k) => (
+                  <button key={k.kind} type="button" className={chip(kinds.includes(k.kind))} aria-pressed={kinds.includes(k.kind)} onClick={() => toggleKind(k.kind)}>
+                    {k.label}
+                  </button>
+                ))}
+              </div>
+            )}
 
         {tab === "breakdown" ? (
           <Breakdown
@@ -461,7 +594,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
             error={breakdown?.error ?? null}
             finishedAt={breakdown?.finishedAt ?? null}
             notReady={breakdown === null}
-            onPlay={playClip}
+            onPlay={(list, i) => playClip(list, i, null)}
           />
         ) : tab === "sync" ? (
           <section className="space-y-3">
@@ -684,169 +817,108 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
               </>
             )}
           </section>
-        ) : (
-          <section className="space-y-3">
-            {withMoments.length > 0 && (
-              <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
-                {withMoments.map(({ p, count }) => (
-                  <button key={p.id} type="button" className={chip(clipPlayer === p.id)} onClick={() => setWho(p.id)}>
-                    #{p.jersey} {p.name.split(" ").slice(-1)[0]} · {count}
-                  </button>
-                ))}
-              </div>
-            )}
-            {!tip && confirmed === 0 && moments.length > 0 && marks.length === 0 ? (
-              <p className="rounded-xl border border-line bg-surface p-4 text-sm text-foreground-dim">
-                Line up the tip-off first (the other tab) and the clips appear here.
-              </p>
-            ) : (
-              <>
-                <div className="flex items-end justify-between gap-3">
-                  <div>
-                    <Eyebrow>{clipPlayer ? tag(clipPlayer) : "Hand-marked clips"}</Eyebrow>
-                    <p className="text-sm text-foreground-dim">
-                      {playerClips.length} clip{playerClips.length === 1 ? "" : "s"}
-                      {estimated > 0 && ` · ${estimated} estimated`}
-                    </p>
+        ) : null}
+          </div>
+        )}
+
+        {clipsMode && !clipsBlocked && (
+          <section className="space-y-3 @2xl:col-span-2">
+            <div className={cx(cardClass, "space-y-3 p-3")}>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                {withMoments.length > 0 && (
+                  <div className="min-w-0 flex-1 basis-48 @2xl:max-w-xs">
+                    <Select value={clipPlayer ?? ""} onChange={(e) => setWho(e.target.value)} aria-label="Player">
+                      {withMoments.map(({ p, count }) => (
+                        <option key={p.id} value={p.id}>
+                          #{p.jersey} {p.name} · {count}
+                        </option>
+                      ))}
+                    </Select>
                   </div>
-                  <div className="flex gap-2">
-                    <Button size="sm" disabled={!playerClips.length} onClick={() => playClip(reelSegments(playerClips), 0)}>
-                      Play reel
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={!playerClips.length}
-                      onClick={() => copy("all", highlightsText(clipPlayer ? tag(clipPlayer) : "Highlights", gameName, videoId, playerClips))}
-                    >
-                      {copied === "all" ? "Copied" : "Copy links"}
-                    </Button>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 text-xs text-foreground-dim">
-                  <span>Clip length</span>
+                )}
+                <div className="flex items-center gap-1.5">
+                  <span className="mr-1 text-xs font-bold uppercase tracking-[0.1em] text-foreground-mute">Length</span>
                   {PACES.map((x) => (
-                    <button
-                      key={x.pace}
-                      type="button"
-                      onClick={() => setPace(x.pace)}
-                      aria-pressed={pace === x.pace}
-                      className={`min-h-9 rounded-full border px-3 font-medium ${pace === x.pace ? "border-accent bg-accent/10 text-foreground" : "border-line"}`}
-                    >
+                    <button key={x.pace} type="button" className={chip(pace === x.pace)} aria-pressed={pace === x.pace} onClick={() => setPace(x.pace)}>
                       {x.label}
                     </button>
                   ))}
-                  <span>{PACES.find((x) => x.pace === pace)?.pre}s before, {PACES.find((x) => x.pace === pace)?.post}s after</span>
                 </div>
-                {clipPlayer && playerClips.length > 0 && (
-                  <div className="space-y-2 rounded-xl border border-line bg-surface p-3">
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="text-xs text-foreground-dim">
-                        Send {tag(clipPlayer)}&rsquo;s reel as one link anyone can watch, no login. It is a snapshot of these {playerClips.length} clips as they are now. Make MP4 also builds a video file people can save.
-                      </p>
-                      <div className="flex shrink-0 gap-2">
-                        <Button size="sm" variant="secondary" disabled={busy || mp4Active} onClick={() => makeMp4(clipPlayer, playerClips)}>
-                          Make MP4
-                        </Button>
-                        <Button size="sm" disabled={busy} onClick={() => shareReel(clipPlayer, playerClips)}>
-                          {busy ? "Working…" : copied === "reel" ? "Link copied" : "Share reel"}
-                        </Button>
-                      </div>
-                    </div>
-                    {mp4 && (
-                      <div className="space-y-1 rounded-lg bg-accent/5 p-2.5 text-xs">
-                        {mp4.state.status === "done" && mp4.state.url ? (
-                          <p className="font-bold text-foreground">
-                            The MP4 is ready.{" "}
-                            <a href={mp4.state.url} className="underline">
-                              Download it
-                            </a>
-                          </p>
-                        ) : mp4.state.status === "failed" ? (
-                          <p role="alert" className="font-semibold text-danger">
-                            The MP4 did not finish. {mp4.state.error ?? ""}
-                          </p>
-                        ) : (
-                          <p role="status" className="font-bold text-foreground">
-                            {mp4.state.status === "working" ? "Cutting the clips" : "Waiting for the MP4 maker to start"}. This usually takes 2 to 4 minutes; you can leave this page and the link will have the video when it is done.
-                          </p>
-                        )}
-                        <p className="break-all text-foreground-dim">
-                          Share link:{" "}
-                          <button type="button" className="font-semibold underline" onClick={() => copy("mp4", mp4.link)}>
-                            {copied === "mp4" ? "Copied" : "Copy"}
-                          </button>{" "}
-                          {mp4.link}
-                        </p>
-                      </div>
-                    )}
-                    {shared && (
-                      <p role={shared.ok ? "status" : "alert"} className={cx("break-all text-xs font-semibold", shared.ok ? "text-foreground" : "text-danger")}>
-                        {shared.ok ? (
-                          <>
-                            {shared.text}
-                            {copied === "reel" ? " (copied to your clipboard)" : ""}
-                          </>
-                        ) : (
-                          shared.text
-                        )}
-                      </p>
-                    )}
-                  </div>
-                )}
-                {estimated > 0 && (
-                  <p className="text-xs text-foreground-dim">
-                    Estimated clips can start a few seconds off. Line them up on the other tab to make them exact; the links you copy use what is lined up now.
-                  </p>
-                )}
-                <ul className="space-y-1.5">
-                  {playerClips.map((c, i) => {
-                    const mark = marks.find((m) => m.id === c.id);
-                    return (
-                      <li key={c.id} className={cx(cardClass, "flex items-center gap-2 px-3 py-2")}>
-                        <button type="button" className="min-h-11 min-w-0 flex-1 text-left" onClick={() => playClip(playerClips, i)}>
-                          <span className="block truncate text-sm font-bold text-foreground">
-                            {c.label}
-                            <span className="ml-2 text-xs font-semibold text-foreground-mute">{c.when}</span>
-                          </span>
-                          <span className={cx("block text-xs", c.confirmed ? "text-[var(--data-positive)]" : "text-foreground-mute")}>
-                            {c.confirmed ? "Lined up" : "Estimated"} · {clock(c.start)} to {clock(c.end)}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          className={buttonClass({ variant: "secondary", size: "sm" })}
-                          onClick={() => copy(c.id, watchUrl(videoId, c.start))}
-                        >
-                          {copied === c.id ? "Copied" : "Link"}
-                        </button>
-                        {mark && (
-                          <button type="button" className={buttonClass({ variant: "ghost", size: "sm" })} onClick={() => persist(anchors, marks.filter((m) => m.id !== c.id))} aria-label="Remove this clip">
-                            ✕
-                          </button>
-                        )}
-                      </li>
-                    );
-                  })}
-                  {playerClips.length === 0 && <li className="p-4 text-center text-sm text-foreground-mute">No clips for these filters yet.</li>}
-                </ul>
-              </>
-            )}
-
-            <div className={cx(cardClass, "space-y-2 p-4")}>
-              <Eyebrow>Add a clip by hand</Eyebrow>
-              <p className="text-xs text-foreground-dim">
-                For a play the stat sheet does not have: a screen, a deflection, a great pass. Pause the video on it, say what it was, and add it{clipPlayer ? ` to ${tag(clipPlayer)}` : ""}.
-              </p>
-              <Input value={markText} onChange={(e) => setMarkText(e.target.value)} placeholder="Deflection, drive and kick, ..." aria-label="What happened" />
-              <Button size="md" block variant="secondary" onClick={() => addMark(clipPlayer)}>
-                Add clip at {clock(now)}
-              </Button>
+                <span className="text-xs text-foreground-dim">
+                  {paceNow?.pre}s before, {paceNow?.post}s after
+                </span>
+              </div>
+              {moments.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {MOMENT_KINDS.map((k) => (
+                    <button key={k.kind} type="button" className={chip(kinds.includes(k.kind))} aria-pressed={kinds.includes(k.kind)} onClick={() => toggleKind(k.kind)}>
+                      {k.label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-foreground-dim">
+              <span>
+                {playerClips.length} clip{playerClips.length === 1 ? "" : "s"}
+              </span>
+              <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="size-2 rounded-full border border-[var(--data-positive)] bg-[var(--data-positive)]" /> Lined up
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="size-2 rounded-full border border-foreground-mute" /> Estimated, can start a few seconds off
+                </span>
+              </span>
+            </div>
+
+            <ul className="grid grid-cols-2 gap-1.5 @lg:grid-cols-3 @2xl:grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))]">
+              {playerClips.map((c, i) => {
+                const active = c.id === nowId;
+                return (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => playClip(playerClips, i, clipIds)}
+                      className={cx(
+                        "flex min-h-[3.25rem] w-full flex-col justify-center rounded-xl border px-2.5 py-1.5 text-left transition-colors",
+                        active ? "border-accent bg-accent/10" : "border-line bg-surface hover:border-accent",
+                      )}
+                    >
+                      <span className="block truncate text-sm font-bold text-foreground">{c.label}</span>
+                      <span className="flex items-center gap-1.5 text-[11px] font-semibold tabular-nums text-foreground-mute">
+                        <span
+                          title={c.confirmed ? "Lined up" : "Estimated"}
+                          className={cx("size-1.5 shrink-0 rounded-full border", c.confirmed ? "border-[var(--data-positive)] bg-[var(--data-positive)]" : "border-foreground-mute")}
+                        />
+                        <span className="truncate">{c.when}</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+              {playerClips.length === 0 && <li className="col-span-full p-4 text-center text-sm text-foreground-mute">No clips for these filters yet.</li>}
+            </ul>
+
+            <details className={cx(cardClass, "p-4")}>
+              <summary className="cursor-pointer text-xs font-extrabold uppercase tracking-[0.1em] text-foreground-dim">Add a clip by hand</summary>
+              <div className="mt-3 space-y-2">
+                <p className="text-xs text-foreground-dim">
+                  For a play the stat sheet does not have: a screen, a deflection, a great pass. Pause the video on it, say what it was, and add it{clipPlayer ? ` to ${tag(clipPlayer)}` : ""}.
+                </p>
+                <Input value={markText} onChange={(e) => setMarkText(e.target.value)} placeholder="Deflection, drive and kick, ..." aria-label="What happened" />
+                <Button size="md" block variant="secondary" onClick={() => addMark(clipPlayer)}>
+                  Add clip at {clock(now)}
+                </Button>
+              </div>
+            </details>
           </section>
         )}
+      </div>
 
-        <div className="flex items-center justify-between pt-2 text-xs text-foreground-mute">
+      <div className="flex items-center justify-between pt-2 text-xs text-foreground-mute">
           <span role="status" className={save !== "idle" && save !== "saving" && save !== "saved" ? "font-semibold text-danger" : undefined}>
             {saveText}
           </span>
@@ -860,8 +932,6 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
           busy={busy}
           onConfirm={removeFilm}
         />
-      </div>
-    </div>
     </div>
   );
 }
