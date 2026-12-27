@@ -248,16 +248,16 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
     playerRef.current?.playClip(list[i].start, list[i].end);
   }
 
-  function reelInput(playerId: string, list: Clip[]) {
+  function reelInput(playerId: string | null, list: Clip[]) {
     return {
-      title: tag(playerId),
+      title: playerId ? tag(playerId) : "All players",
       subtitle: gameName,
       videoId: videoId ?? "",
       clips: list.map((c) => ({ start: c.start, end: c.end, label: c.label, when: c.when })),
     };
   }
 
-  function makeMp4(playerId: string, list: Clip[]) {
+  function makeMp4(playerId: string | null, list: Clip[]) {
     if (!videoId) return;
     setShared(null);
     setMp4(null);
@@ -271,7 +271,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
     });
   }
 
-  function shareReel(playerId: string, list: Clip[]) {
+  function shareReel(playerId: string | null, list: Clip[]) {
     if (!videoId) return;
     setShared(null);
     setMp4(null);
@@ -350,8 +350,9 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
     .map((p) => ({ p, count: clips.filter((c) => c.playerId === p.id).length }))
     .filter((x) => x.count > 0)
     .sort((a, b) => b.count - a.count);
-  const clipPlayer = who === "all" ? (withMoments[0]?.p.id ?? null) : who;
-  const playerClips = applyPace(clips.filter((c) => c.playerId === clipPlayer && (c.kind === null || kinds.includes(c.kind))).sort((a, b) => a.at - b.at), pace);
+  const clipsAll = who === "all" || !withMoments.some((x) => x.p.id === who);
+  const clipPlayer = clipsAll ? null : who;
+  const playerClips = applyPace(clips.filter((c) => (clipsAll || c.playerId === clipPlayer) && (c.kind === null || kinds.includes(c.kind))).sort((a, b) => a.at - b.at), pace);
   const estimated = playerClips.filter((c) => !c.confirmed).length;
   const nowIndex = nowId === null ? -1 : playerClips.findIndex((c) => c.id === nowId);
   const nowClip = nowIndex >= 0 ? playerClips[nowIndex] : null;
@@ -466,15 +467,17 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
                     ? `Now playing · ${nowIndex + 1} of ${playerClips.length}`
                     : reel
                       ? `Reel · part ${reel.i + 1} of ${reel.total}`
-                      : clipPlayer
-                        ? tag(clipPlayer)
-                        : "Hand-marked clips"}
+                      : clipsAll
+                        ? "All players"
+                        : clipPlayer
+                          ? tag(clipPlayer)
+                          : "Hand-marked clips"}
                 </Eyebrow>
                 {nowClip ? (
                   <div className="space-y-1">
                     <p className="font-display text-4xl leading-none text-foreground">{nowClip.label}</p>
                     <p className="text-sm font-semibold text-foreground">
-                      {clipPlayer ? tag(clipPlayer) : "Hand-marked"} · {nowClip.when}
+                      {nowClip.playerId ? tag(nowClip.playerId) : "Team"} · {nowClip.when}
                     </p>
                     <p className={cx("text-xs font-semibold", nowClip.confirmed ? "text-[var(--data-positive)]" : "text-foreground-mute")}>
                       {nowClip.confirmed ? "Lined up" : "Estimated"} · {clock(nowClip.start)} to {clock(nowClip.end)}
@@ -506,13 +509,13 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
                     </Button>
                   )}
                 </div>
-                {clipPlayer && playerClips.length > 0 && (
+                {playerClips.length > 0 && (
                   <div className="mt-auto space-y-2 border-t border-line pt-3">
                     <div className="grid grid-cols-2 gap-2">
                       <Button size="sm" variant="secondary" onClick={() => playClip(reelSegments(playerClips), 0, null)}>
                         Play reel
                       </Button>
-                      <Button size="sm" variant="secondary" onClick={() => copy("all", highlightsText(tag(clipPlayer), gameName, videoId, playerClips))}>
+                      <Button size="sm" variant="secondary" onClick={() => copy("all", highlightsText(clipPlayer ? tag(clipPlayer) : "All players", gameName, videoId, playerClips))}>
                         {copied === "all" ? "Copied" : "Copy links"}
                       </Button>
                       <Button size="sm" variant="secondary" disabled={busy || mp4Active} onClick={() => makeMp4(clipPlayer, playerClips)}>
@@ -827,7 +830,8 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 {withMoments.length > 0 && (
                   <div className="min-w-0 flex-1 basis-48 @2xl:max-w-xs">
-                    <Select value={clipPlayer ?? ""} onChange={(e) => setWho(e.target.value)} aria-label="Player">
+                    <Select value={clipsAll ? "all" : who} onChange={(e) => setWho(e.target.value)} aria-label="Player">
+                      <option value="all">All players · {clips.length}</option>
                       {withMoments.map(({ p, count }) => (
                         <option key={p.id} value={p.id}>
                           #{p.jersey} {p.name} · {count}
@@ -893,7 +897,10 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
                           title={c.confirmed ? "Lined up" : "Estimated"}
                           className={cx("size-1.5 shrink-0 rounded-full border", c.confirmed ? "border-[var(--data-positive)] bg-[var(--data-positive)]" : "border-foreground-mute")}
                         />
-                        <span className="truncate">{c.when}</span>
+                        <span className="truncate">
+                          {clipsAll && `${c.playerId ? `#${byId.get(c.playerId)?.jersey ?? "?"}` : "Team"} · `}
+                          {c.when}
+                        </span>
                       </span>
                     </button>
                   </li>
@@ -906,7 +913,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
               <summary className="cursor-pointer text-xs font-extrabold uppercase tracking-[0.1em] text-foreground-dim">Add a clip by hand</summary>
               <div className="mt-3 space-y-2">
                 <p className="text-xs text-foreground-dim">
-                  For a play the stat sheet does not have: a screen, a deflection, a great pass. Pause the video on it, say what it was, and add it{clipPlayer ? ` to ${tag(clipPlayer)}` : ""}.
+                  For a play the stat sheet does not have: a screen, a deflection, a great pass. Pause the video on it, say what it was, and add it{clipPlayer ? ` to ${tag(clipPlayer)}` : " as a team clip. Pick a player first to credit it to them"}.
                 </p>
                 <Input value={markText} onChange={(e) => setMarkText(e.target.value)} placeholder="Deflection, drive and kick, ..." aria-label="What happened" />
                 <Button size="md" block variant="secondary" onClick={() => addMark(clipPlayer)}>
