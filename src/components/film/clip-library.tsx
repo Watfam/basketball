@@ -56,6 +56,16 @@ export function ClipLibrary({
     return m;
   }, [clips]);
   const shownPlayers = players.filter((p) => counts.has(p.id)).sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
+  const kindCounts = useMemo(() => {
+    const m = new Map<MomentKind, number>();
+    for (const c of clips) if (c.kind) m.set(c.kind, (m.get(c.kind) ?? 0) + 1);
+    return m;
+  }, [clips]);
+  const gameCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of clips) m.set(c.gameId, (m.get(c.gameId) ?? 0) + 1);
+    return m;
+  }, [clips]);
   const kindOptions = MOMENT_KINDS.filter((k) => clips.some((c) => c.kind === k.kind));
 
   const filtered = useMemo(
@@ -157,7 +167,7 @@ export function ClipLibrary({
           </button>
           {kindOptions.map((k) => (
             <button key={k.kind} type="button" aria-pressed={kinds.has(k.kind)} className={chip(kinds.has(k.kind))} onClick={() => toggleIn(kinds, setKinds, k.kind)}>
-              {k.label}
+              {k.label} &middot; {kindCounts.get(k.kind) ?? 0}
             </button>
           ))}
         </div>
@@ -171,7 +181,7 @@ export function ClipLibrary({
           </button>
           {games.map((g) => (
             <button key={g.id} type="button" aria-pressed={gameIds.has(g.id)} className={chip(gameIds.has(g.id))} onClick={() => toggleIn(gameIds, setGameIds, g.id)}>
-              {g.label}
+              {g.label} &middot; {gameCounts.get(g.id) ?? 0}
             </button>
           ))}
           <button type="button" aria-pressed={confirmedOnly} className={chip(confirmedOnly)} onClick={() => change(setConfirmedOnly, !confirmedOnly)}>
@@ -193,12 +203,13 @@ export function ClipLibrary({
           )}
           {chosen.length > MAX_CLIPS && <span className="text-foreground-dim"> (a reel holds {MAX_CLIPS}; narrow the filters for the rest)</span>}
         </p>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {PACES.map((p) => (
             <button key={p.pace} type="button" aria-pressed={pace === p.pace} className={chip(pace === p.pace)} onClick={() => change(setPace, p.pace)}>
               {p.label}
             </button>
           ))}
+          <span className="text-xs text-foreground-dim">{PACES.find((p) => p.pace === pace)?.pre}s before, {PACES.find((p) => p.pace === pace)?.post}s after</span>
         </div>
         {capped.length > 0 && (
           <>

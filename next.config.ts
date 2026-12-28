@@ -47,6 +47,15 @@ const nextConfig: NextConfig = {
         source: "/reel/:id",
         headers: [{ key: "Cross-Origin-Embedder-Policy", value: "unsafe-none" }],
       },
+      // The clip library and the reel builder preview a reel in the same embedded player.
+      {
+        source: "/teams/:teamId/film/clips",
+        headers: [{ key: "Cross-Origin-Embedder-Policy", value: "unsafe-none" }],
+      },
+      {
+        source: "/teams/:teamId/film/reels/new",
+        headers: [{ key: "Cross-Origin-Embedder-Policy", value: "unsafe-none" }],
+      },
     ];
   },
 
