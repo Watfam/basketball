@@ -896,7 +896,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
                             if (!active && itemEst !== null) jumpTo(itemMine ? itemMine.at : itemEst);
                           }}
                           className={cx(
-                            "flex min-h-[3.25rem] w-full flex-col justify-center rounded-xl border px-2.5 py-1.5 text-left transition-colors",
+                            "flex min-h-[4.25rem] w-full flex-col justify-center gap-0.5 rounded-xl border px-2.5 py-1.5 text-left transition-colors",
                             active ? "border-accent bg-accent/10" : "border-line bg-surface hover:border-accent",
                           )}
                         >
@@ -909,6 +909,9 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
                             <span className="truncate">
                               {m.when} · {describe(m, byId)}
                             </span>
+                          </span>
+                          <span className={cx("truncate text-[11px] font-bold tabular-nums", itemMine ? "text-[var(--data-positive)]" : "text-foreground-mute")}>
+                            {itemMine ? `${itemMine.auto ? "auto · " : ""}${clock(itemMine.at)} in video` : itemEst !== null ? `~${clock(itemEst)} in video` : "not placed yet"}
                           </span>
                         </button>
                       </li>
