@@ -26,6 +26,10 @@ export function ReelPlayer({ videoId, clips }: { videoId: string; clips: ReelCli
   function onEnded() {
     const i = at.current;
     if (i === null) return;
+    // Loading the next clip (loadVideoById, every time, even within the same video) can report "ended" a
+    // moment too early or leave a stale one from the clip just before - trust it only once playback is
+    // actually at this clip's own end, or the reel skips every other line jumping through a long "play all".
+    if ((playerRef.current?.time() ?? 0) < segments[i].end - 2) return;
     if (i + 1 < segments.length) run(i + 1);
     else {
       at.current = null;

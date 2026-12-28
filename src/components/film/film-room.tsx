@@ -289,6 +289,10 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
   function onEnded() {
     const list = reelRef.current;
     if (!list) return;
+    // loadVideoById (used for every clip, even back-to-back ones in the same video) can report "ended" a
+    // moment too early - trust it only once playback is actually at this clip's own end, or the reel skips
+    // every other line running through it.
+    if ((playerRef.current?.time() ?? 0) < list[reelAt.current].end - 2) return;
     const next = reelAt.current + 1;
     if (next < list.length) playClip(list, next);
     else {
