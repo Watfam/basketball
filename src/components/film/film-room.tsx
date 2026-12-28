@@ -602,6 +602,9 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
                       <p className="text-sm font-bold text-foreground">
                         {target.when} · {tag(target.playerId)} · {describe(target, byId)}
                       </p>
+                      <p className={cx("text-xs font-bold tabular-nums", mine ? "text-[var(--data-positive)]" : "text-foreground-mute")}>
+                        {mine ? `${mine.auto ? "auto · " : "✓ · "}${clock(mine.at)} in video` : est !== null ? `~${clock(est)} in video (estimated)` : "Not placed yet"}
+                      </p>
                       {checkReason(moments, anchors, target) && (
                         <p className="text-xs font-bold text-foreground">{checkReason(moments, anchors, target)}</p>
                       )}
