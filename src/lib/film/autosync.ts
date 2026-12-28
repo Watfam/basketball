@@ -181,20 +181,3 @@ export function applyAutoAnchors(existing: Anchor[], proposed: Anchor[]): Anchor
   const taken = new Set(pinned.filter((a) => a.n !== null).map((a) => a.n));
   return [...pinned, ...proposed.filter((a) => a.n !== null && !taken.has(a.n))].sort((x, y) => x.sec - y.sec);
 }
-
-/** Where each shot falls in the video straight from the scoreboard clock, for every shot (a miss as well as a make) the readings reach. */
-export function shotTimes(readings: ClockReading[], log: GameLog, shots: { n: number }[]): Map<number, Located> {
-  const out = new Map<number, Located>();
-  if (!log.hasClock) return out;
-  const split = splitPeriods(readings, Math.max(1, log.periods), log.periodLen);
-  if (split.reduce((s, l) => s + l.length, 0) < MIN_PER_PERIOD) return out;
-  const byN = new Map(log.events.map((e) => [e.n, e]));
-  for (const s of shots) {
-    const e = byN.get(s.n);
-    if (!e || e.c === null) continue;
-    const list = split[e.q - 1];
-    const hit = list && list.length ? locate(list, e.c) : null;
-    if (hit) out.set(s.n, { at: Math.round(hit.at * 10) / 10, spread: Math.round(hit.spread * 10) / 10 });
-  }
-  return out;
-}

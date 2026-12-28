@@ -2,9 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FilmRoom } from "@/components/film/film-room";
 import { PageHeader } from "@/components/ui/page-header";
-import { highlightMoments, shotMoments } from "@/lib/film/clips";
-import { shotTimes, syncFromClock } from "@/lib/film/autosync";
-import { FILM_NOT_READY, loadFilm, loadSync, loadTags } from "@/lib/film/store";
+import { highlightMoments } from "@/lib/film/clips";
+import { syncFromClock } from "@/lib/film/autosync";
+import { FILM_NOT_READY, loadFilm, loadSync } from "@/lib/film/store";
 import { loadTeamStats } from "@/lib/stats/load";
 import { createClient } from "@/lib/supabase/server";
 
@@ -23,7 +23,6 @@ export default async function GameFilmPage({ params }: { params: Promise<{ teamI
   }
   const filmLoad = await loadFilm(hoops, teamId, gameId);
   const sync = filmLoad.status === "ok" && filmLoad.film ? await loadSync(hoops, teamId, gameId) : null;
-  const breakdown = filmLoad.status === "ok" && filmLoad.film ? await loadTags(hoops, teamId, gameId) : null;
   const proposal =
     sync && sync.status === "done" && log
       ? (() => {
@@ -31,9 +30,6 @@ export default async function GameFilmPage({ params }: { params: Promise<{ teamI
           return "error" in res ? res : { anchors: res.anchors, kept: res.kept, given: res.given, placed: res.placed, total: res.total };
         })()
       : null;
-
-  const shots = log ? shotMoments(log) : [];
-  const shotClock = log && sync ? Object.fromEntries(shotTimes(sync.samples, log, shots)) : {};
 
   const where = game.location === "away" ? "at" : "vs";
   const gameName = `${where} ${game.opponent}`;
@@ -58,9 +54,6 @@ export default async function GameFilmPage({ params }: { params: Promise<{ teamI
           moments={log ? highlightMoments(log) : []}
           initial={filmLoad.status === "ok" ? filmLoad.film : null}
           sync={sync ? { status: sync.status, error: sync.error, finishedAt: sync.finishedAt, readings: sync.samples.length } : null}
-          shots={shots}
-          shotClock={shotClock}
-          breakdown={breakdown}
           hasLog={log !== null}
           proposal={proposal}
           notReady={filmLoad.status === "not-ready" ? FILM_NOT_READY : filmLoad.status === "error" ? filmLoad.message : null}

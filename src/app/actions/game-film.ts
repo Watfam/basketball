@@ -5,8 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { fullness, mb, REEL_CAP_BYTES, usedBytes } from "@/lib/film/storage";
 import type { Anchor, Mark } from "@/lib/film/clips";
 import { dispatchReelJob } from "@/lib/film/dispatch";
-import { deleteFilm, getReel, listReels, loadSync, loadTags, requestSync, requestTags, saveFilm, saveReel, saveTags, setReelMp4, type FilmSync, type FilmTags, type Reel, type ReelMp4 } from "@/lib/film/store";
-import type { Tag, TagWindow } from "@/lib/film/tags";
+import { deleteFilm, getReel, listReels, loadSync, requestSync, saveFilm, saveReel, setReelMp4, type FilmSync, type Reel, type ReelMp4 } from "@/lib/film/store";
 
 export async function saveFilmAction(
   teamId: string,
@@ -93,27 +92,4 @@ export async function syncStatusAction(teamId: string, gameId: string): Promise<
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
   return loadSync(supabase.schema("hoops"), teamId, gameId);
-}
-
-/** Saves what the coach decided about each shot. */
-export async function saveTagsAction(teamId: string, gameId: string, tags: Tag[]): Promise<{ error: string | null }> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { error: "Not signed in." };
-  return saveTags(supabase.schema("hoops"), teamId, gameId, tags);
-}
-
-/** Asks the Mac worker to watch these stretches of the video and guess the action and defense on each shot. */
-export async function requestTagsAction(teamId: string, gameId: string, windows: TagWindow[]): Promise<{ error: string | null }> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { error: "Not signed in." };
-  return requestTags(supabase.schema("hoops"), teamId, gameId, windows);
-}
-
-export async function tagStatusAction(teamId: string, gameId: string): Promise<FilmTags | null> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return null;
-  return loadTags(supabase.schema("hoops"), teamId, gameId);
 }
