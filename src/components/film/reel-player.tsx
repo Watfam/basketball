@@ -62,15 +62,15 @@ export function ReelPlayer({ videoId, clips }: { videoId: string; clips: ReelCli
               type="button"
               onClick={() => run(i)}
               className={cx(
-                "flex min-h-12 w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors",
+                "flex w-full flex-col gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors",
                 current === i ? "border-accent bg-accent/10" : "border-line bg-surface hover:border-accent",
               )}
             >
-              <span className="w-16 shrink-0 text-xs font-bold tabular-nums text-foreground-mute">
-                {s.g && <span className="block truncate">{s.g}</span>}
-                <span className="block truncate">{s.whens?.length ? s.whens.join(" · ") : clock(s.start)}</span>
+              <span className="truncate text-sm font-bold text-foreground">{s.labels.join(" · ")}</span>
+              <span className="truncate text-xs font-semibold tabular-nums text-foreground-mute">
+                {s.g && `${s.g} · `}
+                {s.whens?.length ? s.whens.join(" · ") : clock(s.start)}
               </span>
-              <span className="min-w-0 flex-1 truncate text-sm font-bold text-foreground">{s.labels.join(" · ")}</span>
             </button>
           </li>
         ))}

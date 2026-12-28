@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { Card, Eyebrow } from "@/components/ui/card";
 import { derive, fix, pct } from "@/lib/stats/derive";
@@ -184,9 +183,10 @@ export function MeetingView({ input, initialPlayer, teamName, teamId }: { input:
           Played {playedOf} games
           {small && line.gp > 0 ? " - a short stretch, so read the percentages with care" : ""}
         </p>
-        <Link href={`/teams/${teamId}/film/clips?player=${player.id}`} className="mt-2 inline-block text-xs font-bold uppercase tracking-[0.1em] text-accent underline">
+        {/* Plain anchor: Clips embeds a YouTube player, which needs the full page load to get the right isolation headers (see next.config.ts). */}
+        <a href={`/teams/${teamId}/film/clips?player=${player.id}`} className="mt-2 inline-block text-xs font-bold uppercase tracking-[0.1em] text-accent underline">
           Film clips
-        </Link>
+        </a>
       </header>
 
       {line.gp === 0 ? (

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { loadTeamStats } from "@/lib/stats/load";
 import { derive, fix, pct, signed, teamReboundOnOff } from "@/lib/stats/derive";
 import { PageHeader, HeaderLink } from "@/components/ui/page-header";
+import { headerLinkClass } from "@/components/ui/header-link-class";
 import { Card, Eyebrow } from "@/components/ui/card";
 import { ShotExplorer } from "@/components/stats/shot-explorer";
 import { ResultPill, Section, StatTile, fmtDate } from "@/components/stats/ui";
@@ -24,7 +25,8 @@ export default async function PlayerStatsPage({ params }: { params: Promise<{ te
   return (
     <div className="flex flex-1 flex-col">
       <PageHeader back={{ href: `${base}?tab=players`, label: "Stats" }} width="wide">
-        <HeaderLink href={`/teams/${teamId}/film/clips?player=${p.id}`}>Film clips</HeaderLink>
+        {/* Plain anchor: Clips embeds a YouTube player, which needs the full page load to get the right isolation headers (see next.config.ts). */}
+        <a href={`/teams/${teamId}/film/clips?player=${p.id}`} className={headerLinkClass()}>Film clips</a>
         <HeaderLink href={`${base}/meeting?player=${p.id}`}>Meeting view</HeaderLink>
       </PageHeader>
       <main data-wide className="mx-auto w-full max-w-md flex-1 space-y-5 px-4 py-5 sm:py-8">

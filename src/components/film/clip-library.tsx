@@ -108,7 +108,14 @@ export function ClipLibrary({
 
   const reelClips = capped.map((c) => {
     const p = c.playerId ? playerById.get(c.playerId) : null;
-    return { start: c.start, end: c.end, label: p ? `#${p.jersey} ${c.label}` : c.label, when: c.when, v: c.videoId, g: gameCount > 1 ? c.dateLabel : undefined };
+    return {
+      start: c.start,
+      end: c.end,
+      label: p ? `#${p.jersey} ${p.name} · ${c.label}` : c.label,
+      when: c.when,
+      v: c.videoId,
+      g: gameCount > 1 ? `${c.gameName} · ${c.dateLabel}` : undefined,
+    };
   });
 
   function reelInput() {

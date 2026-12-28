@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { FilmHeader, FilmTabs } from "@/components/film/film-tabs";
 import { ReelLibrary } from "@/components/highlights/reel-library";
-import { ButtonLink } from "@/components/ui/button";
+import { buttonClass } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { listReels } from "@/lib/film/store";
 import { createClient } from "@/lib/supabase/server";
@@ -35,9 +35,10 @@ export default async function ReelsPage({ params }: { params: Promise<{ teamId: 
         <FilmHeader />
         <FilmTabs teamId={teamId} current="reels" />
         <div className="flex justify-end">
-          <ButtonLink href={`/teams/${teamId}/film/reels/new`} size="sm">
+          {/* Plain anchor: this page embeds a YouTube player, which needs the full page load to get the right isolation headers (see next.config.ts). */}
+          <a href={`/teams/${teamId}/film/reels/new`} className={buttonClass({ size: "sm" })}>
             New reel
-          </ButtonLink>
+          </a>
         </div>
         {list.error ? (
           <p className="rounded-xl border border-line bg-surface p-4 text-sm text-foreground-dim">{list.error}</p>
