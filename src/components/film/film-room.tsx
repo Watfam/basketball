@@ -389,12 +389,7 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
           clipsMode ? "@2xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] @2xl:items-stretch" : "@2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] @2xl:items-start",
         )}
       >
-        <div
-          className={cx(
-            "sticky top-14 z-[5] -mx-4 bg-background px-4 pb-1 pt-3 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-4 after:bg-gradient-to-b after:from-background after:to-transparent @2xl:mx-0 @2xl:bg-transparent @2xl:p-0 @2xl:after:hidden",
-            clipsMode ? "@2xl:static" : "@2xl:top-[4.5rem]",
-          )}
-        >
+        <div className="sticky top-14 z-[5] -mx-4 bg-background px-4 pb-1 pt-3 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-4 after:bg-gradient-to-b after:from-background after:to-transparent @2xl:static @2xl:mx-0 @2xl:bg-transparent @2xl:p-0 @2xl:after:hidden">
         <div className="space-y-2">
           <div className="overflow-hidden rounded-2xl border border-line bg-surface">
             <YtPlayer
