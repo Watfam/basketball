@@ -440,13 +440,15 @@ export interface ReelSegment {
   v?: string;
   /** Which game it is from, when the reel spans more than one. */
   g?: string;
+  /** Each clip's own "Q1 5:06"-style moment, in order, when the clips carried one. */
+  whens?: string[];
 }
 
 /**
  * Clips as continuous runs: clips that touch or overlap play as a single stretch so there is no reload between them.
  * A reel can run through several videos: each video's stretches stay together, in the order the videos first appear.
  */
-export function reelSegments(clips: { start: number; end: number; label: string; v?: string; g?: string }[]): ReelSegment[] {
+export function reelSegments(clips: { start: number; end: number; label: string; v?: string; g?: string; when?: string }[]): ReelSegment[] {
   const videos: string[] = [];
   for (const c of clips) if (!videos.includes(c.v ?? "")) videos.push(c.v ?? "");
   const out: ReelSegment[] = [];
@@ -456,8 +458,9 @@ export function reelSegments(clips: { start: number; end: number; label: string;
       if (last && c.start <= last.end + 1) {
         last.end = Math.max(last.end, c.end);
         last.labels.push(c.label);
+        if (c.when) last.whens = [...(last.whens ?? []), c.when];
       } else {
-        last = { start: c.start, end: c.end, labels: [c.label], ...(c.v ? { v: c.v } : {}), ...(c.g ? { g: c.g } : {}) };
+        last = { start: c.start, end: c.end, labels: [c.label], ...(c.v ? { v: c.v } : {}), ...(c.g ? { g: c.g } : {}), ...(c.when ? { whens: [c.when] } : {}) };
         out.push(last);
       }
     }

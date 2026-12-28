@@ -40,8 +40,8 @@ export function ClipLibrary({
   initial: { player: string | null; kind: string | null; game: string | null };
 }) {
   const [playerId, setPlayerId] = useState<string | null>(initial.player && clips.some((c) => c.playerId === initial.player) ? initial.player : null);
-  const [kind, setKind] = useState<MomentKind | null>(MOMENT_KINDS.some((k) => k.kind === initial.kind) ? (initial.kind as MomentKind) : null);
-  const [gameId, setGameId] = useState<string | null>(initial.game && games.some((g) => g.id === initial.game) ? initial.game : null);
+  const [kinds, setKinds] = useState<Set<MomentKind>>(new Set(MOMENT_KINDS.some((k) => k.kind === initial.kind) ? [initial.kind as MomentKind] : []));
+  const [gameIds, setGameIds] = useState<Set<string>>(new Set(initial.game && games.some((g) => g.id === initial.game) ? [initial.game] : []));
   const [confirmedOnly, setConfirmedOnly] = useState(false);
   const [pace, setPace] = useState<Pace>("tight");
   const [left, setLeft] = useState<Set<string>>(new Set());
@@ -56,11 +56,14 @@ export function ClipLibrary({
     return m;
   }, [clips]);
   const shownPlayers = players.filter((p) => counts.has(p.id)).sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
-  const kinds = MOMENT_KINDS.filter((k) => clips.some((c) => c.kind === k.kind));
+  const kindOptions = MOMENT_KINDS.filter((k) => clips.some((c) => c.kind === k.kind));
 
   const filtered = useMemo(
-    () => clips.filter((c) => (!playerId || c.playerId === playerId) && (!kind || c.kind === kind) && (!gameId || c.gameId === gameId) && (!confirmedOnly || c.confirmed)),
-    [clips, playerId, kind, gameId, confirmedOnly],
+    () =>
+      clips.filter(
+        (c) => (!playerId || c.playerId === playerId) && (kinds.size === 0 || (c.kind !== null && kinds.has(c.kind))) && (gameIds.size === 0 || gameIds.has(c.gameId)) && (!confirmedOnly || c.confirmed),
+      ),
+    [clips, playerId, kinds, gameIds, confirmedOnly],
   );
   const chosen = useMemo(() => applyPace(filtered.filter((c) => !left.has(c.id)), pace) as LibraryClip[], [filtered, left, pace]);
   const capped = chosen.slice(0, MAX_CLIPS);
@@ -75,6 +78,13 @@ export function ClipLibrary({
     setWatching(false);
   }
 
+  function toggleIn<T>(cur: Set<T>, set: (v: Set<T>) => void, v: T) {
+    const next = new Set(cur);
+    if (next.has(v)) next.delete(v);
+    else next.add(v);
+    change(set, next);
+  }
+
   function toggle(id: string) {
     setLeft((cur) => {
       const next = new Set(cur);
@@ -86,11 +96,14 @@ export function ClipLibrary({
     setWatching(false);
   }
 
-  const reelClips = capped.map((c) => ({ start: c.start, end: c.end, label: c.label, when: c.when, v: c.videoId, g: c.dateLabel }));
+  const reelClips = capped.map((c) => {
+    const p = c.playerId ? playerById.get(c.playerId) : null;
+    return { start: c.start, end: c.end, label: p ? `#${p.jersey} ${c.label}` : c.label, when: c.when, v: c.videoId, g: gameCount > 1 ? c.dateLabel : undefined };
+  });
 
   function reelInput() {
     const who = playerId ? (() => { const p = playerById.get(playerId); return p ? `#${p.jersey} ${p.name}` : "Player"; })() : "Team";
-    const what = kind ? MOMENT_KINDS.find((k) => k.kind === kind)?.label : "Highlights";
+    const what = kinds.size === 0 ? "Highlights" : MOMENT_KINDS.filter((k) => kinds.has(k.kind)).map((k) => k.label).join(" + ");
     const first = capped[0];
     const dates = [...new Set(capped.map((c) => c.dateLabel))];
     const subtitle =
@@ -137,13 +150,13 @@ export function ClipLibrary({
       </section>
 
       <section className="space-y-2">
-        <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-foreground-dim">Play</p>
+        <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-foreground-dim">Play &middot; tap to combine</p>
         <div className="flex flex-wrap gap-2">
-          <button type="button" aria-pressed={kind === null} className={chip(kind === null)} onClick={() => change(setKind, null)}>
+          <button type="button" aria-pressed={kinds.size === 0} className={chip(kinds.size === 0)} onClick={() => change(setKinds, new Set())}>
             All
           </button>
-          {kinds.map((k) => (
-            <button key={k.kind} type="button" aria-pressed={kind === k.kind} className={chip(kind === k.kind)} onClick={() => change(setKind, k.kind)}>
+          {kindOptions.map((k) => (
+            <button key={k.kind} type="button" aria-pressed={kinds.has(k.kind)} className={chip(kinds.has(k.kind))} onClick={() => toggleIn(kinds, setKinds, k.kind)}>
               {k.label}
             </button>
           ))}
@@ -151,13 +164,13 @@ export function ClipLibrary({
       </section>
 
       <section className="space-y-2">
-        <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-foreground-dim">Game</p>
+        <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-foreground-dim">Game &middot; tap to combine</p>
         <div className="flex flex-wrap gap-2">
-          <button type="button" aria-pressed={gameId === null} className={chip(gameId === null)} onClick={() => change(setGameId, null)}>
+          <button type="button" aria-pressed={gameIds.size === 0} className={chip(gameIds.size === 0)} onClick={() => change(setGameIds, new Set())}>
             All games
           </button>
           {games.map((g) => (
-            <button key={g.id} type="button" aria-pressed={gameId === g.id} className={chip(gameId === g.id)} onClick={() => change(setGameId, g.id)}>
+            <button key={g.id} type="button" aria-pressed={gameIds.has(g.id)} className={chip(gameIds.has(g.id))} onClick={() => toggleIn(gameIds, setGameIds, g.id)}>
               {g.label}
             </button>
           ))}
@@ -224,7 +237,11 @@ export function ClipLibrary({
         )}
       </section>
 
-      <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+      <section className="space-y-2">
+        <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-foreground-dim">
+          Clips · tap one to leave it out ({capped.length} of {filtered.length} in)
+        </p>
+        <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
         {filtered.map((c) => {
           const on = !left.has(c.id);
           const p = c.playerId ? playerById.get(c.playerId) : null;
@@ -251,7 +268,8 @@ export function ClipLibrary({
             </li>
           );
         })}
-      </ul>
+        </ul>
+      </section>
     </div>
   );
 }

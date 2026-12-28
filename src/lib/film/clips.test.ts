@@ -297,6 +297,18 @@ test("reelSegments: a reel through several games keeps each video's stretches to
   ]);
 });
 
+test("reelSegments: carries each clip's own moment through, joining them when clips merge into one stretch", () => {
+  const segs = reelSegments([
+    { start: 100, end: 112, label: "Three", when: "Q1 8:40" },
+    { start: 108, end: 120, label: "Assist", when: "Q1 8:32" },
+    { start: 300, end: 312, label: "Steal", when: "Q2 4:51" },
+  ]);
+  assert.deepEqual(segs, [
+    { start: 100, end: 120, labels: ["Three", "Assist"], whens: ["Q1 8:40", "Q1 8:32"] },
+    { start: 300, end: 312, labels: ["Steal"], whens: ["Q2 4:51"] },
+  ]);
+});
+
 test("pace: tight clips end sooner, estimated ones keep a little more lead-in", () => {
   const base = { id: "a", playerId: "p", kind: null, label: "x", when: "Q1", start: 0, end: 0 } as const;
   const [c, e] = applyPace([{ ...base, at: 100, confirmed: true }, { ...base, at: 100, confirmed: false }], "tight");

@@ -66,7 +66,10 @@ export function ReelPlayer({ videoId, clips }: { videoId: string; clips: ReelCli
                 current === i ? "border-accent bg-accent/10" : "border-line bg-surface hover:border-accent",
               )}
             >
-              <span className="w-12 shrink-0 text-xs font-bold tabular-nums text-foreground-mute">{s.g ?? clock(s.start)}</span>
+              <span className="w-16 shrink-0 text-xs font-bold tabular-nums text-foreground-mute">
+                {s.g && <span className="block truncate">{s.g}</span>}
+                <span className="block truncate">{s.whens?.length ? s.whens.join(" · ") : clock(s.start)}</span>
+              </span>
               <span className="min-w-0 flex-1 truncate text-sm font-bold text-foreground">{s.labels.join(" · ")}</span>
             </button>
           </li>
