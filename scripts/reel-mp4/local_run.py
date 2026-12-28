@@ -78,13 +78,19 @@ def sync_waiting(url, key):
         return []  # migration 0047 not run yet
 
 
+# Requiring ext=mp4 ruled out formats (like itag 134, a 360p video-only stream) that YouTube
+# still serves when it blocks the usual 720p ones; this format list widens the net at each client
+# before giving up on it, and tries a few more clients than before.
+DOWNLOAD_FORMAT = "bv*[height<=720]+ba/b[height<=720]/bv*[height<=480]+ba/b[height<=480]/best"
+
+
 def download(video_id, video):
     """Downloads the game video at 720p or less to the path given. Raises with the reason when YouTube will not give it."""
     err = ""
-    for client in (None, "android_vr", "web_safari", "mweb"):
+    for client in (None, "android_vr", "web_safari", "mweb", "tv"):
         extra = ["--extractor-args", f"youtube:player_client={client}"] if client else []
         p = subprocess.run(
-            [os.path.join(VENV, "bin", "yt-dlp"), "-q", "--no-warnings", *extra, "-f", "bv*[height<=720][ext=mp4]/bv*[height<=720]/b[height<=720]", "--merge-output-format", "mp4",
+            [os.path.join(VENV, "bin", "yt-dlp"), "-q", "--no-warnings", *extra, "-f", DOWNLOAD_FORMAT, "--merge-output-format", "mp4",
              "-o", video, f"https://www.youtube.com/watch?v={video_id}"],
             capture_output=True, text=True,
         )

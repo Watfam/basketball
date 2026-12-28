@@ -353,6 +353,8 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
   const clipsMode = tab === "clips";
   const clipsBlocked = !tip && confirmed === 0 && moments.length > 0 && marks.length === 0;
   const saveText = save === "saving" ? "Saving…" : save === "saved" ? "Saved" : save === "idle" ? "" : save;
+  const mine = target ? anchors.find((a) => a.n === target.n) : null;
+  const est = target ? placeMoment(moments, anchors, target) : null;
 
   const paceNow = PACES.find((x) => x.pace === pace);
 
@@ -563,49 +565,40 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
             )}
           </div>
         ) : (
-          <div className="min-w-0 space-y-4">
-            {moments.length > 0 && (
-              <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
-                {MOMENT_KINDS.map((k) => (
-                  <button key={k.kind} type="button" className={chip(kinds.includes(k.kind))} aria-pressed={kinds.includes(k.kind)} onClick={() => toggleKind(k.kind)}>
-                    {k.label}
-                  </button>
-                ))}
-              </div>
-            )}
-
-        {tab === "sync" ? (
-          <section className="space-y-3">
-            <div className={cx(cardClass, "space-y-2 p-4")}>
+          <div className="min-w-0">
+            <div className={cx(cardClass, "flex h-full flex-col gap-3 p-4")}>
+              <Eyebrow>{target ? "Now lining up" : moments.length === 0 ? "Line it up" : anchors.length === 0 ? "Step 1" : "Line it up"}</Eyebrow>
               {moments.length === 0 ? (
                 <p className="text-sm text-foreground-dim">
                   There is no play-by-play for this game yet, so there are no moments to line up. You can still watch it and add clips by hand on the Highlights tab.
                 </p>
               ) : anchors.length === 0 ? (
                 <>
-                  <p className="text-sm text-foreground">
-                    <b>Step 1.</b> Play the video to the opening tip, pause right as the ball goes up, then tap the button.
-                  </p>
+                  <p className="text-sm text-foreground">Play the video to the opening tip, pause right as the ball goes up, then tap the button.</p>
                   <Button size="md" block onClick={() => persist(setAnchor(anchors, { sec: 0, at: playerRef.current?.time() ?? now, n: null }), marks)}>
                     Tip-off is here ({clock(now)})
                   </Button>
                 </>
               ) : (
                 <>
-                  <p className="text-sm text-foreground">
-                    {tip ? `Tip-off at ${clock(tip.at)}. ` : ""}{confirmed} of {moments.length} moments lined up.
-                  </p>
-                  <p className="text-xs text-foreground-dim">
-                    {timed
-                      ? "The stat entry times help, but pausing and skipping around while you key stats throws them off, so the more plays you pin to the video the tighter every clip gets. "
-                      : "This game's stats were imported without entry times, so timing runs off the game clock and stoppages throw it off. Pin a play every few minutes of the game. "}
-                    <b>Guide me</b> takes you to the play that helps most; watch it, pause on it, tap <b>It happens now</b>, and it jumps to the next one.
-                  </p>
-                  <p className="text-xs font-bold text-foreground">
-                    {near.near} of {near.total} plays are within 2 minutes of one you pinned
-                    {fit ? ` · pinned plays agree with the estimate to about ${Math.max(1, Math.round(fit.typical))}s (worst ${Math.round(fit.worst)}s)` : ""}
-                  </p>
-                  {guided && target && (
+                  {!target && (
+                    <>
+                      <p className="text-sm text-foreground">
+                        {tip ? `Tip-off at ${clock(tip.at)}. ` : ""}{confirmed} of {moments.length} moments lined up.
+                      </p>
+                      <p className="text-xs text-foreground-dim">
+                        {timed
+                          ? "The stat entry times help, but pausing and skipping around while you key stats throws them off, so the more plays you pin to the video the tighter every clip gets. "
+                          : "This game's stats were imported without entry times, so timing runs off the game clock and stoppages throw it off. Pin a play every few minutes of the game. "}
+                        <b>Guide me</b> takes you to the play that helps most; watch it, pause on it, tap <b>It happens now</b>, and it jumps to the next one.
+                      </p>
+                      <p className="text-xs font-bold text-foreground">
+                        {near.near} of {near.total} plays are within 2 minutes of one you pinned
+                        {fit ? ` · pinned plays agree with the estimate to about ${Math.max(1, Math.round(fit.typical))}s (worst ${Math.round(fit.worst)}s)` : ""}
+                      </p>
+                    </>
+                  )}
+                  {target && (
                     <div className="space-y-2 rounded-lg border border-accent bg-accent/5 p-3">
                       <p className="text-sm font-bold text-foreground">
                         {target.when} · {tag(target.playerId)} · {describe(target, byId)}
@@ -615,29 +608,48 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
                       )}
                       <p className="text-xs text-foreground-dim">Playing the lead-in now. Pause on the moment it happens, then tap the button. If the clip is nowhere near, scrub to it first.</p>
                       <div className="flex flex-wrap gap-2">
+                        {est !== null && (
+                          <Button size="sm" variant="secondary" onClick={() => jumpTo(mine ? mine.at : est)}>
+                            Replay{mine ? "" : " lead-in"}
+                          </Button>
+                        )}
                         <Button size="sm" onClick={() => confirmMoment(target)}>
                           It happens now ({clock(now)})
                         </Button>
-                        <Button size="sm" variant="secondary" onClick={() => jumpTo(placeMoment(moments, anchors, target) ?? 0)}>
-                          Replay
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            skipped.current.push(target.n);
-                            goTo(nextToCheck(moments, anchors, skipped.current), anchors);
-                          }}
-                        >
-                          Skip this one
-                        </Button>
-                        <Button size="sm" variant="ghost" onClick={() => setGuided(false)}>
-                          Done for now
-                        </Button>
+                        {mine && (
+                          <>
+                            <Button size="sm" variant="secondary" onClick={() => nudge(target, -1)}>
+                              -1s
+                            </Button>
+                            <Button size="sm" variant="secondary" onClick={() => nudge(target, 1)}>
+                              +1s
+                            </Button>
+                            <Button size="sm" variant="ghost" onClick={() => persist(dropAnchor(anchors, target.n), marks)}>
+                              Undo
+                            </Button>
+                          </>
+                        )}
+                        {guided && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => {
+                                skipped.current.push(target.n);
+                                goTo(nextToCheck(moments, anchors, skipped.current), anchors);
+                              }}
+                            >
+                              Skip this one
+                            </Button>
+                            <Button size="sm" variant="ghost" onClick={() => setGuided(false)}>
+                              Done for now
+                            </Button>
+                          </>
+                        )}
                       </div>
                     </div>
                   )}
-                  <div className="flex gap-2">
+                  <div className="mt-auto flex gap-2 border-t border-line pt-3">
                     {!guided && (
                       <Button size="sm" onClick={checkNext} disabled={confirmed >= moments.length}>
                         Guide me
@@ -650,152 +662,6 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
                 </>
               )}
             </div>
-
-            {moments.length > 0 && videoId && (
-              <div className={cx(cardClass, "space-y-2.5 p-4")}>
-                <Eyebrow>Auto-sync</Eyebrow>
-                {!hasLog || !sync ? (
-                  <p className="text-xs text-foreground-dim">Needs the game&apos;s stats and a saved video, and the database update for syncing.</p>
-                ) : (
-                  <>
-                    <p className="text-xs text-foreground-dim">
-                      Your Mac reads the scoreboard clock in the video and lines the plays up for you. You confirm; anything you pin yourself always wins.
-                    </p>
-                    {syncing && (
-                      <p role="status" className="text-xs font-semibold text-accent">
-                        Waiting for your Mac to read the video. On the Mac run: python3 scripts/reel-mp4/local_run.py
-                      </p>
-                    )}
-                    {sync.status === "failed" && <p role="alert" className="text-xs font-semibold text-danger">That did not finish. {sync.error ?? ""}</p>}
-                    {sync.status === "done" && proposal && "error" in proposal && <p role="alert" className="text-xs font-semibold text-danger">{proposal.error}</p>}
-                    {sync.status === "done" && proposal && !("error" in proposal) && (
-                      <p className="text-xs text-foreground">
-                        Read the clock {proposal.kept} times and lined up {proposal.placed} of {proposal.total} plays. The rest (the last minute of each period, mostly) need a tap.
-                      </p>
-                    )}
-                    {syncMsg && (
-                      <p role={syncMsg.ok ? "status" : "alert"} className={cx("text-xs font-semibold", syncMsg.ok ? "text-[var(--data-positive)]" : "text-danger")}>
-                        {syncMsg.text}
-                      </p>
-                    )}
-                    <div className="flex flex-wrap gap-2">
-                      {sync.status === "done" && proposal && !("error" in proposal) && proposal.anchors.length > 0 && (
-                        <Button size="sm" onClick={applySync}>
-                          Apply to {proposal.anchors.length} plays
-                        </Button>
-                      )}
-                      <Button size="sm" variant="secondary" disabled={busy || syncing} onClick={askSync}>
-                        {sync.status === "done" || sync.status === "failed" ? "Read again" : "Read the scoreboard"}
-                      </Button>
-                      {autoCount > 0 && (
-                        <Button size="sm" variant="ghost" onClick={clearAuto}>
-                          Clear {autoCount} automatic
-                        </Button>
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-
-            {moments.length > 0 && (
-              <details className={cx(cardClass, "p-4")}>
-                <summary className="cursor-pointer text-xs font-extrabold uppercase tracking-[0.1em] text-foreground-dim">Import timings</summary>
-                <div className="mt-3 space-y-2">
-                  <p className="text-xs text-foreground-dim">
-                    Paste a list of timings worked out elsewhere (for example from reading the scoreboard clock in the video). They line up plays at once and replace any of the same plays you pinned; the rest stay as they are.
-                  </p>
-                  <textarea
-                    value={importText}
-                    onChange={(e) => setImportText(e.target.value)}
-                    rows={5}
-                    spellCheck={false}
-                    autoCapitalize="off"
-                    autoCorrect="off"
-                    aria-label="Timings to import"
-                    placeholder='[{"n":0,"sec":0,"at":55}, ...]'
-                    className="w-full rounded-lg border border-line-strong bg-surface p-3 font-mono text-xs text-foreground"
-                  />
-                  {importMsg && (
-                    <p role={importMsg.ok ? "status" : "alert"} className={cx("text-xs font-semibold", importMsg.ok ? "text-[var(--data-positive)]" : "text-danger")}>
-                      {importMsg.text}
-                    </p>
-                  )}
-                  <Button size="md" block variant="secondary" disabled={!importText.trim()} onClick={runImport}>
-                    Import timings
-                  </Button>
-                </div>
-              </details>
-            )}
-
-            {moments.length > 0 && (
-              <>
-                <Select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Player">
-                  <option value="all">Everyone</option>
-                  {players.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      #{p.jersey} {p.name}
-                    </option>
-                  ))}
-                </Select>
-                <ul className="space-y-1.5">
-                  {shown.map((m) => {
-                    const mine = anchors.find((a) => a.n === m.n);
-                    const est = placeMoment(moments, anchors, m);
-                    const open = selected === m.n;
-                    return (
-                      <li key={m.n} className={cx(cardClass, open && "border-accent")}>
-                        <button
-                          type="button"
-                          className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left"
-                          onClick={() => {
-                            setSelected(open ? null : m.n);
-                            if (!open && est !== null) jumpTo(mine ? mine.at : est);
-                          }}
-                        >
-                          <span className="w-14 shrink-0 text-xs font-bold tabular-nums text-foreground-mute">{m.when}</span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-bold text-foreground">{tag(m.playerId)}</span>
-                            <span className="block truncate text-xs text-foreground-dim">{describe(m, byId)}</span>
-                          </span>
-                          <span className={cx("shrink-0 text-xs font-bold tabular-nums", mine ? "text-[var(--data-positive)]" : "text-foreground-mute")}>
-                            {mine ? `${mine.auto ? "auto" : "✓"} ${clock(mine.at)}` : est !== null ? `~${clock(est)}` : ""}
-                          </span>
-                        </button>
-                        {open && (
-                          <div className="flex flex-wrap gap-2 border-t border-line px-3 py-2.5">
-                            {est !== null && (
-                              <Button size="sm" variant="secondary" onClick={() => jumpTo(mine ? mine.at : est)}>
-                                Replay lead-in
-                              </Button>
-                            )}
-                            <Button size="sm" onClick={() => confirmMoment(m)} disabled={anchors.length === 0}>
-                              It happens now ({clock(now)})
-                            </Button>
-                            {mine && (
-                              <>
-                                <Button size="sm" variant="secondary" onClick={() => nudge(m, -1)}>
-                                  -1s
-                                </Button>
-                                <Button size="sm" variant="secondary" onClick={() => nudge(m, 1)}>
-                                  +1s
-                                </Button>
-                                <Button size="sm" variant="ghost" onClick={() => persist(dropAnchor(anchors, m.n), marks)}>
-                                  Undo
-                                </Button>
-                              </>
-                            )}
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
-                  {shown.length === 0 && <li className="p-4 text-center text-sm text-foreground-mute">Nothing matches those filters.</li>}
-                </ul>
-              </>
-            )}
-          </section>
-        ) : null}
           </div>
         )}
 
@@ -896,6 +762,163 @@ export function FilmRoom({ teamId, gameId, gameName, players, moments, initial, 
                 </Button>
               </div>
             </details>
+          </section>
+        )}
+
+        {!clipsMode && (
+          <section className="space-y-3 @2xl:col-span-2">
+            {moments.length > 0 && videoId && (
+              <div className={cx(cardClass, "space-y-2.5 p-4")}>
+                <Eyebrow>Auto-sync</Eyebrow>
+                {!hasLog || !sync ? (
+                  <p className="text-xs text-foreground-dim">Needs the game&apos;s stats and a saved video, and the database update for syncing.</p>
+                ) : (
+                  <>
+                    <p className="text-xs text-foreground-dim">
+                      Your Mac reads the scoreboard clock in the video and lines the plays up for you. You confirm; anything you pin yourself always wins.
+                    </p>
+                    {syncing && (
+                      <p role="status" className="text-xs font-semibold text-accent">
+                        Waiting for your Mac to read the video. On the Mac run: python3 scripts/reel-mp4/local_run.py
+                      </p>
+                    )}
+                    {sync.status === "failed" && <p role="alert" className="text-xs font-semibold text-danger">That did not finish. {sync.error ?? ""}</p>}
+                    {sync.status === "done" && proposal && "error" in proposal && <p role="alert" className="text-xs font-semibold text-danger">{proposal.error}</p>}
+                    {sync.status === "done" && proposal && !("error" in proposal) && (
+                      <p className="text-xs text-foreground">
+                        Read the clock {proposal.kept} times and lined up {proposal.placed} of {proposal.total} plays. The rest (the last minute of each period, mostly) need a tap.
+                      </p>
+                    )}
+                    {syncMsg && (
+                      <p role={syncMsg.ok ? "status" : "alert"} className={cx("text-xs font-semibold", syncMsg.ok ? "text-[var(--data-positive)]" : "text-danger")}>
+                        {syncMsg.text}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      {sync.status === "done" && proposal && !("error" in proposal) && proposal.anchors.length > 0 && (
+                        <Button size="sm" onClick={applySync}>
+                          Apply to {proposal.anchors.length} plays
+                        </Button>
+                      )}
+                      <Button size="sm" variant="secondary" disabled={busy || syncing} onClick={askSync}>
+                        {sync.status === "done" || sync.status === "failed" ? "Read again" : "Read the scoreboard"}
+                      </Button>
+                      {autoCount > 0 && (
+                        <Button size="sm" variant="ghost" onClick={clearAuto}>
+                          Clear {autoCount} automatic
+                        </Button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {moments.length > 0 && (
+              <details className={cx(cardClass, "p-4")}>
+                <summary className="cursor-pointer text-xs font-extrabold uppercase tracking-[0.1em] text-foreground-dim">Import timings</summary>
+                <div className="mt-3 space-y-2">
+                  <p className="text-xs text-foreground-dim">
+                    Paste a list of timings worked out elsewhere (for example from reading the scoreboard clock in the video). They line up plays at once and replace any of the same plays you pinned; the rest stay as they are.
+                  </p>
+                  <textarea
+                    value={importText}
+                    onChange={(e) => setImportText(e.target.value)}
+                    rows={5}
+                    spellCheck={false}
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    aria-label="Timings to import"
+                    placeholder='[{"n":0,"sec":0,"at":55}, ...]'
+                    className="w-full rounded-lg border border-line-strong bg-surface p-3 font-mono text-xs text-foreground"
+                  />
+                  {importMsg && (
+                    <p role={importMsg.ok ? "status" : "alert"} className={cx("text-xs font-semibold", importMsg.ok ? "text-[var(--data-positive)]" : "text-danger")}>
+                      {importMsg.text}
+                    </p>
+                  )}
+                  <Button size="md" block variant="secondary" disabled={!importText.trim()} onClick={runImport}>
+                    Import timings
+                  </Button>
+                </div>
+              </details>
+            )}
+
+            {moments.length > 0 && (
+              <>
+                <div className={cx(cardClass, "space-y-3 p-3")}>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <div className="min-w-0 flex-1 basis-48 @2xl:max-w-xs">
+                      <Select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Player">
+                        <option value="all">Everyone</option>
+                        {players.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            #{p.jersey} {p.name}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {MOMENT_KINDS.map((k) => (
+                      <button key={k.kind} type="button" className={chip(kinds.includes(k.kind))} aria-pressed={kinds.includes(k.kind)} onClick={() => toggleKind(k.kind)}>
+                        {k.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-foreground-dim">
+                  <span>
+                    {shown.length} play{shown.length === 1 ? "" : "s"}
+                  </span>
+                  <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="size-2 rounded-full border border-[var(--data-positive)] bg-[var(--data-positive)]" /> Lined up
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="size-2 rounded-full border border-foreground-mute" /> Estimated
+                    </span>
+                  </span>
+                </div>
+
+                <ul className="grid grid-cols-2 gap-1.5 @lg:grid-cols-3 @2xl:grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))]">
+                  {shown.map((m) => {
+                    const itemMine = anchors.find((a) => a.n === m.n);
+                    const itemEst = placeMoment(moments, anchors, m);
+                    const active = selected === m.n;
+                    return (
+                      <li key={m.n}>
+                        <button
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            setSelected(active ? null : m.n);
+                            if (!active && itemEst !== null) jumpTo(itemMine ? itemMine.at : itemEst);
+                          }}
+                          className={cx(
+                            "flex min-h-[3.25rem] w-full flex-col justify-center rounded-xl border px-2.5 py-1.5 text-left transition-colors",
+                            active ? "border-accent bg-accent/10" : "border-line bg-surface hover:border-accent",
+                          )}
+                        >
+                          <span className="block truncate text-sm font-bold text-foreground">{tag(m.playerId)}</span>
+                          <span className="flex items-center gap-1.5 text-[11px] font-semibold tabular-nums text-foreground-mute">
+                            <span
+                              title={itemMine ? (itemMine.auto ? "Lined up automatically" : "Lined up") : "Estimated"}
+                              className={cx("size-1.5 shrink-0 rounded-full border", itemMine ? "border-[var(--data-positive)] bg-[var(--data-positive)]" : "border-foreground-mute")}
+                            />
+                            <span className="truncate">
+                              {m.when} · {describe(m, byId)}
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                  {shown.length === 0 && <li className="col-span-full p-4 text-center text-sm text-foreground-mute">Nothing matches those filters.</li>}
+                </ul>
+              </>
+            )}
           </section>
         )}
       </div>
