@@ -123,10 +123,6 @@
 
 html {
   color-scheme: light;
-  /* Screens like the play designer are a fixed, full-viewport shell with their own scrolling panels
-     inside it. Without this, a swipe that runs out of room in one of those panels chains into the
-     document itself and rubber-bands the whole page, which on iOS looks like everything just slid. */
-  overscroll-behavior: none;
 }
 
 body {
