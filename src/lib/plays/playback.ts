@@ -127,6 +127,8 @@ export function interpolateFrame(from: Frame, to: Frame, rawT: number): { frame:
   // then throws it from there). Both are legitimate; try the starting spot first since it's the common
   // case, and only fall back to the relocated one if that doesn't find anything, or the ball never gets
   // a travel line for a pass authored the second way and just rides along on him the whole transition.
+  // Same rule as frames.ts's anchorPositions() and checks.ts's pass/handoff check — this one already has
+  // the offense's movement paths on hand from above, so it reads them directly rather than recomputing.
   const relocatedBallPos = offensePaths.get(from.ballHolder);
   const ballLine =
     from.ballHolder === to.ballHolder || !toBallPos

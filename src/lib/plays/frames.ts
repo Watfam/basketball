@@ -18,6 +18,18 @@ function movementLinesNear(lines: DrawnLine[], pos: Point, types: DrawnLine["typ
 }
 
 /**
+ * Candidate anchor positions for matching another line against `pos` this same step: `pos` itself (the
+ * common case — thrown from where he started), then, if he also has his own movement line this step,
+ * the end of that line too (a dribble handoff: he moves first, then hands it off from where he ends
+ * up). Order matters — try the original position first. One shared rule so a new line type or movement
+ * pattern gets this for free instead of needing its own one-off fallback.
+ */
+export function anchorPositions(lines: DrawnLine[], pos: Point, moveTypes: DrawnLine["type"][]): Point[] {
+  const line = movementLinesNear(lines, pos, moveTypes)[0];
+  return line ? [pos, line.points[line.points.length - 1]] : [pos];
+}
+
+/**
  * The drawn line — of the given type(s), from either frame — that explains a move from `fromPos` to
  * `toPos`: one whose two ends each land near one of those points, not just whichever happens to start
  * nearby. Two authoring styles both produce a line that matches this: the live designer's own
@@ -220,15 +232,10 @@ export function nextFrame(current: Frame): Frame {
   let ballHolder = current.ballHolder;
   let ballArrival: Point[] | undefined;
   const ballPos = current.offense.find((o) => o.id === current.ballHolder)?.pos;
-  // The holder may also relocate via his own cut or dribble this same step (a dribble handoff: he
-  // carries it over, then hands it off from where he ends up) — if the pass/handoff doesn't start near
-  // his original spot, try the end of that move before giving up on finding it at all.
-  const relocated = ballPos && movementLinesNear(current.lines, ballPos, OFFENSE_MOVE_LINE_TYPES)[0];
-  const relocatedBallPos = relocated && relocated.points[relocated.points.length - 1];
   if (ballPos) {
-    const passLine =
-      linesOfType(current.lines, BALL_LINE_TYPES).find((l) => distance(l.points[0], ballPos) <= NEAR) ??
-      (relocatedBallPos ? linesOfType(current.lines, BALL_LINE_TYPES).find((l) => distance(l.points[0], relocatedBallPos) <= NEAR) : undefined);
+    const passLine = anchorPositions(current.lines, ballPos, OFFENSE_MOVE_LINE_TYPES)
+      .map((anchor) => linesOfType(current.lines, BALL_LINE_TYPES).find((l) => distance(l.points[0], anchor) <= NEAR))
+      .find((l): l is DrawnLine => !!l);
     if (passLine) {
       const end = passLine.points[passLine.points.length - 1];
       let nearest: { id: OffenseId; d: number } | null = null;

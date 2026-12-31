@@ -91,6 +91,21 @@ test("a player who cuts to a new spot and passes from there in the same step is 
   assert.deepEqual(checkPlay([a, b]), []);
 });
 
+test("a player who sets a screen and passes from where the screen ends is not flagged either - screens relocate him too, not just cuts and dribbles", () => {
+  const a = base({ ballHolder: "O3" });
+  const b = base({
+    ballHolder: "O1",
+    offense: [{ id: "O1", pos: { x: 40, y: 10 } }, { id: "O2", pos: spots.O2 }, { id: "O3", pos: { x: 22, y: 14 } }, ...base().offense.slice(3)],
+    // X3 moved onto the screen's end so it isn't also flagged as missing its defender - not what this test is about.
+    defense: [{ id: "X3", man: "O3", coverage: "manual", manualPos: { x: 22, y: 15 } }, ...base().defense.filter((d) => d.id !== "X3")],
+    lines: [
+      { id: "screen", type: "screen", color: "offense", points: [spots.O3, { x: 22, y: 14 }] },
+      { id: "p", type: "pass", color: "offense", points: [{ x: 22, y: 14 }, { x: 40, y: 10 }] },
+    ],
+  });
+  assert.deepEqual(checkPlay([a, b]), []);
+});
+
 test("drawn on the arrival step, a misplaced pass's fix targets whichever holder - this one or the one before - it was closest to", () => {
   const a = base();
   const b = base({

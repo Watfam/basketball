@@ -1,6 +1,7 @@
 /** Play checks: plain-language problems a coach would want to know about before handing a play out. Pure: frames in, a list out. Nothing here edits the play — a `fix`, where one is included, is just a description of the edit the checks sheet can choose to apply. */
 import { distance, type Point } from "./geometry";
-import { BALL_LINE_TYPES, LINE_TYPE_NAME } from "./marks";
+import { anchorPositions } from "./frames";
+import { BALL_LINE_TYPES, LINE_TYPE_NAME, OFFENSE_MOVE_LINE_TYPES } from "./marks";
 import { interpolateFrame } from "./playback";
 import { resolveDefense } from "./resolve";
 import { COURT_LENGTH, COURT_WIDTH, DEFENDED_HOOP, type Frame, type LineColor } from "./types";
@@ -129,11 +130,14 @@ export function checkPlay(frames: Frame[]): PlayIssue[] {
       const start = line.points[0];
       const end = line.points[line.points.length - 1];
       const around: [string, Point][] = [frame, prev, next].flatMap((f) => (f ? f.offense.map((o): [string, Point] => [o.id, o.pos]) : []));
-      const holders = [frame, prev, next].flatMap((f) => (f ? [f.offense.find((o) => o.id === f.ballHolder)!.pos] : []));
-      // A player can also relocate himself this same step (a cut or dribble) and throw the pass from his new
-      // spot, before the step's recorded holder changes — that endpoint is "the ball" too, not just the three above.
-      const relocated = frame.lines.filter((l) => l.type === "cut" || l.type === "dribble").map((l) => l.points[l.points.length - 1]);
-      const candidates = [...holders, ...relocated];
+      // The holder of each of the three frames, plus — if he also relocates himself this same step (a
+      // cut, dribble or screen drawn on THIS frame, the one the pass itself lives on) and throws the
+      // pass from his new spot before the step's recorded holder changes — that endpoint too. One
+      // shared rule (anchorPositions), not a one-off for this check.
+      const candidates = [frame, prev, next].flatMap((f) => {
+        const holderPos = f?.offense.find((o) => o.id === f.ballHolder)?.pos;
+        return holderPos ? anchorPositions(frame.lines, holderPos, OFFENSE_MOVE_LINE_TYPES) : [];
+      });
       if (candidates.every((h) => distance(start, h) > PASS_REACH_FT)) {
         // Whichever candidate it was drawn closest to is almost certainly the one it meant.
         const holderPos = candidates.reduce((best, h) => (distance(start, h) < distance(start, best) ? h : best));
