@@ -1124,7 +1124,10 @@ function PlayDesignerInner({
       {/* Phone: court on top, steps and tools stacked under it. iPad landscape (wide): court takes the left, steps and tools live in a rail on the right so the court gets the full height.
           A floor on this row's height keeps the court usable even when the caption/chips/timeline below and the line inspector inside it are all open at once — the rest scrolls instead. */}
       <div className="flex min-h-[320px] flex-1 flex-col wide:flex-row">
-      <div className="flex min-h-0 flex-1 flex-col">
+      {/* min-w-0: without it, this column's content (the line inspector especially, once it's one wide
+          scrollable row) can report a preferred width wider than its fair share, pushing the rail beside
+          it off past the viewport edge instead of scrolling within its own bounds. */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="relative min-h-0 flex-1">
         <PlayCourt
           frame={frame}
