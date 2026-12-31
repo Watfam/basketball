@@ -130,9 +130,13 @@ export function checkPlay(frames: Frame[]): PlayIssue[] {
       const end = line.points[line.points.length - 1];
       const around: [string, Point][] = [frame, prev, next].flatMap((f) => (f ? f.offense.map((o): [string, Point] => [o.id, o.pos]) : []));
       const holders = [frame, prev, next].flatMap((f) => (f ? [f.offense.find((o) => o.id === f.ballHolder)!.pos] : []));
-      if (holders.every((h) => distance(start, h) > PASS_REACH_FT)) {
-        // Whichever of the three candidates it was drawn closest to is almost certainly the one it meant.
-        const holderPos = holders.reduce((best, h) => (distance(start, h) < distance(start, best) ? h : best));
+      // A player can also relocate himself this same step (a cut or dribble) and throw the pass from his new
+      // spot, before the step's recorded holder changes — that endpoint is "the ball" too, not just the three above.
+      const relocated = frame.lines.filter((l) => l.type === "cut" || l.type === "dribble").map((l) => l.points[l.points.length - 1]);
+      const candidates = [...holders, ...relocated];
+      if (candidates.every((h) => distance(start, h) > PASS_REACH_FT)) {
+        // Whichever candidate it was drawn closest to is almost certainly the one it meant.
+        const holderPos = candidates.reduce((best, h) => (distance(start, h) < distance(start, best) ? h : best));
         add({
           step,
           severity: "warn",

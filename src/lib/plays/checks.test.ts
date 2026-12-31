@@ -78,6 +78,19 @@ test("a pass drawn away from the ball handler carries a fix that puts it back on
   assert.deepEqual(issues[0].fix, { step: 0, lineId: "p", point: spots.O1, color: "offense" });
 });
 
+test("a player who cuts to a new spot and passes from there in the same step is not flagged, even though he wasn't the recorded holder", () => {
+  const a = base({ ballHolder: "O3" });
+  const b = base({
+    ballHolder: "O1",
+    offense: [{ id: "O1", pos: { x: 40, y: 10 } }, { id: "O2", pos: spots.O2 }, { id: "O3", pos: { x: 22, y: 14 } }, ...base().offense.slice(3)],
+    lines: [
+      { id: "cut", type: "cut", color: "offense", points: [spots.O3, { x: 22, y: 14 }] },
+      { id: "p", type: "pass", color: "offense", points: [{ x: 22, y: 14 }, { x: 40, y: 10 }] },
+    ],
+  });
+  assert.deepEqual(checkPlay([a, b]), []);
+});
+
 test("drawn on the arrival step, a misplaced pass's fix targets whichever holder - this one or the one before - it was closest to", () => {
   const a = base();
   const b = base({
