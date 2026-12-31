@@ -239,3 +239,37 @@ test("a derived pass path moves the ball along the curve, the same as a stored b
   const { ballOverride } = interpolateFrame(fromPass, toPass, 0.5);
   assert.ok(ballOverride && ballOverride.y > 1, `expected the ball bowed up off the straight line, got ${JSON.stringify(ballOverride)}`);
 });
+
+test("a holder who cuts to a new spot and passes from there still gets a real ball travel path, not a ride on his own glide", () => {
+  const fromCut: Frame = { ...from, ballHolder: "O1", offense: [{ id: "O1", pos: { x: 0, y: 0 } }, { id: "O2", pos: { x: 20, y: 0 } }] };
+  const toCut: Frame = {
+    ...from,
+    ballHolder: "O2",
+    offense: [{ id: "O1", pos: { x: 5, y: 5 } }, { id: "O2", pos: { x: 20, y: 0 } }],
+    lines: [
+      { id: "l1", type: "cut", color: "offense", points: [{ x: 0, y: 0 }, { x: 5, y: 5 }] },
+      // Drawn from where O1 ends up after the cut, not from his starting spot.
+      { id: "l2", type: "pass", color: "offense", points: [{ x: 5, y: 5 }, { x: 20, y: 0 }] },
+    ],
+  };
+  const { ballOverride } = interpolateFrame(fromCut, toCut, 0.99);
+  assert.ok(ballOverride, "expected a ball travel path this transition");
+  assert.ok(Math.abs(ballOverride!.x - 20) < 1 && Math.abs(ballOverride!.y - 0) < 1, `expected the ball nearly at the catch point, got ${JSON.stringify(ballOverride)}`);
+});
+
+test("a pass drawn from the holder's starting spot still matches first, even when he also has his own cut this transition", () => {
+  const fromBoth: Frame = { ...from, ballHolder: "O1", offense: [{ id: "O1", pos: { x: 0, y: 0 } }, { id: "O2", pos: { x: 20, y: 0 } }] };
+  const toBoth: Frame = {
+    ...from,
+    ballHolder: "O2",
+    offense: [{ id: "O1", pos: { x: 10, y: 0 } }, { id: "O2", pos: { x: 20, y: 0 } }],
+    lines: [
+      { id: "l1", type: "cut", color: "offense", points: [{ x: 0, y: 0 }, { x: 10, y: 0 }], beat: 1 },
+      // Drawn from his starting spot (thrown before the cut matters), not where the cut ends.
+      { id: "l2", type: "pass", color: "offense", points: [{ x: 0, y: 0 }, { x: 20, y: 0 }] },
+    ],
+  };
+  const { ballOverride } = interpolateFrame(fromBoth, toBoth, 0.3);
+  // Beat 1 (the cut) owns the first slot; the untagged pass defaults to right after it, so at t=0.3 it's barely begun.
+  assert.ok((ballOverride?.x ?? 99) < 5, `expected the pass to have barely started at t=0.3, got ${JSON.stringify(ballOverride)}`);
+});

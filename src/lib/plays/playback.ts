@@ -122,8 +122,17 @@ export function interpolateFrame(from: Frame, to: Frame, rawT: number): { frame:
 
   const fromBallPos = from.offense.find((o) => o.id === from.ballHolder)?.pos;
   const toBallPos = to.offense.find((o) => o.id === to.ballHolder)?.pos;
+  // A pass can be drawn from the holder's starting spot (thrown before he otherwise moves) or — if he
+  // also has his own cut/dribble this same transition — from wherever that relocates him to (he moves,
+  // then throws it from there). Both are legitimate; try the starting spot first since it's the common
+  // case, and only fall back to the relocated one if that doesn't find anything, or the ball never gets
+  // a travel line for a pass authored the second way and just rides along on him the whole transition.
+  const relocatedBallPos = offensePaths.get(from.ballHolder);
   const ballLine =
-    from.ballHolder !== to.ballHolder && fromBallPos && toBallPos ? findMovementLine(from.lines, to.lines, BALL_LINE_TYPES, fromBallPos, toBallPos) : undefined;
+    from.ballHolder === to.ballHolder || !toBallPos
+      ? undefined
+      : (fromBallPos && findMovementLine(from.lines, to.lines, BALL_LINE_TYPES, fromBallPos, toBallPos)) ??
+        (relocatedBallPos && findMovementLine(from.lines, to.lines, BALL_LINE_TYPES, relocatedBallPos[relocatedBallPos.length - 1], toBallPos));
   const ballPath = ballLine?.points ?? to.ballArrival;
 
   const hasBallMove = !!ballPath;
