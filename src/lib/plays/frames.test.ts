@@ -45,6 +45,20 @@ test("a pass line from the ball handler gives the ball to whoever ends up neares
   assert.deepEqual(next.ballArrival, base.lines[1].points);
 });
 
+test("a dribble handoff - the holder carries it over, then hands it off from where he ends up - still transfers the ball", () => {
+  const withDribbleHandoff: Frame = {
+    ...base,
+    lines: [
+      { id: "d1", type: "dribble", color: "offense", points: [{ x: 33, y: 95.8 }, { x: 20, y: 90 }] },
+      // Drawn from where O3 ends up after the dribble, not from his starting spot.
+      { id: "h1", type: "handoff", color: "offense", points: [{ x: 20, y: 90 }, { x: 35, y: 78 }] },
+    ],
+  };
+  const next = nextFrame(withDribbleHandoff);
+  assert.equal(next.ballHolder, "O2");
+  assert.deepEqual(next.ballArrival, withDribbleHandoff.lines[1].points);
+});
+
 test("a manual defender near a line is moved and stays manual; a formula-driven defender near a line is moved and switched to manual", () => {
   const withDefenderLines: Frame = {
     ...base,

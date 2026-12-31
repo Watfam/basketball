@@ -220,8 +220,15 @@ export function nextFrame(current: Frame): Frame {
   let ballHolder = current.ballHolder;
   let ballArrival: Point[] | undefined;
   const ballPos = current.offense.find((o) => o.id === current.ballHolder)?.pos;
+  // The holder may also relocate via his own cut or dribble this same step (a dribble handoff: he
+  // carries it over, then hands it off from where he ends up) — if the pass/handoff doesn't start near
+  // his original spot, try the end of that move before giving up on finding it at all.
+  const relocated = ballPos && movementLinesNear(current.lines, ballPos, OFFENSE_MOVE_LINE_TYPES)[0];
+  const relocatedBallPos = relocated && relocated.points[relocated.points.length - 1];
   if (ballPos) {
-    const passLine = linesOfType(current.lines, BALL_LINE_TYPES).find((l) => distance(l.points[0], ballPos) <= NEAR);
+    const passLine =
+      linesOfType(current.lines, BALL_LINE_TYPES).find((l) => distance(l.points[0], ballPos) <= NEAR) ??
+      (relocatedBallPos ? linesOfType(current.lines, BALL_LINE_TYPES).find((l) => distance(l.points[0], relocatedBallPos) <= NEAR) : undefined);
     if (passLine) {
       const end = passLine.points[passLine.points.length - 1];
       let nearest: { id: OffenseId; d: number } | null = null;

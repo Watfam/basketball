@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { haptic } from "@/lib/haptics";
 import { usePlayerLabels } from "@/components/plays/player-labels";
+import { Sheet } from "@/components/ui/sheet";
 import { captionFrame } from "@/lib/plays/caption";
 import { FORMATIONS, type Formation } from "@/lib/plays/formations";
 import type { Frame } from "@/lib/plays/types";
@@ -34,6 +35,7 @@ export function FrameStrip({
   const { say } = usePlayerLabels();
   const suggestion = active ? say(captionFrame(active, frames[activeIndex - 1], frames[activeIndex + 1])) : "";
   const [menuFor, setMenuFor] = useState<number | null>(null);
+  const [menuOpener, setMenuOpener] = useState<HTMLElement | null>(null);
   const [formationsOpen, setFormationsOpen] = useState(false);
   const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const press = useRef<{ from: number; timer: ReturnType<typeof setTimeout> | null; x: number; live: boolean; target: number } | null>(null);
@@ -166,9 +168,10 @@ export function FrameStrip({
               </button>
               <button
                 type="button"
-                onClick={() => {
+                onClick={(e) => {
                   haptic("tap");
                   setFormationsOpen(false);
+                  setMenuOpener(e.currentTarget);
                   setMenuFor((m) => (m === i ? null : i));
                 }}
                 aria-label={`Step ${i + 1} options`}
@@ -220,13 +223,13 @@ export function FrameStrip({
         </button>
       </div>
 
-      {/* Rendered here, outside the horizontally-scrolling rail above: that row's overflow-x-auto forces
-          overflow-y to clip too, so a popover anchored inside it would never actually be visible. */}
+      {/* A portal-rendered sheet, not an absolute popover: the frame strip sits inside a scrolling side
+          panel on a tablet (play-designer's `wide:overflow-y-auto` column), which clips anything
+          positioned relative to it that pokes outside — exactly where a popover opening upward would
+          need to go. The sheet escapes that by rendering straight onto the page, like Checks and Say. */}
       {menuFor !== null && (
-        <>
-          <div className="fixed inset-0 z-10" onClick={() => setMenuFor(null)} />
-          <div className="absolute bottom-full left-3 z-20 mb-2 w-36 rounded-lg border border-line bg-surface p-1 shadow-lg">
-            <p className="px-2.5 pb-1 pt-1 text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">Step {menuFor + 1}</p>
+        <Sheet title={`Step ${menuFor + 1}`} onClose={() => setMenuFor(null)} opener={menuOpener} done={false}>
+          <div className="space-y-1.5">
             <button
               type="button"
               onClick={() => {
@@ -234,7 +237,7 @@ export function FrameStrip({
                 onDuplicateFrame(menuFor);
                 setMenuFor(null);
               }}
-              className="block w-full rounded-md px-2.5 py-1.5 text-left text-xs font-bold text-foreground hover:bg-raised"
+              className="flex min-h-12 w-full items-center rounded-xl border border-line bg-surface px-3 text-left text-sm font-bold text-foreground hover:border-line-strong"
             >
               Duplicate
             </button>
@@ -246,7 +249,7 @@ export function FrameStrip({
                 onMoveFrame(menuFor, menuFor - 1);
                 setMenuFor(null);
               }}
-              className="block w-full rounded-md px-2.5 py-1.5 text-left text-xs font-bold text-foreground hover:bg-raised disabled:opacity-40"
+              className="flex min-h-12 w-full items-center rounded-xl border border-line bg-surface px-3 text-left text-sm font-bold text-foreground hover:border-line-strong disabled:opacity-40"
             >
               Move earlier
             </button>
@@ -258,7 +261,7 @@ export function FrameStrip({
                 onMoveFrame(menuFor, menuFor + 1);
                 setMenuFor(null);
               }}
-              className="block w-full rounded-md px-2.5 py-1.5 text-left text-xs font-bold text-foreground hover:bg-raised disabled:opacity-40"
+              className="flex min-h-12 w-full items-center rounded-xl border border-line bg-surface px-3 text-left text-sm font-bold text-foreground hover:border-line-strong disabled:opacity-40"
             >
               Move later
             </button>
@@ -270,12 +273,12 @@ export function FrameStrip({
                 onDeleteFrame(menuFor);
                 setMenuFor(null);
               }}
-              className="block w-full rounded-md px-2.5 py-1.5 text-left text-xs font-bold text-danger hover:bg-danger/10 disabled:opacity-40"
+              className="flex min-h-12 w-full items-center rounded-xl border border-line bg-surface px-3 text-left text-sm font-bold text-danger hover:border-danger disabled:opacity-40"
             >
               Delete
             </button>
           </div>
-        </>
+        </Sheet>
       )}
 
       {formationsOpen && (
