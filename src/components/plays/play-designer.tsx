@@ -1121,8 +1121,9 @@ function PlayDesignerInner({
         </Sheet>
       )}
 
-      {/* Phone: court on top, steps and tools stacked under it. iPad landscape (wide): court takes the left, steps and tools live in a rail on the right so the court gets the full height. */}
-      <div className="flex min-h-0 flex-1 flex-col wide:flex-row">
+      {/* Phone: court on top, steps and tools stacked under it. iPad landscape (wide): court takes the left, steps and tools live in a rail on the right so the court gets the full height.
+          A floor on this row's height keeps the court usable even when the caption/chips/timeline below and the line inspector inside it are all open at once — the rest scrolls instead. */}
+      <div className="flex min-h-[320px] flex-1 flex-col wide:flex-row">
       <div className="flex min-h-0 flex-1 flex-col">
       <div className="relative min-h-0 flex-1">
         <PlayCourt
@@ -1219,7 +1220,9 @@ function PlayDesignerInner({
       </div>
       </div>
 
-      {/* Full width regardless of layout: the step's caption and the whole-play timeline both benefit from the extra room. */}
+      {/* Full width regardless of layout: the step's caption and the whole-play timeline both benefit from the extra room.
+          Scrolls as one unit so it never forces the court above below its floor — it takes whatever's left instead. */}
+      <div className="flex min-h-0 shrink flex-col overflow-y-auto">
       <div className="flex shrink-0 items-center gap-2 border-t border-line bg-background/95 px-3 py-2">
         <input
           value={frame?.note ?? ""}
@@ -1260,6 +1263,7 @@ function PlayDesignerInner({
       {timelineOpen && (
         <PlayTimeline frames={frames} activeIndex={activeIndex} selectedLineId={selectedLineId} onSelect={selectLineAt} onMove={moveLineSlotAt} onJumpStep={jumpToStep} onClose={() => setTimelineOpen(false)} />
       )}
+      </div>
 
       {labelSheet && (
         <LabelSheet
