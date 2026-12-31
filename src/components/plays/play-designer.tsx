@@ -13,6 +13,7 @@ import { ChecksSheet } from "@/components/plays/checks-sheet";
 import { SaySheet } from "@/components/plays/say-sheet";
 import { FrameStrip } from "@/components/plays/frame-strip";
 import { BeatLanes } from "@/components/plays/beat-lanes";
+import { PlayTimeline } from "@/components/plays/play-timeline";
 import { LineInspector, PickBar } from "@/components/plays/line-inspector";
 import { applyBoardEdit, equipmentSummary } from "@/lib/plays/board";
 import { blankDrillFrames, parseTags, type CourtSize, type DiagramKind } from "@/lib/plays/diagram-store";
@@ -103,6 +104,7 @@ function PlayDesignerInner({
   const [multi, setMulti] = useState(false);
   const [pickedIds, setPickedIds] = useState<string[]>([]);
   const [lanesOpen, setLanesOpen] = useState(false);
+  const [timelineOpen, setTimelineOpen] = useState(false);
   const [snap, setSnap] = useState(false);
   const [locked, setLocked] = useState(false);
   const [ghostOn, setGhostOn] = useState(true);
@@ -375,6 +377,34 @@ function PlayDesignerInner({
   function moveLineSlot(lineId: string, step: number | "new", lag: 0 | Lag) {
     recordHistory();
     updateActive((f) => ({ ...f, lines: setLineSlot(f.lines, lineId, step, lag) }));
+  }
+
+  /** Jumps to a bar's step and selects it, from the whole-play timeline — unlike goToFrame, this keeps the selection. */
+  function selectLineAt(frameIndex: number, lineId: string) {
+    setActiveIndex(frameIndex);
+    setSelectedLineId(lineId);
+    setPickedIds([]);
+    setMismatch(null);
+  }
+
+  function moveLineSlotAt(frameIndex: number, lineId: string, step: number | "new", lag: 0 | Lag) {
+    recordHistory();
+    setFrames((fs) => fs.map((f, i) => (i === frameIndex ? { ...f, lines: setLineSlot(f.lines, lineId, step, lag) } : f)));
+  }
+
+  /** Only one of the two timing panels makes sense open at once — they'd otherwise fight for the same space on a phone. */
+  function toggleLanes() {
+    setLanesOpen((v) => {
+      if (!v) setTimelineOpen(false);
+      return !v;
+    });
+  }
+
+  function toggleTimeline() {
+    setTimelineOpen((v) => {
+      if (!v) setLanesOpen(false);
+      return !v;
+    });
   }
 
   function changeTool(t: Tool) {
@@ -1164,7 +1194,7 @@ function PlayDesignerInner({
         )
       )}
 
-      <DrawOptions snap={snap} locked={locked} ghost={ghostOn} follow={defenderFollows} onGhost={() => setGhostOn((v) => !v)} onFollow={() => setDefenderFollows((v) => !v)} multi={multi} lanes={lanesOpen} mode={newLineMode} onLanes={() => setLanesOpen((v) => !v)} onSnap={() => setSnap((v) => !v)} onLock={() => setLocked((v) => !v)} onMulti={toggleMulti} onMode={setNewLineMode} />
+      <DrawOptions snap={snap} locked={locked} ghost={ghostOn} follow={defenderFollows} onGhost={() => setGhostOn((v) => !v)} onFollow={() => setDefenderFollows((v) => !v)} multi={multi} lanes={lanesOpen} timeline={timelineOpen} mode={newLineMode} onLanes={toggleLanes} onTimeline={toggleTimeline} onSnap={() => setSnap((v) => !v)} onLock={() => setLocked((v) => !v)} onMulti={toggleMulti} onMode={setNewLineMode} />
 
       </div>
 
@@ -1185,6 +1215,9 @@ function PlayDesignerInner({
         onNoteChange={setNote}
       />
       <Toolbar tool={tool} onSelect={changeTool} inkColor={inkColor} onInkColor={setInkColor} />
+      {timelineOpen && (
+        <PlayTimeline frames={frames} activeIndex={activeIndex} selectedLineId={selectedLineId} onSelect={selectLineAt} onMove={moveLineSlotAt} onClose={() => setTimelineOpen(false)} />
+      )}
       </div>
       </div>
 
@@ -1315,8 +1348,10 @@ function DrawOptions({
   follow,
   multi,
   lanes,
+  timeline,
   mode,
   onLanes,
+  onTimeline,
   onGhost,
   onFollow,
   onSnap,
@@ -1330,8 +1365,10 @@ function DrawOptions({
   follow: boolean;
   multi: boolean;
   lanes: boolean;
+  timeline: boolean;
   mode: NewLineMode;
   onLanes: () => void;
+  onTimeline: () => void;
   onGhost: () => void;
   onFollow: () => void;
   onSnap: () => void;
@@ -1362,6 +1399,9 @@ function DrawOptions({
       </button>
       <button type="button" aria-pressed={lanes} onClick={onLanes} className={toggle(lanes)}>
         Timing
+      </button>
+      <button type="button" aria-pressed={timeline} onClick={onTimeline} className={toggle(timeline)}>
+        Full timeline
       </button>
       <span className="mx-1 h-4 w-px shrink-0 bg-line" aria-hidden />
       <span className="shrink-0 text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">New line</span>

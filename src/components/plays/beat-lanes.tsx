@@ -103,7 +103,7 @@ export function BeatLanes({
           <div className="relative" style={{ height: 16 }}>
             {Array.from({ length: steps }, (_, i) => (
               <span key={i} className="absolute text-[9px] font-extrabold uppercase tracking-wide text-foreground-mute" style={{ left: `${(i / span) * 100}%` }}>
-                {i + 1 <= Math.ceil(span - 1) ? `Step ${i + 1}` : ""}
+                {i + 1 <= Math.ceil(span - 1) ? `Beat ${i + 1}` : ""}
               </span>
             ))}
           </div>

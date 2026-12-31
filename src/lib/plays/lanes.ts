@@ -21,7 +21,7 @@ const OWNER_REACH = 3;
 /** How long one bar runs, in the same units as a step. */
 export const BAR_LENGTH = 1.5;
 
-const ORDER: LaneKey[] = ["ball", "O1", "O2", "O3", "O4", "O5", "X1", "X2", "X3", "X4", "X5", "other"];
+export const ORDER: LaneKey[] = ["ball", "O1", "O2", "O3", "O4", "O5", "X1", "X2", "X3", "X4", "X5", "other"];
 
 type Spots = Map<LaneKey, Point>;
 
