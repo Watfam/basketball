@@ -1226,8 +1226,10 @@ function PlayDesignerInner({
       </div>
 
       {/* Full width regardless of layout: the step's caption and the whole-play timeline both benefit from the extra room.
-          Scrolls as one unit so it never forces the court above below its floor — it takes whatever's left instead. */}
-      <div className="flex min-h-[140px] shrink flex-col overflow-y-auto overscroll-contain">
+          The caption and chips below are shrink-0 — always full size, never clipped. The timeline (when open) is the
+          one flexible child: it gives up height before anything else does, and scrolls its own rows internally once
+          squeezed, instead of the caption/chips getting swept along with it in one shared scroll. */}
+      <div className="flex min-h-0 shrink flex-col">
       <div className="flex shrink-0 items-center gap-2 border-t border-line bg-background/95 px-3 py-2">
         <input
           value={frame?.note ?? ""}

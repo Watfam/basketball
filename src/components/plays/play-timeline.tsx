@@ -111,8 +111,8 @@ export function PlayTimeline({
   }
 
   return (
-    <div className="flex max-h-80 shrink-0 flex-col overflow-y-auto overscroll-contain border-t border-line bg-raised px-3 py-2">
-      <div className="mb-1 flex items-center gap-2">
+    <div className="flex min-h-0 flex-col border-t border-line bg-raised px-3 py-2">
+      <div className="mb-1 flex shrink-0 items-center gap-2">
         <span className="text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">Full timeline</span>
         <span className="hidden text-[10px] text-foreground-mute sm:inline">Drag a bar earlier or later</span>
         {hasDefense && (
@@ -134,6 +134,9 @@ export function PlayTimeline({
           Hide
         </button>
       </div>
+      {/* This is the one part that scrolls — the header above stays put, so you always keep your bearings
+          (what panel this is, the defense toggle, Hide) while paging through a tall row list below it. */}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
       <div className="flex">
         <div style={{ width: LABEL_W }} className="shrink-0">
           <div style={{ height: HEADER_H }} />
@@ -211,6 +214,7 @@ export function PlayTimeline({
             )}
           </div>
         </div>
+      </div>
       </div>
     </div>
   );
