@@ -13,14 +13,13 @@ import { PLAY_CATEGORY_LABEL, type LibraryPlay, type PlayCategory } from "@/lib/
 import { applyPlayOrder, swapInOrder } from "@/lib/plays/play-order";
 import { saveTeamPlayOrderAction } from "@/app/actions/play-order";
 
-type TabKey = "offenseSystem" | "offense" | "situations" | "defenseSystem" | "defense" | "myPlays" | "starred" | "hidden";
+type TabKey = "offenseSystem" | "offense" | "situations" | "defenseSystem" | "defense" | "starred" | "hidden";
 const TABS: { key: TabKey; label: string; categories: PlayCategory[] | null }[] = [
   { key: "offenseSystem", label: "Offensive System", categories: ["offenseSystem"] },
   { key: "offense", label: "Offense", categories: ["man", "zone"] },
   { key: "situations", label: "Situations", categories: ["blob", "slob", "fullCourt", "late"] },
   { key: "defenseSystem", label: "Defensive System", categories: ["defenseSystem"] },
   { key: "defense", label: "Defense", categories: ["defense"] },
-  { key: "myPlays", label: "My Plays", categories: null },
   { key: "starred", label: "Starred", categories: null },
   { key: "hidden", label: "Hidden", categories: null },
 ];
@@ -345,33 +344,31 @@ export function PlaybookBrowser({
   const activeTab = TABS.find((t) => t.key === tab) ?? TABS[0];
   const q = query.trim().toLowerCase();
 
-  // Which categories actually show up among the starred plays right now — a coach's starred list can
-  // span any category, unlike a single group's own tab, so the filter chips are built from what's
-  // actually there instead of listing all seven regardless.
-  const starredCategories = useMemo(
-    () => ALL_CATEGORIES.filter((c) => allPlays.some((p) => starred.has(p.id) && p.category === c)),
-    [allPlays, starred]
-  );
-  const chipCategories = tab === "starred" ? starredCategories : activeTab.categories;
+  // Every filter is available from everywhere now (not just Man/Zone on Offense, BLOB/SLOB only on
+  // Situations, etc.) — a coach's own plays and the library ones sit in one list, and any category chip
+  // can narrow it down regardless of which tab picked the list's default grouping.
+  const chipCategories = tab === "hidden" ? null : ALL_CATEGORIES;
   const customIds = useMemo(() => new Set(customPlays.map((p) => p.id)), [customPlays]);
+  // The library plays and a team's own, from-scratch plays, as one pool to browse, search and star —
+  // "My Plays" isn't a separate place; a custom play just sits wherever its own category puts it.
+  const everyPlay = useMemo(() => [...allPlays, ...customPlays], [allPlays, customPlays]);
 
   const groups = useMemo(() => {
     if (q) {
-      const results = [...allPlays, ...customPlays].filter((p) => matches(p, q));
+      const results = everyPlay.filter((p) => matches(p, q));
       return results.length ? [{ label: `Search results`, plays: results }] : [];
     }
-    if (tab === "myPlays") return customPlays.length ? [{ label: "My Plays", plays: customPlays }] : [];
     if (tab === "starred") {
-      const results = allPlays.filter((p) => starred.has(p.id) && (chip === "all" || p.category === chip));
+      const results = everyPlay.filter((p) => starred.has(p.id) && (chip === "all" || p.category === chip));
       return results.length ? [{ label: "Starred", plays: results }] : [];
     }
     if (tab === "hidden") return hiddenPlays.length ? [{ label: "Hidden", plays: hiddenPlays }] : [];
     const cats = activeTab.categories ?? [];
     const visibleCats = chip === "all" ? cats : [chip as PlayCategory];
     return visibleCats
-      .map((cat) => ({ label: PLAY_CATEGORY_LABEL[cat], plays: allPlays.filter((p) => p.category === cat) }))
+      .map((cat) => ({ label: PLAY_CATEGORY_LABEL[cat], plays: everyPlay.filter((p) => p.category === cat) }))
       .filter((g) => g.plays.length > 0);
-  }, [q, tab, chip, starred, activeTab, allPlays, hiddenPlays, customPlays]);
+  }, [q, tab, chip, starred, activeTab, everyPlay, hiddenPlays]);
 
   // The play shown in the split pane: the one last tapped if it is still in this list, else the first.
   const visiblePlays = groups.flatMap((g) => g.plays);
@@ -454,7 +451,7 @@ export function PlaybookBrowser({
         </>
       )}
 
-      {canReorder && groups.length > 0 && tab !== "myPlays" && (
+      {canReorder && groups.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           {!q && tab !== "starred" && tab !== "hidden" && !selecting && (
             <Button variant={reordering ? "primary" : "secondary"} size="sm" onClick={() => setReordering((v) => !v)}>
@@ -550,7 +547,12 @@ export function PlaybookBrowser({
                         }
                       : {})}
                 >
-                  {reordering && (
+                  {reordering && customIds.has(p.id) ? (
+                    <div className="flex items-center gap-2 border-b border-line bg-raised px-3 py-2">
+                      <span className="flex-1 truncate text-xs font-bold text-foreground-dim">{p.name}</span>
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-foreground-mute">Your own — order unaffected</span>
+                    </div>
+                  ) : reordering && (
                     <div className="flex items-center gap-2 border-b border-line bg-raised px-3 py-2">
                       <span className="flex-1 truncate text-xs font-bold text-foreground-dim">{p.name}</span>
                       <button

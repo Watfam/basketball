@@ -43,8 +43,9 @@ export default async function PlaybookPage({ params }: { params: Promise<{ teamI
   const ordered = applyPlayOrder(mergeLibraryWithEdits(LIBRARY_PLAYS, masters, edits), playOrder);
   const hiddenSet = new Set(hidden);
   const plays = ordered.filter((p) => !hiddenSet.has(p.id));
-  const hiddenPlays = ordered.filter((p) => hiddenSet.has(p.id));
-  const customPlays = customRows.map(toLibraryPlay);
+  const custom = customRows.map(toLibraryPlay);
+  const customPlays = custom.filter((p) => !hiddenSet.has(p.id));
+  const hiddenPlays = [...ordered.filter((p) => hiddenSet.has(p.id)), ...custom.filter((p) => hiddenSet.has(p.id))];
 
   return (
     <div className="flex flex-1 flex-col">
