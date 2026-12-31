@@ -108,7 +108,7 @@ export function PlayTimeline({
   }
 
   return (
-    <div className="flex max-h-64 shrink-0 flex-col overflow-y-auto border-t border-line bg-raised px-3 py-2">
+    <div className="flex max-h-80 shrink-0 flex-col overflow-y-auto border-t border-line bg-raised px-3 py-2">
       <div className="mb-1 flex items-center gap-2">
         <span className="text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">Full timeline</span>
         <span className="text-[11px] text-foreground-mute">Drag a bar earlier or later</span>
@@ -116,7 +116,7 @@ export function PlayTimeline({
           Hide
         </button>
       </div>
-      <div className="flex min-h-0 flex-1">
+      <div className="flex">
         <div style={{ width: LABEL_W }} className="shrink-0">
           <div style={{ height: HEADER_H }} />
           {keys.map((k) => (
@@ -125,7 +125,7 @@ export function PlayTimeline({
             </div>
           ))}
         </div>
-        <div ref={scrollRef} className="relative min-w-0 flex-1 select-none overflow-x-auto" style={{ touchAction: "pan-x" }}>
+        <div ref={scrollRef} className="relative min-w-0 flex-1 select-none overflow-x-auto">
           <div className="relative" style={{ width, height: height + HEADER_H }}>
             {activeIndex < segments.length && (
               <span
