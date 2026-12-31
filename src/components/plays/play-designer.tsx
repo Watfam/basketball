@@ -148,6 +148,15 @@ function PlayDesignerInner({
 
   const canSave = Boolean(libraryPlayId || scouting || diagram || customPlay);
   const router = useRouter();
+  /** Leaving the designer this way (a save, a delete) can fire mid-render, before this component's own
+   * body.style.overflow="hidden" (below) or an open Sheet's matching one unwinds through its own cleanup —
+   * Next's client navigation does not guarantee that happens before the next page is interactive, so the
+   * page you land on can inherit a frozen, unscrollable body. Clearing it here, right before navigating,
+   * is a direct guarantee that costs nothing when it was already going to be cleared anyway. */
+  const navigate = (href: string) => {
+    document.body.style.overflow = "";
+    router.push(href);
+  };
   const snapshot = JSON.stringify({ frames, name, about, category, kind, tagsText, minutesText, court, keysText: diagram ? keysText : "" });
   const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
   const dirty = snapshot !== savedSnapshot;
@@ -177,12 +186,13 @@ function PlayDesignerInner({
   })();
 
   // The whole point of design mode: every touch on the court means move or
-  // draw, never scroll the page underneath it.
+  // draw, never scroll the page underneath it. Cleared outright on cleanup, not restored from a
+  // snapshot — see the matching comment on `navigate`, which also clears this directly as a guarantee
+  // in case this effect's own cleanup is still pending when the next page becomes interactive.
   useEffect(() => {
-    const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      document.body.style.overflow = prev;
+      document.body.style.overflow = "";
     };
   }, []);
 
@@ -592,7 +602,7 @@ function PlayDesignerInner({
 
   async function saveAndLeave() {
     if (!scouting) return;
-    if (await save()) router.push(scouting.backHref);
+    if (await save()) navigate(scouting.backHref);
     else setLeaveOpen(false);
   }
 
@@ -621,7 +631,7 @@ function PlayDesignerInner({
   async function removeDiagram() {
     if (!diagram) return;
     if (!diagramId) {
-      router.push(`/teams/${teamId}/plays/drills`);
+      navigate(`/teams/${teamId}/plays/drills`);
       return;
     }
     if (!diagramDeleteArmed) {
@@ -638,13 +648,13 @@ function PlayDesignerInner({
       setSaveError(result.error);
       return;
     }
-    router.push(`/teams/${teamId}/plays/drills`);
+    navigate(`/teams/${teamId}/plays/drills`);
   }
 
   async function removeCustomPlay() {
     if (!customPlay) return;
     if (!customPlayId) {
-      router.push(`/teams/${teamId}/plays`);
+      navigate(`/teams/${teamId}/plays`);
       return;
     }
     if (!diagramDeleteArmed) {
@@ -661,7 +671,7 @@ function PlayDesignerInner({
       setSaveError(result.error);
       return;
     }
-    router.push(`/teams/${teamId}/plays`);
+    navigate(`/teams/${teamId}/plays`);
   }
 
   async function removeLibraryPlay() {
@@ -680,7 +690,7 @@ function PlayDesignerInner({
       setSaveError(result.error);
       return;
     }
-    router.push(`/teams/${teamId}/plays`);
+    navigate(`/teams/${teamId}/plays`);
   }
 
   async function removeScoutDiagram() {
@@ -897,7 +907,7 @@ function PlayDesignerInner({
             <Button block onClick={saveAndLeave} disabled={saveState === "saving"}>
               {saveState === "saving" ? "Saving…" : "Save and go back to the report"}
             </Button>
-            <Button variant="secondary" block onClick={() => router.push(scouting.backHref)} disabled={saveState === "saving"}>
+            <Button variant="secondary" block onClick={() => navigate(scouting.backHref)} disabled={saveState === "saving"}>
               Discard changes
             </Button>
             <Button variant="secondary" block onClick={() => setLeaveOpen(false)} disabled={saveState === "saving"}>

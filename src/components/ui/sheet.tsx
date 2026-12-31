@@ -53,9 +53,11 @@ export function Sheet({ title, onClose, opener, children, done = true }: { title
     ref.current?.focus({ preventScroll: true });
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") closeNow.current(); };
     window.addEventListener("keydown", key);
-    const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => { cancelAnimationFrame(id); window.removeEventListener("keydown", key); document.body.style.overflow = overflow; back?.focus(); };
+    // Cleared outright, not restored from a captured snapshot: nothing in this app legitimately sets
+    // body.style.overflow to anything but "" or "hidden", so there is never a real previous value worth
+    // preserving, and a snapshot risks going stale if this effect were ever to re-run mid-lifecycle.
+    return () => { cancelAnimationFrame(id); window.removeEventListener("keydown", key); document.body.style.overflow = ""; back?.focus(); };
   }, [opener]);
 
   // The pull. Native listeners, because a pull has to stop the page's own scrolling and React's touch handlers cannot.
