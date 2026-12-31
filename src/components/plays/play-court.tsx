@@ -5,7 +5,7 @@ import { usePlayerLabels } from "@/components/plays/player-labels";
 import type { Region } from "@/lib/plays/bounds";
 import { distance, length, pointAlongPath, simplifyPath, smoothPath, sub, trimEnd, unit, zigzagAlongPath, type Point } from "@/lib/plays/geometry";
 import { resolveDefense } from "@/lib/plays/resolve";
-import { LABEL_FONT, defenseStroke, isDefenseLine, labelAt, labelBox, labelCaption, lineTag, lineTrimFor, snapToHoop } from "@/lib/plays/marks";
+import { LABEL_FONT, defenseStroke, isBallLine, isDefenseLine, labelAt, labelBox, labelCaption, lineTag, lineTrimFor, snapToHoop } from "@/lib/plays/marks";
 import { snapToSpot } from "@/lib/plays/spots";
 import { addInk, addItem, addShade, inkAt, itemAt, moveItem, removeInk, removeItem, removeShade, shadeAt, shadeFromDrag } from "@/lib/plays/board";
 import { COURT_LENGTH, COURT_WIDTH, DEFENDED_HOOP, type CourtItem, type CourtItemKind, type DefenseId, type DrawnLine, type Frame, type FrameLabel, type LineColor, type LineType, type OffenseId, type Shade } from "@/lib/plays/types";
@@ -359,6 +359,7 @@ export function PlayCourt({
   selectedLineId = null,
   onSelectLine,
   onEditLineEndpoint,
+  onLineMismatchEndpoint,
   onDragDrawPlayer,
   onEditLineMidpoint,
   onPlaceLabel,
@@ -386,12 +387,15 @@ export function PlayCourt({
   onTapPlayer: (id: OffenseId | DefenseId) => void;
   onMovePlayer: (id: OffenseId | DefenseId, pos: Point) => void;
   onDragStateChange: (d: { kind: "offense" | "defense"; id: string } | null) => void;
-  onAddLine: (line: Omit<DrawnLine, "id">) => void;
+  /** Returns the new line's id, so a caller can react to how this particular line landed (see onLineMismatchEndpoint). */
+  onAddLine: (line: Omit<DrawnLine, "id">) => string | void;
   onEraseLine: (id: string) => void;
   /** The line currently selected for editing (Move tool only) — its endpoints get draggable handles. */
   selectedLineId?: string | null;
   onSelectLine?: (id: string | null) => void;
   onEditLineEndpoint?: (lineId: string, which: "start" | "end", point: Point) => void;
+  /** Fired once per drawn pass/handoff: null when its end landed on a player as usual, or who it landed nearest to instead when it didn't — close enough to catch at the moment of drawing, not just later in Checks. */
+  onLineMismatchEndpoint?: (mismatch: { lineId: string; point: Point; playerId: OffenseId | DefenseId; playerKind: "offense" | "defense" } | null) => void;
   /** Cut/screen/dribble tool, pressed down directly on a player: commits his new position AND a line tracing the drag, in one gesture — see onPointerUp's dragDraw branch. */
   onDragDrawPlayer?: (id: OffenseId | DefenseId, finalPos: Point, line: Omit<DrawnLine, "id">) => void;
   /** Dragging an existing interior point (moves it) or the dashed synthetic midpoint of a still-straight 2-point line (inserts a real point there first). */
@@ -733,7 +737,9 @@ export function PlayCourt({
     const points = simplifyPath([...d.points.slice(0, -1), finalEnd], SIMPLIFY_EPSILON);
     const startHit = nearestPlayer(d.points[0], DRAW_START_HIT_R);
     const color: DrawnLine["color"] = isDefenseLine(tool as LineType) ? "defense" : startHit ? (startHit.kind === "offense" ? "offense" : "defense") : "black";
-    onAddLine({ type: tool as LineType, color, points });
+    const id = onAddLine({ type: tool as LineType, color, points });
+    const closest = id && isBallLine(tool as LineType) && !snapEnd ? nearestPlayer(end, Infinity) : null;
+    onLineMismatchEndpoint?.(closest ? { lineId: id!, point: finalEnd, playerId: closest.id as OffenseId | DefenseId, playerKind: closest.kind } : null);
   }
 
   function onPointerUp(e: ReactPointerEvent<SVGSVGElement>) {

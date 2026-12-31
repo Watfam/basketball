@@ -156,6 +156,9 @@ function PlayDesignerInner({
   const [leaveOpener, setLeaveOpener] = useState<HTMLElement | null>(null);
   const [scoutDeleteArmed, setScoutDeleteArmed] = useState(false);
   const [scoutDeleting, setScoutDeleting] = useState(false);
+  // A just-drawn pass/handoff whose end missed everyone — catch it here, at the moment it's drawn, instead
+  // of leaving a coach to discover it later via Checks.
+  const [mismatch, setMismatch] = useState<{ lineId: string; point: Point; playerId: OffenseId | DefenseId } | null>(null);
 
   const frame = frames[activeIndex];
   const selectedLine = selectedLineId ? frame.lines.find((l) => l.id === selectedLineId) : undefined;
@@ -189,6 +192,7 @@ function PlayDesignerInner({
     setActiveIndex(i);
     setSelectedLineId(null);
     setPickedIds([]);
+    setMismatch(null);
   }
 
   /** Snapshots `frames` for Undo before a mutation — call once per user gesture, never inside a loop of continuous updates (a drag records one snapshot at pickup, not one per pointermove tick). */
@@ -206,6 +210,7 @@ function PlayDesignerInner({
     setFrames(prev);
     setActiveIndex((i) => Math.min(i, prev.length - 1));
     setSelectedLineId(null);
+    setMismatch(null);
   }
 
   function redo() {
@@ -217,6 +222,7 @@ function PlayDesignerInner({
     setFrames(next);
     setActiveIndex((i) => Math.min(i, next.length - 1));
     setSelectedLineId(null);
+    setMismatch(null);
   }
 
   function handleDragStateChange(d: { kind: "offense" | "defense"; id: string } | null) {
@@ -243,9 +249,11 @@ function PlayDesignerInner({
     );
   }
 
-  function addLine(line: Omit<DrawnLine, "id">) {
+  function addLine(line: Omit<DrawnLine, "id">): string {
     recordHistory();
-    updateActive((f) => ({ ...f, lines: addTimedLine(f.lines, { ...line, id: nextLineId() }, newLineMode) }));
+    const id = nextLineId();
+    updateActive((f) => ({ ...f, lines: addTimedLine(f.lines, { ...line, id }, newLineMode) }));
+    return id;
   }
 
   function eraseLine(id: string) {
@@ -372,6 +380,7 @@ function PlayDesignerInner({
   function changeTool(t: Tool) {
     setTool(t);
     setPickedIds([]);
+    setMismatch(null);
   }
 
   function togglePicked(id: string) {
@@ -1087,6 +1096,7 @@ function PlayDesignerInner({
           selectedLineId={selectedLineId}
           onSelectLine={setSelectedLineId}
           onEditLineEndpoint={editLineEndpoint}
+          onLineMismatchEndpoint={setMismatch}
           onDragDrawPlayer={dragDrawPlayer}
           onEditLineMidpoint={editLineMidpoint}
           onRemoveLinePoint={removeLinePoint}
@@ -1108,6 +1118,25 @@ function PlayDesignerInner({
           onEditFrame={editBoard}
           inkColor={inkColor}
         />
+        {mismatch && (
+          <div role="alert" className="absolute inset-x-3 bottom-3 flex items-center justify-between gap-2 rounded-xl border border-accent bg-background px-3 py-2 shadow-lg">
+            <span className="text-xs font-semibold text-foreground">No one&apos;s standing there — move {mismatch.playerId} here?</span>
+            <div className="flex shrink-0 gap-1.5">
+              <Button
+                size="sm"
+                onClick={() => {
+                  movePlayer(mismatch.playerId, mismatch.point);
+                  setMismatch(null);
+                }}
+              >
+                Move here
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setMismatch(null)}>
+                Dismiss
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
 
       {lanesOpen && (
