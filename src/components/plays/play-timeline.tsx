@@ -10,9 +10,9 @@ import { buildSegments, PX_PER_UNIT, rowTops, segmentOffsets, totalHeight, total
 import type { Lag } from "@/lib/plays/sequence";
 import type { Frame } from "@/lib/plays/types";
 
-const LABEL_W = 44;
-const ROW_H = 30;
-const HEADER_H = 16;
+const LABEL_W = 40;
+const ROW_H = 22;
+const HEADER_H = 13;
 
 /**
  * Every step's beat lanes, laid end to end as one continuous rail instead of a popup you reopen per
@@ -41,10 +41,13 @@ export function PlayTimeline({
   const scrollRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ frameIndex: number; lineId: string; grab: number; startX: number; moved: boolean } | null>(null);
   const [live, setLive] = useState<{ frameIndex: number; lineId: string; start: number } | null>(null);
+  const [showDefense, setShowDefense] = useState(true);
 
   const segments = buildSegments(frames);
   const offsets = segmentOffsets(segments);
-  const keys = unionKeys(segments);
+  const allKeys = unionKeys(segments);
+  const hasDefense = allKeys.some((k) => k.startsWith("X"));
+  const keys = showDefense ? allKeys : allKeys.filter((k) => !k.startsWith("X"));
   const tops = rowTops(keys, segments, ROW_H);
   const rowHeight = (k: LaneKey) => ROW_H * tracksForKey(segments, k);
 
@@ -111,7 +114,22 @@ export function PlayTimeline({
     <div className="flex max-h-80 shrink-0 flex-col overflow-y-auto border-t border-line bg-raised px-3 py-2">
       <div className="mb-1 flex items-center gap-2">
         <span className="text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">Full timeline</span>
-        <span className="text-[11px] text-foreground-mute">Drag a bar earlier or later</span>
+        <span className="hidden text-[10px] text-foreground-mute sm:inline">Drag a bar earlier or later</span>
+        {hasDefense && (
+          <button
+            type="button"
+            onClick={() => {
+              haptic("tap");
+              setShowDefense((v) => !v);
+            }}
+            aria-pressed={showDefense}
+            className={`rounded-full border px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide ${
+              showDefense ? "border-line-strong text-foreground-mute hover:text-foreground" : "border-accent bg-accent/10 text-accent"
+            }`}
+          >
+            {showDefense ? "Hide defense" : "Show defense"}
+          </button>
+        )}
         <button type="button" onClick={onClose} className="ml-auto rounded-full border border-line-strong px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute hover:text-foreground">
           Hide
         </button>
@@ -120,7 +138,7 @@ export function PlayTimeline({
         <div style={{ width: LABEL_W }} className="shrink-0">
           <div style={{ height: HEADER_H }} />
           {keys.map((k) => (
-            <div key={k} style={{ height: rowHeight(k) }} className="flex items-center text-[11px] font-extrabold text-foreground-dim">
+            <div key={k} style={{ height: rowHeight(k) }} className="flex items-center text-[10px] font-extrabold text-foreground-dim">
               {name(k)}
             </div>
           ))}
@@ -174,11 +192,11 @@ export function PlayTimeline({
                         onPointerUp={up}
                         onPointerCancel={up}
                         aria-label={`${LINE_TYPE_NAME[b.line.type]}, step ${s.frameIndex + 1}, beat ${b.step}${b.lag ? `, starts ${b.lag === 0.25 ? "a quarter" : "halfway"} in` : ""}`}
-                        className={`absolute flex h-[22px] cursor-grab items-center overflow-hidden whitespace-nowrap rounded-md px-2 text-[10px] font-extrabold uppercase tracking-wide text-white active:cursor-grabbing ${
+                        className={`absolute flex h-4 cursor-grab items-center overflow-hidden whitespace-nowrap rounded px-1.5 text-[9px] font-extrabold uppercase tracking-wide text-white active:cursor-grabbing ${
                           selected ? "ring-2 ring-accent ring-offset-1 ring-offset-raised" : ""
                         } ${dragging ? "opacity-80" : ""}`}
                         style={{
-                          top: HEADER_H + rowTop + b.track * ROW_H + 4,
+                          top: HEADER_H + rowTop + b.track * ROW_H + 3,
                           left: (offsets[s.frameIndex] + start) * PX_PER_UNIT,
                           width: BAR_LENGTH * PX_PER_UNIT,
                           background: LINE_COLOR_HEX[b.line.color],

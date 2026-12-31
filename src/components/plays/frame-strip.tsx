@@ -30,6 +30,7 @@ export function FrameStrip({
   const [menuFor, setMenuFor] = useState<number | null>(null);
   const [menuOpener, setMenuOpener] = useState<HTMLElement | null>(null);
   const [formationsOpen, setFormationsOpen] = useState(false);
+  const [formationsOpener, setFormationsOpener] = useState<HTMLElement | null>(null);
   const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const press = useRef<{ from: number; timer: ReturnType<typeof setTimeout> | null; x: number; live: boolean; target: number } | null>(null);
   const swallowClick = useRef(false);
@@ -167,9 +168,10 @@ export function FrameStrip({
         </button>
         <button
           type="button"
-          onClick={() => {
+          onClick={(e) => {
             haptic("tap");
             setMenuFor(null);
+            setFormationsOpener(e.currentTarget);
             setFormationsOpen((o) => !o);
           }}
           aria-label="Insert formation"
@@ -195,10 +197,11 @@ export function FrameStrip({
         </button>
       </div>
 
-      {/* A portal-rendered sheet, not an absolute popover: the frame strip sits inside a scrolling side
-          panel on a tablet (play-designer's `wide:overflow-y-auto` column), which clips anything
-          positioned relative to it that pokes outside — exactly where a popover opening upward would
-          need to go. The sheet escapes that by rendering straight onto the page, like Checks and Say. */}
+      {/* Portal-rendered sheets, not absolute popovers: the frame strip sits inside scrolling containers
+          (play-designer's `wide:overflow-y-auto` rail column, and the `overflow-y-auto` wrapper around
+          the caption/chips/timeline stack), either of which clips anything positioned relative to it that
+          pokes outside — exactly where a popover opening upward would need to go. A sheet escapes that by
+          rendering straight onto the page, like Checks and Say. */}
       {menuFor !== null && (
         <Sheet title={`Step ${menuFor + 1}`} onClose={() => setMenuFor(null)} opener={menuOpener} done={false}>
           <div className="space-y-1.5">
@@ -254,41 +257,38 @@ export function FrameStrip({
       )}
 
       {formationsOpen && (
-        <>
-          <div className="fixed inset-0 z-10" onClick={() => setFormationsOpen(false)} />
-          <div className="absolute bottom-full right-3 z-20 mb-2 max-h-[60vh] w-48 overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-lg">
-            <p className="px-2.5 pb-1 pt-1.5 text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">Offense</p>
-            {FORMATIONS.filter((f) => f.category === "offense").map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => {
-                  haptic("tap");
-                  onInsertFormation(f);
-                  setFormationsOpen(false);
-                }}
-                className="block w-full rounded-md px-2.5 py-1.5 text-left text-xs font-bold text-foreground hover:bg-raised"
-              >
-                {f.name}
-              </button>
-            ))}
-            <p className="px-2.5 pb-1 pt-2 text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">Defense</p>
-            {FORMATIONS.filter((f) => f.category === "defense").map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => {
-                  haptic("tap");
-                  onInsertFormation(f);
-                  setFormationsOpen(false);
-                }}
-                className="block w-full rounded-md px-2.5 py-1.5 text-left text-xs font-bold text-foreground hover:bg-raised"
-              >
-                {f.name}
-              </button>
-            ))}
-          </div>
-        </>
+        <Sheet title="Insert formation" onClose={() => setFormationsOpen(false)} opener={formationsOpener} done={false}>
+          <p className="px-0.5 pb-1 pt-1 text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">Offense</p>
+          {FORMATIONS.filter((f) => f.category === "offense").map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => {
+                haptic("tap");
+                onInsertFormation(f);
+                setFormationsOpen(false);
+              }}
+              className="block min-h-10 w-full rounded-md px-2.5 py-1.5 text-left text-sm font-bold text-foreground hover:bg-raised"
+            >
+              {f.name}
+            </button>
+          ))}
+          <p className="px-0.5 pb-1 pt-2 text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">Defense</p>
+          {FORMATIONS.filter((f) => f.category === "defense").map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => {
+                haptic("tap");
+                onInsertFormation(f);
+                setFormationsOpen(false);
+              }}
+              className="block min-h-10 w-full rounded-md px-2.5 py-1.5 text-left text-sm font-bold text-foreground hover:bg-raised"
+            >
+              {f.name}
+            </button>
+          ))}
+        </Sheet>
       )}
     </div>
   );
