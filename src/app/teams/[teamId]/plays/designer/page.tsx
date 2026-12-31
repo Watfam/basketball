@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { PlayDesigner } from "@/components/plays/play-designer";
 import { LIBRARY_PLAYS } from "@/lib/plays/library";
 import { getMasterOverride, getPlayEdit } from "@/lib/plays/play-edits-store";
+import { getDeletedLibraryIds } from "@/lib/plays/library-deletes-store";
 import { getDiagram } from "@/lib/plays/diagram-store";
 import { getCustomPlay } from "@/lib/plays/custom-play-store";
 import { resolvePlay } from "@/lib/plays/merge-edits";
@@ -57,8 +58,9 @@ export default async function PlayDesignerPage({
     );
   }
 
-  const basePlay = lib ? LIBRARY_PLAYS.find((p) => p.id === lib) : undefined;
   const hoops = supabase.schema("hoops");
+  const foundPlay = lib ? LIBRARY_PLAYS.find((p) => p.id === lib) : undefined;
+  const basePlay = foundPlay && (await getDeletedLibraryIds(hoops)).includes(foundPlay.id) ? undefined : foundPlay;
   const [master, edit] = basePlay
     ? await Promise.all([getMasterOverride(hoops, basePlay.id), getPlayEdit(hoops, teamId, basePlay.id)])
     : [null, null];

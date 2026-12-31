@@ -11,6 +11,7 @@ import { getTeamPlayOrder } from "@/lib/plays/play-order-store";
 import { applyPlayOrder } from "@/lib/plays/play-order";
 import { getTeamStarred } from "@/lib/plays/starred-store";
 import { getTeamHidden } from "@/lib/plays/hidden-store";
+import { getDeletedLibraryIds } from "@/lib/plays/library-deletes-store";
 import { listCustomPlays, toLibraryPlay } from "@/lib/plays/custom-play-store";
 
 export default async function PlaybookPage({ params }: { params: Promise<{ teamId: string }> }) {
@@ -32,20 +33,22 @@ export default async function PlaybookPage({ params }: { params: Promise<{ teamI
     canExport = membership?.role === "coach" || membership?.role === "assistant_coach";
   }
 
-  const [masters, edits, playOrder, starred, hidden, customRows] = await Promise.all([
+  const [masters, edits, playOrder, starred, hidden, deleted, customRows] = await Promise.all([
     getMasterOverridesAll(hoops),
     getPlayEditsForTeam(hoops, teamId),
     getTeamPlayOrder(hoops, teamId),
     getTeamStarred(hoops, teamId),
     getTeamHidden(hoops, teamId),
+    getDeletedLibraryIds(hoops),
     listCustomPlays(hoops, teamId),
   ]);
   const ordered = applyPlayOrder(mergeLibraryWithEdits(LIBRARY_PLAYS, masters, edits), playOrder);
   const hiddenSet = new Set(hidden);
-  const plays = ordered.filter((p) => !hiddenSet.has(p.id));
+  const deletedSet = new Set(deleted);
+  const plays = ordered.filter((p) => !hiddenSet.has(p.id) && !deletedSet.has(p.id));
   const custom = customRows.map(toLibraryPlay);
   const customPlays = custom.filter((p) => !hiddenSet.has(p.id));
-  const hiddenPlays = [...ordered.filter((p) => hiddenSet.has(p.id)), ...custom.filter((p) => hiddenSet.has(p.id))];
+  const hiddenPlays = [...ordered.filter((p) => hiddenSet.has(p.id) && !deletedSet.has(p.id)), ...custom.filter((p) => hiddenSet.has(p.id))];
 
   return (
     <div className="flex flex-1 flex-col">

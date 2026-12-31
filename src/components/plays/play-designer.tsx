@@ -7,6 +7,7 @@ import { resetPlayEditAction, savePlayEditAction, saveMasterOverrideAction } fro
 import { saveScoutDiagram, deleteScoutDiagram } from "@/app/actions/team";
 import { deleteDiagramAction, saveDiagramAction } from "@/app/actions/diagrams";
 import { deleteCustomPlayAction, saveCustomPlayAction } from "@/app/actions/custom-plays";
+import { deleteLibraryPlayAction } from "@/app/actions/library-deletes";
 import type { ScoutSectionKey } from "@/lib/scouting/report";
 import { FilmPlayer } from "@/components/plays/film-player";
 import { ChecksSheet } from "@/components/plays/checks-sheet";
@@ -663,6 +664,25 @@ function PlayDesignerInner({
     router.push(`/teams/${teamId}/plays`);
   }
 
+  async function removeLibraryPlay() {
+    if (!libraryPlayId) return;
+    if (!diagramDeleteArmed) {
+      haptic("tap");
+      setDiagramDeleteArmed(true);
+      return;
+    }
+    haptic("tap");
+    setDiagramDeleting(true);
+    const result = await deleteLibraryPlayAction(teamId, libraryPlayId);
+    if (result.error) {
+      setDiagramDeleting(false);
+      setDiagramDeleteArmed(false);
+      setSaveError(result.error);
+      return;
+    }
+    router.push(`/teams/${teamId}/plays`);
+  }
+
   async function removeScoutDiagram() {
     if (!scouting) return;
     if (!scoutDeleteArmed) {
@@ -1115,6 +1135,30 @@ function PlayDesignerInner({
                 </Button>
               )}
               {resetError && <FormError className="mt-1">{resetError}</FormError>}
+            </div>
+
+            <div className="space-y-2 border-t border-line pt-3">
+              <p className="text-[11px] text-foreground-mute">
+                Removes this play from the library for every team, not just yours. The frames and coaching points are gone from every playbook, gameday sheet and shared link.
+              </p>
+              {diagramDeleteArmed ? (
+                <div role="alertdialog" aria-label="Delete this play from the library?" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2.5">
+                  <p className="text-center text-xs font-semibold text-foreground">Delete this play from the library for every team? This cannot be undone from here.</p>
+                  <div className="mt-2 flex gap-2">
+                    <Button variant="danger" size="sm" className="flex-1" onClick={removeLibraryPlay} disabled={diagramDeleting}>
+                      {diagramDeleting ? "Deleting…" : "Yes, delete"}
+                    </Button>
+                    <Button variant="secondary" size="sm" className="flex-1" onClick={() => setDiagramDeleteArmed(false)} disabled={diagramDeleting}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <Button variant="secondary" size="sm" block onClick={removeLibraryPlay}>
+                  Delete from library
+                </Button>
+              )}
+              {saveError && <FormError className="mt-1">{saveError}</FormError>}
             </div>
               </>
             )}

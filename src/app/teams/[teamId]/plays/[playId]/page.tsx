@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { PlayViewer } from "@/components/plays/play-viewer";
 import { LIBRARY_PLAYS } from "@/lib/plays/library";
 import { getMasterOverride, getPlayEdit } from "@/lib/plays/play-edits-store";
+import { getDeletedLibraryIds } from "@/lib/plays/library-deletes-store";
 import { getCustomPlay, toLibraryPlay } from "@/lib/plays/custom-play-store";
 import { resolvePlay } from "@/lib/plays/merge-edits";
 
@@ -12,6 +13,9 @@ export default async function PlayViewPage({ params }: { params: Promise<{ teamI
   const hoops = supabase.schema("hoops");
 
   const basePlay = LIBRARY_PLAYS.find((p) => p.id === playId);
+  if (basePlay && (await getDeletedLibraryIds(hoops)).includes(playId)) {
+    notFound();
+  }
 
   // Not a library play — it may be one of this team's own, built from scratch (migration 0049).
   if (!basePlay) {

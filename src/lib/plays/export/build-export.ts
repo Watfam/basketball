@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { LIBRARY_PLAYS, PLAY_CATEGORY_LABEL } from "@/lib/plays/library";
 import { getMasterOverridesAll, getPlayEditsForTeam } from "@/lib/plays/play-edits-store";
+import { getDeletedLibraryIds } from "@/lib/plays/library-deletes-store";
 import { mergeLibraryWithEdits } from "@/lib/plays/merge-edits";
 import { deriveDefenseType, deriveSetType } from "./derive";
 import { renderExportHtml } from "./render-html";
@@ -35,8 +36,9 @@ export async function createPlaybookExportLink(
   }
   if (!canExport) return { error: "Only a coach on this team can share the playbook." };
 
-  const [masters, edits] = await Promise.all([getMasterOverridesAll(hoops), getPlayEditsForTeam(hoops, teamId)]);
-  const resolved = mergeLibraryWithEdits(LIBRARY_PLAYS, masters, edits);
+  const [masters, edits, deleted] = await Promise.all([getMasterOverridesAll(hoops), getPlayEditsForTeam(hoops, teamId), getDeletedLibraryIds(hoops)]);
+  const deletedSet = new Set(deleted);
+  const resolved = mergeLibraryWithEdits(LIBRARY_PLAYS, masters, edits).filter((p) => !deletedSet.has(p.id));
 
   const hideSet = new Set(hideDefenseIds);
   const byId = new Map(resolved.map((p) => [p.id, p]));
