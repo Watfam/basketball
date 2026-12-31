@@ -373,8 +373,11 @@ export function PlaybookBrowser({
   const showPane = isWide && focusedPlay !== null;
 
   return (
-    <div className={showPane ? "grid grid-cols-[minmax(0,24rem)_minmax(0,1fr)] items-start gap-6" : ""}>
-    <div className="space-y-4">
+    // Flex, not grid: Safari on iPad does not reliably keep a `sticky` child pinned when it is a CSS
+    // grid item, so the preview pane here would stay stuck exactly where you were on page load and lose
+    // track of the viewport the moment you scrolled the list and picked a play further down it.
+    <div className={showPane ? "flex items-start gap-6" : ""}>
+    <div className={showPane ? "w-96 shrink-0 space-y-4" : "space-y-4"}>
       <ButtonLink href={`/teams/${teamId}/plays/designer`} size="md" block onClick={() => haptic("tap")}>
         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
         New play
@@ -699,7 +702,7 @@ export function PlaybookBrowser({
       )}
     </div>
     {showPane && focusedPlay && (
-      <aside aria-label="Play preview" className="sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-2xl border border-line bg-background p-4">
+      <aside aria-label="Play preview" className="sticky top-20 min-w-0 max-h-[calc(100dvh-6rem)] flex-1 overflow-y-auto rounded-2xl border border-line bg-background p-4">
         <PlayViewer key={focusedPlay.id} play={focusedPlay} teamId={teamId} canEdit={canReorder} embedded />
       </aside>
     )}
