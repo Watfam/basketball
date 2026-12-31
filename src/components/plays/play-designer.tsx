@@ -137,12 +137,12 @@ function PlayDesignerInner({
   const [kind, setKind] = useState<DiagramKind>(diagram?.kind ?? "drill");
   const [tagsText, setTagsText] = useState((diagram?.tags ?? []).join(", "));
   const [minutesText, setMinutesText] = useState(diagram?.minutes ? String(diagram.minutes) : "");
-  const [court, setCourt] = useState<CourtSize>(diagram?.court ?? "half");
+  const [court, setCourt] = useState<CourtSize>(diagram?.court ?? "full");
   const [diagramDeleteArmed, setDiagramDeleteArmed] = useState(false);
   const [diagramDeleting, setDiagramDeleting] = useState(false);
   const [customPlayId, setCustomPlayId] = useState(customPlay?.id ?? null);
   const [category, setCategory] = useState<PlayCategory>(customPlay?.category ?? "man");
-  const region = fitToPlay ? computeContentBounds(frames) : diagram && court === "half" ? HALF_COURT_REGION : undefined;
+  const region = fitToPlay ? computeContentBounds(frames) : court === "half" ? HALF_COURT_REGION : undefined;
 
   const canSave = Boolean(libraryPlayId || scouting || diagram || customPlay);
   const router = useRouter();
@@ -392,6 +392,12 @@ function PlayDesignerInner({
   function moveLineSlotAt(frameIndex: number, lineId: string, step: number | "new", lag: 0 | Lag) {
     recordHistory();
     setFrames((fs) => fs.map((f, i) => (i === frameIndex ? { ...f, lines: setLineSlot(f.lines, lineId, step, lag) } : f)));
+  }
+
+  /** Clicking a step's header on the whole-play timeline jumps the court to it, same as tapping its chip. */
+  function jumpToStep(frameIndex: number) {
+    goToFrame(frameIndex);
+    setSelected(null);
   }
 
   /** Only one of the two timing panels makes sense open at once — they'd otherwise fight for the same space on a phone. */
@@ -773,26 +779,29 @@ function PlayDesignerInner({
             >
               <RedoIcon className="h-3 w-3" />
             </button>
-            {diagram && (
-              <button
-                type="button"
-                onClick={() => {
-                  haptic("tap");
-                  setCourt((c) => (c === "half" ? "full" : "half"));
-                }}
-                aria-label={court === "half" ? "Showing a half court, switch to the full court" : "Showing the full court, switch to a half court"}
-                className="flex items-center gap-1 rounded-full border border-line-strong px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-foreground-dim hover:border-accent hover:text-accent"
-              >
-                {court === "half" ? "Half" : "Full"}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                haptic("tap");
+                setFitToPlay(false);
+                setCourt((c) => (c === "half" ? "full" : "half"));
+              }}
+              aria-label={court === "half" ? "Showing a half court, switch to the full court" : "Showing the full court, switch to a half court"}
+              className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide ${
+                !fitToPlay && court === "half" ? "border-accent bg-accent/10 text-accent" : "border-line-strong text-foreground-dim hover:border-accent hover:text-accent"
+              }`}
+            >
+              {court === "half" ? "Half" : "Full"}
+            </button>
             <button
               type="button"
               onClick={() => {
                 haptic("tap");
                 setFitToPlay((f) => !f);
               }}
-              className="flex items-center gap-1 rounded-full border border-line-strong px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-foreground-dim hover:border-accent hover:text-accent"
+              className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide ${
+                fitToPlay ? "border-accent bg-accent/10 text-accent" : "border-line-strong text-foreground-dim hover:border-accent hover:text-foreground-dim"
+              }`}
             >
               <CropIcon className="h-3 w-3" />
               {fitToPlay ? "Full court" : "Fit to play"}
@@ -1202,21 +1211,7 @@ function PlayDesignerInner({
 
       </div>
 
-      <div className="flex shrink-0 flex-col wide:w-80 wide:overflow-y-auto wide:border-l wide:border-line wide:[&>nav]:-order-1 wide:[&>nav]:border-t-0 wide:[&>nav]:pb-2 wide:[&>nav]:pt-2">
-      <FrameStrip
-        frames={frames}
-        activeIndex={activeIndex}
-        onSelect={(i) => {
-          goToFrame(i);
-          setSelected(null);
-        }}
-        onAddFrame={addFrame}
-        onDuplicateFrame={duplicateFrame}
-        onDeleteFrame={deleteFrame}
-        onMoveFrame={moveFrameTo}
-        onInsertFormation={insertFormation}
-        onPlay={() => setMode("film")}
-      />
+      <div className="flex shrink-0 flex-col wide:w-80 wide:overflow-y-auto wide:border-l wide:border-line">
       <Toolbar tool={tool} onSelect={changeTool} inkColor={inkColor} onInkColor={setInkColor} />
       <div className="hidden wide:block">
         <DrawOptions snap={snap} locked={locked} ghost={ghostOn} follow={defenderFollows} onGhost={() => setGhostOn((v) => !v)} onFollow={() => setDefenderFollows((v) => !v)} multi={multi} lanes={lanesOpen} timeline={timelineOpen} mode={newLineMode} onLanes={toggleLanes} onTimeline={toggleTimeline} onSnap={() => setSnap((v) => !v)} onLock={() => setLocked((v) => !v)} onMulti={toggleMulti} onMode={setNewLineMode} stacked />
@@ -1247,8 +1242,23 @@ function PlayDesignerInner({
         )}
       </div>
 
+      <FrameStrip
+        frames={frames}
+        activeIndex={activeIndex}
+        onSelect={(i) => {
+          goToFrame(i);
+          setSelected(null);
+        }}
+        onAddFrame={addFrame}
+        onDuplicateFrame={duplicateFrame}
+        onDeleteFrame={deleteFrame}
+        onMoveFrame={moveFrameTo}
+        onInsertFormation={insertFormation}
+        onPlay={() => setMode("film")}
+      />
+
       {timelineOpen && (
-        <PlayTimeline frames={frames} activeIndex={activeIndex} selectedLineId={selectedLineId} onSelect={selectLineAt} onMove={moveLineSlotAt} onClose={() => setTimelineOpen(false)} />
+        <PlayTimeline frames={frames} activeIndex={activeIndex} selectedLineId={selectedLineId} onSelect={selectLineAt} onMove={moveLineSlotAt} onJumpStep={jumpToStep} onClose={() => setTimelineOpen(false)} />
       )}
 
       {labelSheet && (

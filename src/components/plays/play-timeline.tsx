@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePlayerLabels } from "@/components/plays/player-labels";
 import { LINE_COLOR_HEX } from "@/components/plays/play-court";
 import { haptic } from "@/lib/haptics";
@@ -26,6 +26,7 @@ export function PlayTimeline({
   selectedLineId,
   onSelect,
   onMove,
+  onJumpStep,
   onClose,
 }: {
   frames: Frame[];
@@ -33,6 +34,7 @@ export function PlayTimeline({
   selectedLineId: string | null;
   onSelect: (frameIndex: number, lineId: string) => void;
   onMove: (frameIndex: number, lineId: string, step: number | "new", lag: 0 | Lag) => void;
+  onJumpStep: (frameIndex: number) => void;
   onClose: () => void;
 }) {
   const { say } = usePlayerLabels();
@@ -45,6 +47,17 @@ export function PlayTimeline({
   const keys = unionKeys(segments);
   const tops = rowTops(keys, segments, ROW_H);
   const rowHeight = (k: LaneKey) => ROW_H * tracksForKey(segments, k);
+
+  // Keeps the active step reachable without hunting for it, same as the step-chip rail does.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || activeIndex >= segments.length) return;
+    const left = offsets[activeIndex] * PX_PER_UNIT;
+    const right = left + segments[activeIndex].span * PX_PER_UNIT;
+    if (left < el.scrollLeft) el.scrollLeft = left;
+    else if (right > el.scrollLeft + el.clientWidth) el.scrollLeft = right - el.clientWidth;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeIndex]);
   const name = (k: LaneKey) => (k === "ball" ? "Ball" : k === "other" ? "Other" : k.startsWith("O") ? say(k) : k);
   const width = totalUnits(segments) * PX_PER_UNIT;
   const height = totalHeight(keys, segments, ROW_H);
@@ -125,13 +138,20 @@ export function PlayTimeline({
               <span key={`line-${s.frameIndex}`} aria-hidden className="absolute bottom-0 top-0 border-l border-line-strong" style={{ left: offsets[i] * PX_PER_UNIT }} />
             ))}
             {segments.map((s) => (
-              <span
+              <button
                 key={`label-${s.frameIndex}`}
-                className="absolute text-[9px] font-extrabold uppercase tracking-wide text-foreground-mute"
-                style={{ left: offsets[s.frameIndex] * PX_PER_UNIT + 4, top: 0 }}
+                type="button"
+                onClick={() => {
+                  haptic("tap");
+                  onJumpStep(s.frameIndex);
+                }}
+                className={`absolute rounded px-1 text-[9px] font-extrabold uppercase tracking-wide hover:text-foreground ${
+                  s.frameIndex === activeIndex ? "text-accent" : "text-foreground-mute"
+                }`}
+                style={{ left: offsets[s.frameIndex] * PX_PER_UNIT + 2, top: 0 }}
               >
                 Step {s.frameIndex + 1}
-              </span>
+              </button>
             ))}
             {keys.map((k) => (
               <div key={`row-${k}`} className="absolute border-t border-line/60" style={{ top: HEADER_H + tops.get(k)!, left: 0, right: 0, height: rowHeight(k) }} />
