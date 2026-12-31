@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceClock, clockToFraction, fractionToClock, interpolateFrame, HOLD_MS, TRANSITION_MS } from "./playback.ts";
+import { advanceClock, clockToFraction, fractionToClock, frameAtClock, interpolateFrame, HOLD_MS, TRANSITION_MS } from "./playback.ts";
 import type { Frame } from "./types.ts";
 
 test("a hold runs out and moves into a transition, at 1x speed", () => {
@@ -50,6 +50,33 @@ test("fractionToClock at the very end of the scrubber rests on the LAST frame, n
   for (const frameCount of [1, 2, 3, 6]) {
     assert.deepEqual(fractionToClock(1, frameCount), { frameIndex: frameCount - 1, phase: "hold", t: 1 }, `frameCount=${frameCount}`);
   }
+});
+
+test("frameAtClock shows the frame itself at rest during a hold, with no ball override", () => {
+  const frames: Frame[] = [
+    { offense: [{ id: "O1", pos: { x: 0, y: 0 } }], defense: [], ballHolder: "O1", lines: [], note: "" },
+    { offense: [{ id: "O1", pos: { x: 10, y: 0 } }], defense: [], ballHolder: "O1", lines: [], note: "" },
+  ];
+  const { frame, ballOverride } = frameAtClock(frames, { frameIndex: 0, phase: "hold", t: 0.5 });
+  assert.equal(frame, frames[0]);
+  assert.equal(ballOverride, undefined);
+});
+
+test("frameAtClock mid-transition matches interpolateFrame directly - one engine, not two", () => {
+  const frames: Frame[] = [
+    { offense: [{ id: "O1", pos: { x: 0, y: 0 } }], defense: [], ballHolder: "O1", lines: [], note: "" },
+    { offense: [{ id: "O1", pos: { x: 10, y: 0 } }], defense: [], ballHolder: "O1", lines: [], note: "" },
+  ];
+  const direct = interpolateFrame(frames[0], frames[1], 0.5);
+  const viaClock = frameAtClock(frames, { frameIndex: 0, phase: "transition", t: 0.5 });
+  assert.deepEqual(viaClock.frame, direct.frame);
+  assert.deepEqual(viaClock.ballOverride, direct.ballOverride);
+});
+
+test("frameAtClock never looks past the last frame, even given a transition clock sitting on it", () => {
+  const frames: Frame[] = [{ offense: [{ id: "O1", pos: { x: 0, y: 0 } }], defense: [], ballHolder: "O1", lines: [], note: "" }];
+  const { frame } = frameAtClock(frames, { frameIndex: 0, phase: "transition", t: 0.5 });
+  assert.equal(frame, frames[0]);
 });
 
 const from: Frame = {

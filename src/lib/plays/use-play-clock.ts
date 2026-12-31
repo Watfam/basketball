@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Point } from "./geometry";
-import { advanceClock, clockToFraction, fractionToClock, interpolateFrame, type PlaybackClock } from "./playback";
+import { advanceClock, clockToFraction, fractionToClock, frameAtClock, type PlaybackClock } from "./playback";
 import type { Frame } from "./types";
 
 export const SPEEDS = [0.5, 1, 2] as const;
@@ -48,16 +47,7 @@ export function usePlayClock(frames: Frame[], { autoplay = false }: { autoplay?:
   }, [playing, speed, frames.length]);
 
   const fromFrame = frames[clock.frameIndex];
-  let shown: Frame;
-  let ballOverride: Point | undefined;
-  if (clock.phase === "hold") {
-    shown = fromFrame;
-  } else {
-    const toFrame = frames[clock.frameIndex + 1];
-    const result = interpolateFrame(fromFrame, toFrame, clock.t);
-    shown = result.frame;
-    ballOverride = result.ballOverride;
-  }
+  const { frame: shown, ballOverride } = frameAtClock(frames, clock);
 
   function togglePlay() {
     stopAtRef.current = null;

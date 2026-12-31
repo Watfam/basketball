@@ -55,6 +55,18 @@ export function fractionToClock(fraction: number, frameCount: number): PlaybackC
   return { frameIndex: frameCount - 1, phase: "hold", t: 1 };
 }
 
+/**
+ * What to actually show at a clock position: the frame itself at rest during a hold, or the live
+ * interpolation between it and the next one during a transition. Pulled out as its own function so a
+ * scrub preview (the designer's timeline) and the real playback clock (the viewer) share the exact same
+ * rendering — one engine, not two copies that could drift apart.
+ */
+export function frameAtClock(frames: Frame[], clock: PlaybackClock): { frame: Frame; ballOverride?: Point } {
+  const fromFrame = frames[clock.frameIndex];
+  if (clock.phase === "hold" || clock.frameIndex >= frames.length - 1) return { frame: fromFrame };
+  return interpolateFrame(fromFrame, frames[clock.frameIndex + 1], clock.t);
+}
+
 /** Symmetric ease-in-out (ease(0.5) === 0.5 exactly) — motion settles into each stop instead of halting abruptly mid-speed. */
 export function ease(t: number): number {
   const c = Math.max(0, Math.min(1, t));
