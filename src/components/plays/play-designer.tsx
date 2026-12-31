@@ -27,7 +27,6 @@ import { Button } from "@/components/ui/button";
 import { FormError, Input, TextArea } from "@/components/ui/field";
 import { computeContentBounds, HALF_COURT_REGION } from "@/lib/plays/bounds";
 import { checkPlay, type PlayFix } from "@/lib/plays/checks";
-import { fractionToClock, frameAtClock } from "@/lib/plays/playback";
 import type { Coverage } from "@/lib/plays/coverage";
 import type { Point } from "@/lib/plays/geometry";
 import { duplicateFrameAt, moveFrame, movePlayerAcrossFrames, movePlayerAndFollow, movePlayerWithDefender, nextFrame, removeFrameAt } from "@/lib/plays/frames";
@@ -160,17 +159,11 @@ function PlayDesignerInner({
   // A just-drawn pass/handoff whose end missed everyone — catch it here, at the moment it's drawn, instead
   // of leaving a coach to discover it later via Checks.
   const [mismatch, setMismatch] = useState<{ lineId: string; point: Point; playerId: OffenseId | DefenseId } | null>(null);
-  // Dragging the frame strip's playhead (0-1, the whole play's nominal timeline) shows a live
-  // interpolated preview right here in the court — same frameAtClock the viewer uses, never touching
-  // `frames`/history, so it can never be confused with (or clash with) an actual edit.
-  const [scrubFraction, setScrubFraction] = useState<number | null>(null);
 
   const frame = frames[activeIndex];
-  const preview = scrubFraction != null ? frameAtClock(frames, fractionToClock(scrubFraction, frames.length)) : null;
   const selectedLine = selectedLineId ? frame.lines.find((l) => l.id === selectedLineId) : undefined;
   // Step badges appear once a frame has more than one step, or the coach has set timing by hand.
   const stepBadges = (() => {
-    if (preview) return undefined; // keyed to the real frame's own lines — meaningless mid-interpolation.
     if (stepsOf(frame.lines).length < 2 && !hasExplicitTiming(frame.lines)) return undefined;
     const out: Record<string, number> = {};
     for (const l of frame.lines) if (isTimed(l)) out[l.id] = effectiveStep(frame.lines, l);
@@ -1092,9 +1085,7 @@ function PlayDesignerInner({
       <div className="flex min-h-0 flex-1 flex-col">
       <div className="relative min-h-0 flex-1">
         <PlayCourt
-          frame={preview?.frame ?? frame}
-          ballOverride={preview?.ballOverride}
-          interactive={!preview}
+          frame={frame}
           tool={tool}
           dragging={dragging}
           onTapPlayer={setSelected}
@@ -1115,7 +1106,7 @@ function PlayDesignerInner({
           stepBadges={stepBadges}
           snapSpots={snap}
           locked={locked}
-          ghost={preview || !ghostOn || activeIndex === 0 ? undefined : frames[activeIndex - 1]}
+          ghost={ghostOn && activeIndex > 0 ? frames[activeIndex - 1] : undefined}
           onPlaceLabel={(kind, pos) => setLabelSheet({ kind, pos })}
           onTapLabel={(id) => {
             const l = frame.labels?.find((x) => x.id === id);
@@ -1127,7 +1118,7 @@ function PlayDesignerInner({
           onEditFrame={editBoard}
           inkColor={inkColor}
         />
-        {mismatch && !preview && (
+        {mismatch && (
           <div role="alert" className="absolute inset-x-3 bottom-3 flex items-center justify-between gap-2 rounded-xl border border-accent bg-background px-3 py-2 shadow-lg">
             <span className="text-xs font-semibold text-foreground">No one&apos;s standing there — move {mismatch.playerId} here?</span>
             <div className="flex shrink-0 gap-1.5">
@@ -1148,11 +1139,11 @@ function PlayDesignerInner({
         )}
       </div>
 
-      {lanesOpen && !preview && (
+      {lanesOpen && (
         <BeatLanes frame={frame} prev={frames[activeIndex - 1]} next={frames[activeIndex + 1]} selectedLineId={selectedLineId} onSelect={setSelectedLineId} onMove={moveLineSlot} onClose={() => setLanesOpen(false)} />
       )}
 
-      {preview ? null : multi ? (
+      {multi ? (
         <PickBar count={pickedIds.length} onTogether={() => groupPicked("together")} onOrder={() => groupPicked("order")} onClear={() => setPickedIds([])} />
       ) : (
         selectedLine && (
@@ -1192,7 +1183,6 @@ function PlayDesignerInner({
         onInsertFormation={insertFormation}
         onPlay={() => setMode("film")}
         onNoteChange={setNote}
-        onScrubPreview={setScrubFraction}
       />
       <Toolbar tool={tool} onSelect={changeTool} inkColor={inkColor} onInkColor={setInkColor} />
       </div>
