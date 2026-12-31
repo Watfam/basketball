@@ -36,7 +36,7 @@ import { addTimedLine, effectiveStep, hasExplicitTiming, inTappedOrder, isTimed,
 import { mirrorFrames } from "@/lib/plays/mirror";
 import { resolveDefense } from "@/lib/plays/resolve";
 import { addDefense, addOffense, matchDefense, removeDefense, removeOffense } from "@/lib/plays/roster";
-import { DEFENSE_IDS, EXAMPLE_PLAY, OFFENSE_IDS, type DefenseId, type DrawnLine, type Frame, type FrameLabel, type LineColor, type LineType, type OffenseId } from "@/lib/plays/types";
+import { DEFENSE_IDS, OFFENSE_IDS, type DefenseId, type DrawnLine, type Frame, type FrameLabel, type LineColor, type LineType, type OffenseId } from "@/lib/plays/types";
 import { haptic } from "@/lib/haptics";
 
 /** Effectively unlimited: a snapshot is just a pointer to the same frame objects with one thing changed, so keeping a long session costs little. */
@@ -86,7 +86,7 @@ function PlayDesignerInner({
   /** A team's own drill or whiteboard diagram (hoops.team_diagrams). id is null until the first save creates the row. */
   diagram?: { id: string | null; kind: DiagramKind; tags: string[]; minutes: number | null; court: CourtSize };
 }) {
-  const [frames, setFrames] = useState(initialFrames ?? (diagram ? blankDrillFrames() : EXAMPLE_PLAY));
+  const [frames, setFrames] = useState(initialFrames ?? blankDrillFrames());
   const [past, setPast] = useState<Frame[][]>([]);
   const [future, setFuture] = useState<Frame[][]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
