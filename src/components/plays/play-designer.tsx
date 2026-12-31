@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState, type ComponentProps } from "react";
 import { resetPlayEditAction, savePlayEditAction, saveMasterOverrideAction } from "@/app/actions/play-edits";
 import { saveScoutDiagram, deleteScoutDiagram } from "@/app/actions/team";
 import { deleteDiagramAction, saveDiagramAction } from "@/app/actions/diagrams";
+import { deleteCustomPlayAction, saveCustomPlayAction } from "@/app/actions/custom-plays";
 import type { ScoutSectionKey } from "@/lib/scouting/report";
 import { FilmPlayer } from "@/components/plays/film-player";
 import { ChecksSheet } from "@/components/plays/checks-sheet";
@@ -15,6 +16,7 @@ import { BeatLanes } from "@/components/plays/beat-lanes";
 import { LineInspector, PickBar } from "@/components/plays/line-inspector";
 import { applyBoardEdit, equipmentSummary } from "@/lib/plays/board";
 import { blankDrillFrames, parseTags, type CourtSize, type DiagramKind } from "@/lib/plays/diagram-store";
+import { PLAY_CATEGORY_LABEL, type PlayCategory } from "@/lib/plays/category";
 import { PlayCourt, type Tool } from "@/components/plays/play-court";
 import { PlayerSheet } from "@/components/plays/player-sheet";
 import { PlayerLabelsProvider, usePlayerLabels } from "@/components/plays/player-labels";
@@ -72,6 +74,7 @@ function PlayDesignerInner({
   initialKeys,
   scouting,
   diagram,
+  customPlay,
 }: {
   teamId: string;
   /** Present only when this is a known library play (opened via ?lib=) — unlocks Details and Save, since there is somewhere to save an edit to. A blank new play has nothing to attach an edit to. */
@@ -85,6 +88,8 @@ function PlayDesignerInner({
   scouting?: { noteId: string; diagramId: string; section: ScoutSectionKey; backHref: string; backLabel: string };
   /** A team's own drill or whiteboard diagram (hoops.team_diagrams). id is null until the first save creates the row. */
   diagram?: { id: string | null; kind: DiagramKind; tags: string[]; minutes: number | null; court: CourtSize };
+  /** A team's own play (hoops.team_plays), built from scratch rather than based on any library play. id is null until the first save creates the row. */
+  customPlay?: { id: string | null; category: PlayCategory };
 }) {
   const [frames, setFrames] = useState(initialFrames ?? blankDrillFrames());
   const [past, setPast] = useState<Frame[][]>([]);
@@ -132,11 +137,13 @@ function PlayDesignerInner({
   const [court, setCourt] = useState<CourtSize>(diagram?.court ?? "half");
   const [diagramDeleteArmed, setDiagramDeleteArmed] = useState(false);
   const [diagramDeleting, setDiagramDeleting] = useState(false);
+  const [customPlayId, setCustomPlayId] = useState(customPlay?.id ?? null);
+  const [category, setCategory] = useState<PlayCategory>(customPlay?.category ?? "man");
   const region = fitToPlay ? computeContentBounds(frames) : diagram && court === "half" ? HALF_COURT_REGION : undefined;
 
-  const canSave = Boolean(libraryPlayId || scouting || diagram);
+  const canSave = Boolean(libraryPlayId || scouting || diagram || customPlay);
   const router = useRouter();
-  const snapshot = JSON.stringify({ frames, name, about, kind, tagsText, minutesText, court, keysText: diagram ? keysText : "" });
+  const snapshot = JSON.stringify({ frames, name, about, category, kind, tagsText, minutesText, court, keysText: diagram ? keysText : "" });
   const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
   const dirty = snapshot !== savedSnapshot;
   const { openSheet: openLabels, mode: labelMode } = usePlayerLabels();
@@ -513,6 +520,13 @@ function PlayDesignerInner({
         window.history.replaceState(null, "", `/teams/${teamId}/plays/designer?diagram=${saved.id}`);
       }
       result = saved;
+    } else if (customPlay) {
+      const saved = await saveCustomPlayAction(teamId, customPlayId, { category, name, vs, about, keys, frames });
+      if (saved.id && saved.id !== customPlayId) {
+        setCustomPlayId(saved.id);
+        window.history.replaceState(null, "", `/teams/${teamId}/plays/designer?custom=${saved.id}`);
+      }
+      result = saved;
     } else {
       result = await savePlayEditAction(teamId, libraryPlayId!, { name, vs, about, keys, frames });
     }
@@ -576,6 +590,29 @@ function PlayDesignerInner({
       return;
     }
     router.push(`/teams/${teamId}/plays/drills`);
+  }
+
+  async function removeCustomPlay() {
+    if (!customPlay) return;
+    if (!customPlayId) {
+      router.push(`/teams/${teamId}/plays`);
+      return;
+    }
+    if (!diagramDeleteArmed) {
+      haptic("tap");
+      setDiagramDeleteArmed(true);
+      return;
+    }
+    haptic("tap");
+    setDiagramDeleting(true);
+    const result = await deleteCustomPlayAction(teamId, customPlayId);
+    if (result.error) {
+      setDiagramDeleting(false);
+      setDiagramDeleteArmed(false);
+      setSaveError(result.error);
+      return;
+    }
+    router.push(`/teams/${teamId}/plays`);
   }
 
   async function removeScoutDiagram() {
@@ -826,6 +863,24 @@ function PlayDesignerInner({
                 <Input value={vs} onChange={(e) => setVs(e.target.value)} placeholder="vs Man, vs 2-3 Zone, Baseline OB…" />
               </div>
             )}
+            {customPlay && (
+              <div className="space-y-1">
+                <label className="text-[11px] font-extrabold uppercase tracking-wide text-foreground-mute">Where it lives in the playbook</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(Object.keys(PLAY_CATEGORY_LABEL) as PlayCategory[]).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setCategory(c)}
+                      aria-pressed={category === c}
+                      className={`rounded-full border px-3 py-1.5 text-xs font-extrabold uppercase tracking-wide ${category === c ? "border-accent bg-accent/10 text-accent" : "border-line-strong text-foreground-dim"}`}
+                    >
+                      {PLAY_CATEGORY_LABEL[c]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="space-y-1">
               <label className="text-[11px] font-extrabold uppercase tracking-wide text-foreground-mute">{scouting ? "Caption (printed under the diagram)" : "What it is for"}</label>
               <TextArea
@@ -938,6 +993,26 @@ function PlayDesignerInner({
                 ) : (
                   <Button variant="secondary" size="sm" block onClick={removeScoutDiagram}>
                     Delete diagram
+                  </Button>
+                )}
+              </div>
+            ) : customPlay ? (
+              <div className="space-y-2 border-t border-line pt-3">
+                {diagramDeleteArmed ? (
+                  <div role="alertdialog" aria-label="Delete this play?" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2.5">
+                    <p className="text-center text-xs font-semibold text-foreground">Delete this play? A gameday sheet or printed playbook using it loses it.</p>
+                    <div className="mt-2 flex gap-2">
+                      <Button variant="danger" size="sm" className="flex-1" onClick={removeCustomPlay} disabled={diagramDeleting}>
+                        {diagramDeleting ? "Deleting…" : "Yes, delete"}
+                      </Button>
+                      <Button variant="secondary" size="sm" className="flex-1" onClick={() => setDiagramDeleteArmed(false)} disabled={diagramDeleting}>
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button variant="secondary" size="sm" block onClick={removeCustomPlay}>
+                    {customPlayId ? "Delete" : "Discard"} play
                   </Button>
                 )}
               </div>

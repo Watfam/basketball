@@ -6,6 +6,7 @@ import { LIBRARY_PLAYS, PLAY_CATEGORY_LABEL } from "@/lib/plays/library";
 import { getMasterOverridesAll, getPlayEditsForTeam } from "@/lib/plays/play-edits-store";
 import { mergeLibraryWithEdits } from "@/lib/plays/merge-edits";
 import { getTeamHidden } from "@/lib/plays/hidden-store";
+import { getCustomPlaysByIds, toLibraryPlay } from "@/lib/plays/custom-play-store";
 import { deriveDefenseType, deriveSetType } from "@/lib/plays/export/derive";
 import { TEAM_BRANDING } from "@/lib/plays/export/branding";
 import { LOGO_DATA_URI } from "@/lib/plays/export/generated/player-bundle";
@@ -39,9 +40,15 @@ export async function GET(request: NextRequest) {
   }
   if (!allowed) return new NextResponse("Only a coach on this team can download the game-day sheet.", { status: 403 });
 
-  const [masters, edits, hidden] = await Promise.all([getMasterOverridesAll(hoops), getPlayEditsForTeam(hoops, teamId), getTeamHidden(hoops, teamId)]);
+  const [masters, edits, hidden, customById] = await Promise.all([
+    getMasterOverridesAll(hoops),
+    getPlayEditsForTeam(hoops, teamId),
+    getTeamHidden(hoops, teamId),
+    getCustomPlaysByIds(hoops, teamId, playIds),
+  ]);
   const hiddenSet = new Set(hidden);
   const byId = new Map(mergeLibraryWithEdits(LIBRARY_PLAYS, masters, edits).filter((p) => !hiddenSet.has(p.id)).map((p) => [p.id, p]));
+  for (const row of Object.values(customById)) byId.set(row.id, toLibraryPlay(row));
 
   const plays: ExportPlay[] = [];
   for (const id of playIds) {

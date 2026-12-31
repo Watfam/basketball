@@ -13,13 +13,14 @@ import { PLAY_CATEGORY_LABEL, type LibraryPlay, type PlayCategory } from "@/lib/
 import { applyPlayOrder, swapInOrder } from "@/lib/plays/play-order";
 import { saveTeamPlayOrderAction } from "@/app/actions/play-order";
 
-type TabKey = "offenseSystem" | "offense" | "situations" | "defenseSystem" | "defense" | "starred" | "hidden";
+type TabKey = "offenseSystem" | "offense" | "situations" | "defenseSystem" | "defense" | "myPlays" | "starred" | "hidden";
 const TABS: { key: TabKey; label: string; categories: PlayCategory[] | null }[] = [
   { key: "offenseSystem", label: "Offensive System", categories: ["offenseSystem"] },
   { key: "offense", label: "Offense", categories: ["man", "zone"] },
   { key: "situations", label: "Situations", categories: ["blob", "slob", "fullCourt", "late"] },
   { key: "defenseSystem", label: "Defensive System", categories: ["defenseSystem"] },
   { key: "defense", label: "Defense", categories: ["defense"] },
+  { key: "myPlays", label: "My Plays", categories: null },
   { key: "starred", label: "Starred", categories: null },
   { key: "hidden", label: "Hidden", categories: null },
 ];
@@ -166,6 +167,7 @@ export function PlaybookBrowser({
   canReorder = false,
   initialStarred,
   hiddenPlays = [],
+  customPlays = [],
 }: {
   teamId: string;
   plays: LibraryPlay[];
@@ -174,6 +176,8 @@ export function PlaybookBrowser({
   initialStarred: string[];
   /** Plays this team has hidden from its playbook (migration 0035) — kept out of `plays`, shown only on the Hidden tab so they can be restored. */
   hiddenPlays?: LibraryPlay[];
+  /** A team's own plays, built from scratch in the designer (migration 0049) — not based on any library play, so they get their own tab instead of sitting under a category. */
+  customPlays?: LibraryPlay[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -349,12 +353,14 @@ export function PlaybookBrowser({
     [allPlays, starred]
   );
   const chipCategories = tab === "starred" ? starredCategories : activeTab.categories;
+  const customIds = useMemo(() => new Set(customPlays.map((p) => p.id)), [customPlays]);
 
   const groups = useMemo(() => {
     if (q) {
-      const results = allPlays.filter((p) => matches(p, q));
+      const results = [...allPlays, ...customPlays].filter((p) => matches(p, q));
       return results.length ? [{ label: `Search results`, plays: results }] : [];
     }
+    if (tab === "myPlays") return customPlays.length ? [{ label: "My Plays", plays: customPlays }] : [];
     if (tab === "starred") {
       const results = allPlays.filter((p) => starred.has(p.id) && (chip === "all" || p.category === chip));
       return results.length ? [{ label: "Starred", plays: results }] : [];
@@ -365,7 +371,7 @@ export function PlaybookBrowser({
     return visibleCats
       .map((cat) => ({ label: PLAY_CATEGORY_LABEL[cat], plays: allPlays.filter((p) => p.category === cat) }))
       .filter((g) => g.plays.length > 0);
-  }, [q, tab, chip, starred, activeTab, allPlays, hiddenPlays]);
+  }, [q, tab, chip, starred, activeTab, allPlays, hiddenPlays, customPlays]);
 
   // The play shown in the split pane: the one last tapped if it is still in this list, else the first.
   const visiblePlays = groups.flatMap((g) => g.plays);
@@ -378,7 +384,7 @@ export function PlaybookBrowser({
     // track of the viewport the moment you scrolled the list and picked a play further down it.
     <div className={showPane ? "flex items-start gap-6" : ""}>
     <div className={showPane ? "w-96 shrink-0 space-y-4" : "space-y-4"}>
-      <ButtonLink href={`/teams/${teamId}/plays/designer`} size="md" block onClick={() => haptic("tap")}>
+      <ButtonLink href={`/teams/${teamId}/plays/designer?custom=new`} size="md" block onClick={() => haptic("tap")}>
         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
         New play
       </ButtonLink>
@@ -448,7 +454,7 @@ export function PlaybookBrowser({
         </>
       )}
 
-      {canReorder && groups.length > 0 && (
+      {canReorder && groups.length > 0 && tab !== "myPlays" && (
         <div className="flex flex-wrap items-center gap-2">
           {!q && tab !== "starred" && tab !== "hidden" && !selecting && (
             <Button variant={reordering ? "primary" : "secondary"} size="sm" onClick={() => setReordering((v) => !v)}>
@@ -703,7 +709,14 @@ export function PlaybookBrowser({
     </div>
     {showPane && focusedPlay && (
       <aside aria-label="Play preview" className="sticky top-20 min-w-0 max-h-[calc(100dvh-6rem)] flex-1 overflow-y-auto rounded-2xl border border-line bg-background p-4">
-        <PlayViewer key={focusedPlay.id} play={focusedPlay} teamId={teamId} canEdit={canReorder} embedded />
+        <PlayViewer
+          key={focusedPlay.id}
+          play={focusedPlay}
+          teamId={teamId}
+          canEdit={canReorder}
+          embedded
+          editHref={customIds.has(focusedPlay.id) ? `/teams/${teamId}/plays/designer?custom=${focusedPlay.id}` : undefined}
+        />
       </aside>
     )}
     </div>

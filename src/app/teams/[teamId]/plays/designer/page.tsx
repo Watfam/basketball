@@ -4,6 +4,7 @@ import { PlayDesigner } from "@/components/plays/play-designer";
 import { LIBRARY_PLAYS } from "@/lib/plays/library";
 import { getMasterOverride, getPlayEdit } from "@/lib/plays/play-edits-store";
 import { getDiagram } from "@/lib/plays/diagram-store";
+import { getCustomPlay } from "@/lib/plays/custom-play-store";
 import { resolvePlay } from "@/lib/plays/merge-edits";
 
 export default async function PlayDesignerPage({
@@ -11,10 +12,10 @@ export default async function PlayDesignerPage({
   searchParams,
 }: {
   params: Promise<{ teamId: string }>;
-  searchParams: Promise<{ lib?: string; diagram?: string; kind?: string }>;
+  searchParams: Promise<{ lib?: string; diagram?: string; kind?: string; custom?: string }>;
 }) {
   const { teamId } = await params;
-  const { lib, diagram: diagramId, kind } = await searchParams;
+  const { lib, diagram: diagramId, kind, custom } = await searchParams;
   const supabase = await createClient();
 
   const [{ data: { user } }, { data: team }] = await Promise.all([
@@ -24,6 +25,22 @@ export default async function PlayDesignerPage({
 
   if (!user) redirect("/login");
   if (!team) notFound();
+
+  if (custom) {
+    const saved = custom === "new" ? null : await getCustomPlay(supabase.schema("hoops"), teamId, custom);
+    if (custom !== "new" && !saved) notFound();
+    return (
+      <PlayDesigner
+        teamId={teamId}
+        initialFrames={saved?.frames}
+        initialPlayName={saved?.name}
+        initialVs={saved?.vs}
+        initialAbout={saved?.about}
+        initialKeys={saved?.keys}
+        customPlay={{ id: saved?.id ?? null, category: saved?.category ?? "man" }}
+      />
+    );
+  }
 
   if (diagramId || kind === "drill" || kind === "board") {
     const saved = diagramId ? await getDiagram(supabase.schema("hoops"), teamId, diagramId) : null;

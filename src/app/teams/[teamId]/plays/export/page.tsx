@@ -9,6 +9,7 @@ import { getTeamPlayOrder } from "@/lib/plays/play-order-store";
 import { applyPlayOrder } from "@/lib/plays/play-order";
 import { getTeamStarred } from "@/lib/plays/starred-store";
 import { getTeamHidden } from "@/lib/plays/hidden-store";
+import { listCustomPlays, toLibraryPlay } from "@/lib/plays/custom-play-store";
 import { TEAM_BRANDING } from "@/lib/plays/export/branding";
 
 export default async function PlaybookExportPage({ params }: { params: Promise<{ teamId: string }> }) {
@@ -31,16 +32,20 @@ export default async function PlaybookExportPage({ params }: { params: Promise<{
   }
   if (!canExport) redirect(`/teams/${teamId}/plays`);
 
-  const [masters, edits, playOrder, starred, hidden, { data: notes }] = await Promise.all([
+  const [masters, edits, playOrder, starred, hidden, customRows, { data: notes }] = await Promise.all([
     getMasterOverridesAll(hoops),
     getPlayEditsForTeam(hoops, teamId),
     getTeamPlayOrder(hoops, teamId),
     getTeamStarred(hoops, teamId),
     getTeamHidden(hoops, teamId),
+    listCustomPlays(hoops, teamId),
     hoops.from("scouting_notes").select("id, opponent_name").eq("team_id", teamId).order("created_at", { ascending: false }),
   ]);
   const hiddenSet = new Set(hidden);
-  const plays = applyPlayOrder(mergeLibraryWithEdits(LIBRARY_PLAYS, masters, edits), playOrder).filter((p) => !hiddenSet.has(p.id));
+  const plays = [
+    ...applyPlayOrder(mergeLibraryWithEdits(LIBRARY_PLAYS, masters, edits), playOrder).filter((p) => !hiddenSet.has(p.id)),
+    ...customRows.map(toLibraryPlay),
+  ];
 
   return (
     <div className="flex flex-1 flex-col">
