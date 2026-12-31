@@ -380,6 +380,7 @@ export function PlayCourt({
   ghost,
   onEditFrame,
   inkColor = "black",
+  showDefense = true,
 }: {
   frame: Frame;
   tool: Tool;
@@ -431,6 +432,8 @@ export function PlayCourt({
   ghost?: Frame;
   /** Whiteboard tools (cones, chairs, marker, shading) change the frame through this, using the pure helpers in board.ts. */
   onEditFrame?: (fn: (f: Frame) => Frame) => void;
+  /** Hides defenders and their lines so a coach can declutter the court to focus on the offense. Still editable underneath — this only changes what's drawn. */
+  showDefense?: boolean;
   /** Marker color. */
   inkColor?: LineColor;
 }) {
@@ -876,6 +879,7 @@ export function PlayCourt({
 
       <g>
         {frame.lines.map((line) => {
+          if (!showDefense && isDefenseLine(line.type)) return null;
           let live = line;
           if (dragEndpoint?.lineId === line.id) {
             const { which, index, point } = dragEndpoint;
@@ -945,9 +949,10 @@ export function PlayCourt({
           {ghost.offense.map((o) => (
             <GhostToken key={o.id} pos={o.pos} label={tokenLabels[o.id]?.inside ?? o.id.slice(1)} color={OFFENSE_FILL} />
           ))}
-          {resolveDefense(ghost).map((d) => (
-            <GhostToken key={d.id} pos={d.pos} label={d.id.slice(1)} color={DEFENSE_FILL} />
-          ))}
+          {showDefense &&
+            resolveDefense(ghost).map((d) => (
+              <GhostToken key={d.id} pos={d.pos} label={d.id.slice(1)} color={DEFENSE_FILL} />
+            ))}
         </g>
       )}
 
@@ -989,7 +994,7 @@ export function PlayCourt({
         );
       })}
 
-      {defense.map((d) => {
+      {showDefense && defense.map((d) => {
         const liveDrag = liveDragDrawPos("defense", d.id);
         const pos = liveDrag ?? d.pos;
         const isDragging = (dragging?.kind === "defense" && dragging.id === d.id) || !!liveDrag;

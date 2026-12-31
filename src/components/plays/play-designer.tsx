@@ -109,6 +109,7 @@ function PlayDesignerInner({
   const [snap, setSnap] = useState(false);
   const [locked, setLocked] = useState(false);
   const [ghostOn, setGhostOn] = useState(true);
+  const [showDefense, setShowDefense] = useState(true);
   const [defenderFollows, setDefenderFollows] = useState(true);
   const [newLineMode, setNewLineMode] = useState<NewLineMode>("auto");
   // A label being placed (pos only) or edited (id). Nothing lands on the court until the sheet saves.
@@ -1162,6 +1163,7 @@ function PlayDesignerInner({
           region={region}
           onEditFrame={editBoard}
           inkColor={inkColor}
+          showDefense={showDefense}
         />
         {mismatch && (
           <div role="alert" className="absolute inset-x-3 bottom-3 flex items-center justify-between gap-2 rounded-xl border border-accent bg-background px-3 py-2 shadow-lg">
@@ -1210,7 +1212,7 @@ function PlayDesignerInner({
       )}
 
       <div className="wide:hidden">
-        <DrawOptions snap={snap} locked={locked} ghost={ghostOn} follow={defenderFollows} onGhost={() => setGhostOn((v) => !v)} onFollow={() => setDefenderFollows((v) => !v)} multi={multi} lanes={lanesOpen} timeline={timelineOpen} mode={newLineMode} onLanes={toggleLanes} onTimeline={toggleTimeline} onSnap={() => setSnap((v) => !v)} onLock={() => setLocked((v) => !v)} onMulti={toggleMulti} onMode={setNewLineMode} />
+        <DrawOptions snap={snap} locked={locked} ghost={ghostOn} follow={defenderFollows} showDefense={showDefense} onGhost={() => setGhostOn((v) => !v)} onFollow={() => setDefenderFollows((v) => !v)} onShowDefense={() => setShowDefense((v) => !v)} multi={multi} lanes={lanesOpen} timeline={timelineOpen} mode={newLineMode} onLanes={toggleLanes} onTimeline={toggleTimeline} onSnap={() => setSnap((v) => !v)} onLock={() => setLocked((v) => !v)} onMulti={toggleMulti} onMode={setNewLineMode} />
       </div>
 
       </div>
@@ -1218,14 +1220,14 @@ function PlayDesignerInner({
       <div className="flex shrink-0 flex-col wide:w-80 wide:overflow-y-auto wide:overscroll-contain wide:border-l wide:border-line">
       <Toolbar tool={tool} onSelect={changeTool} inkColor={inkColor} onInkColor={setInkColor} />
       <div className="hidden wide:block">
-        <DrawOptions snap={snap} locked={locked} ghost={ghostOn} follow={defenderFollows} onGhost={() => setGhostOn((v) => !v)} onFollow={() => setDefenderFollows((v) => !v)} multi={multi} lanes={lanesOpen} timeline={timelineOpen} mode={newLineMode} onLanes={toggleLanes} onTimeline={toggleTimeline} onSnap={() => setSnap((v) => !v)} onLock={() => setLocked((v) => !v)} onMulti={toggleMulti} onMode={setNewLineMode} stacked />
+        <DrawOptions snap={snap} locked={locked} ghost={ghostOn} follow={defenderFollows} showDefense={showDefense} onGhost={() => setGhostOn((v) => !v)} onFollow={() => setDefenderFollows((v) => !v)} onShowDefense={() => setShowDefense((v) => !v)} multi={multi} lanes={lanesOpen} timeline={timelineOpen} mode={newLineMode} onLanes={toggleLanes} onTimeline={toggleTimeline} onSnap={() => setSnap((v) => !v)} onLock={() => setLocked((v) => !v)} onMulti={toggleMulti} onMode={setNewLineMode} stacked />
       </div>
       </div>
       </div>
 
       {/* Full width regardless of layout: the step's caption and the whole-play timeline both benefit from the extra room.
           Scrolls as one unit so it never forces the court above below its floor — it takes whatever's left instead. */}
-      <div className="flex min-h-0 shrink flex-col overflow-y-auto overscroll-contain">
+      <div className="flex min-h-[140px] shrink flex-col overflow-y-auto overscroll-contain">
       <div className="flex shrink-0 items-center gap-2 border-t border-line bg-background/95 px-3 py-2">
         <input
           value={frame?.note ?? ""}
@@ -1393,6 +1395,7 @@ function DrawOptions({
   locked,
   ghost,
   follow,
+  showDefense,
   multi,
   lanes,
   timeline,
@@ -1401,6 +1404,7 @@ function DrawOptions({
   onTimeline,
   onGhost,
   onFollow,
+  onShowDefense,
   onSnap,
   onLock,
   onMulti,
@@ -1411,6 +1415,7 @@ function DrawOptions({
   locked: boolean;
   ghost: boolean;
   follow: boolean;
+  showDefense: boolean;
   multi: boolean;
   lanes: boolean;
   timeline: boolean;
@@ -1419,6 +1424,7 @@ function DrawOptions({
   onTimeline: () => void;
   onGhost: () => void;
   onFollow: () => void;
+  onShowDefense: () => void;
   onSnap: () => void;
   onLock: () => void;
   onMulti: () => void;
@@ -1443,6 +1449,9 @@ function DrawOptions({
       </button>
       <button type="button" aria-pressed={follow} onClick={onFollow} className={toggle(follow)}>
         Defenders follow
+      </button>
+      <button type="button" aria-pressed={!showDefense} onClick={onShowDefense} className={toggle(!showDefense)}>
+        {showDefense ? "Hide defense" : "Show defense"}
       </button>
       <button type="button" aria-pressed={multi} onClick={onMulti} className={toggle(multi)}>
         Pick lines
