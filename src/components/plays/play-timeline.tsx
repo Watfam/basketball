@@ -13,6 +13,9 @@ import type { Frame } from "@/lib/plays/types";
 const LABEL_W = 40;
 const ROW_H = 22;
 const HEADER_H = 13;
+/** Room at the very end of the rail for the final step's own marker — it has no segment (nothing
+ * transitions out of the last frame), so it would otherwise just be where the timeline stops. */
+const END_PAD = 48;
 
 /**
  * Every step's beat lanes, laid end to end as one continuous rail instead of a popup you reopen per
@@ -51,18 +54,22 @@ export function PlayTimeline({
   const tops = rowTops(keys, segments, ROW_H);
   const rowHeight = (k: LaneKey) => ROW_H * tracksForKey(segments, k);
 
+  const endX = totalUnits(segments) * PX_PER_UNIT;
+  const lastFrameIndex = frames.length - 1;
+
   // Keeps the active step reachable without hunting for it, same as the step-chip rail does.
   useEffect(() => {
     const el = scrollRef.current;
-    if (!el || activeIndex >= segments.length) return;
-    const left = offsets[activeIndex] * PX_PER_UNIT;
-    const right = left + segments[activeIndex].span * PX_PER_UNIT;
+    if (!el) return;
+    const atEnd = activeIndex >= segments.length;
+    const left = atEnd ? endX : offsets[activeIndex] * PX_PER_UNIT;
+    const right = atEnd ? endX + END_PAD : left + segments[activeIndex].span * PX_PER_UNIT;
     if (left < el.scrollLeft) el.scrollLeft = left;
     else if (right > el.scrollLeft + el.clientWidth) el.scrollLeft = right - el.clientWidth;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeIndex]);
   const name = (k: LaneKey) => (k === "ball" ? "Ball" : k === "other" ? "Other" : k.startsWith("O") ? say(k) : k);
-  const width = totalUnits(segments) * PX_PER_UNIT;
+  const width = endX + END_PAD;
   const height = totalHeight(keys, segments, ROW_H);
 
   const unitsAt = (clientX: number) => {
@@ -148,16 +155,19 @@ export function PlayTimeline({
         </div>
         <div ref={scrollRef} className="relative min-w-0 flex-1 select-none overflow-x-auto">
           <div className="relative" style={{ width, height: height + HEADER_H }}>
-            {activeIndex < segments.length && (
+            {activeIndex < segments.length ? (
               <span
                 aria-hidden
                 className="absolute bottom-0 top-0 bg-accent/5"
                 style={{ left: offsets[activeIndex] * PX_PER_UNIT, width: segments[activeIndex].span * PX_PER_UNIT }}
               />
+            ) : (
+              <span aria-hidden className="absolute bottom-0 top-0 bg-accent/5" style={{ left: endX, width: END_PAD }} />
             )}
             {segments.map((s, i) => (
               <span key={`line-${s.frameIndex}`} aria-hidden className="absolute bottom-0 top-0 border-l border-line-strong" style={{ left: offsets[i] * PX_PER_UNIT }} />
             ))}
+            <span aria-hidden className="absolute bottom-0 top-0 border-l border-line-strong" style={{ left: endX }} />
             {segments.map((s) => (
               <button
                 key={`label-${s.frameIndex}`}
@@ -174,6 +184,21 @@ export function PlayTimeline({
                 Step {s.frameIndex + 1}
               </button>
             ))}
+            {/* The last step never gets a segment of its own — nothing transitions out of it — so without
+                this it would look like the play just stops one step early. */}
+            <button
+              type="button"
+              onClick={() => {
+                haptic("tap");
+                onJumpStep(lastFrameIndex);
+              }}
+              className={`absolute rounded px-1 text-[9px] font-extrabold uppercase tracking-wide hover:text-foreground ${
+                lastFrameIndex === activeIndex ? "text-accent" : "text-foreground-mute"
+              }`}
+              style={{ left: endX + 2, top: 0 }}
+            >
+              Step {lastFrameIndex + 1}
+            </button>
             {keys.map((k) => (
               <div key={`row-${k}`} className="absolute border-t border-line/60" style={{ top: HEADER_H + tops.get(k)!, left: 0, right: 0, height: rowHeight(k) }} />
             ))}
