@@ -71,6 +71,27 @@ test("a pass that lands in open floor is flagged", () => {
   assert.ok(codes([f]).includes("pass-nowhere"));
 });
 
+test("a pass drawn away from the ball handler carries a fix that puts it back on him, in offense's color", () => {
+  const f = base({ lines: [{ id: "p", type: "pass", color: "black", points: [{ x: 5, y: 60 }, spots.O1] }] });
+  const issues = checkPlay([f]);
+  assert.deepEqual(issues.map((i) => i.code), ["pass-no-ball"]);
+  assert.deepEqual(issues[0].fix, { step: 0, lineId: "p", point: spots.O1, color: "offense" });
+});
+
+test("drawn on the arrival step, a misplaced pass's fix targets whichever holder - this one or the one before - it was closest to", () => {
+  const a = base();
+  const b = base({
+    ballHolder: "O2",
+    offense: [{ id: "O1", pos: spots.O1 }, { id: "O2", pos: { x: 44.5, y: 15 } }, ...base().offense.slice(2)],
+    // Drawn 10 ft off from where O1 (last step's holder, the real passer) actually stood.
+    lines: [{ id: "p", type: "pass", color: "black", points: [{ x: 35, y: 32 }, { x: 44.5, y: 15 }] }],
+  });
+  const issues = checkPlay([a, b]);
+  const issue = issues.find((i) => i.code === "pass-no-ball");
+  assert.ok(issue);
+  assert.deepEqual(issue.fix, { step: 1, lineId: "p", point: spots.O1, color: "offense" });
+});
+
 test("a pass on the arrival step, ending where the receiver stood a step earlier, is fine", () => {
   const a = base();
   const b = base({

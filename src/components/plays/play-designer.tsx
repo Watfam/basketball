@@ -24,7 +24,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { FormError, Input, TextArea } from "@/components/ui/field";
 import { computeContentBounds, HALF_COURT_REGION } from "@/lib/plays/bounds";
-import { checkPlay } from "@/lib/plays/checks";
+import { checkPlay, type PlayFix } from "@/lib/plays/checks";
 import type { Coverage } from "@/lib/plays/coverage";
 import type { Point } from "@/lib/plays/geometry";
 import { duplicateFrameAt, moveFrame, movePlayerAcrossFrames, movePlayerAndFollow, movePlayerWithDefender, nextFrame, removeFrameAt } from "@/lib/plays/frames";
@@ -246,6 +246,19 @@ function PlayDesignerInner({
     updateActive((f) => ({ ...f, lines: removeTimedLine(f.lines, id) }));
     setSelectedLineId((s) => (s === id ? null : s));
     setPickedIds((ids) => ids.filter((x) => x !== id));
+  }
+
+  /** Applies a check's one-tap fix: unlike a manual drag, this is allowed to also correct the line's color, since the point of the fix is to put the pass right, not just move it. */
+  function applyFix(fix: PlayFix) {
+    recordHistory();
+    haptic("tap");
+    setFrames((fs) =>
+      fs.map((f, i) =>
+        i !== fix.step
+          ? f
+          : { ...f, lines: f.lines.map((l) => (l.id !== fix.lineId ? l : { ...l, points: [fix.point, ...l.points.slice(1)], color: fix.color })) },
+      ),
+    );
   }
 
   /** A line's color is fixed once drawn — only ever set at creation, never re-derived from proximity when you drag a handle afterward. */
@@ -763,6 +776,7 @@ function PlayDesignerInner({
             goToFrame(step);
             setSelected(null);
           }}
+          onFix={applyFix}
           onClose={() => setChecksOpen(false)}
           opener={checksOpener}
         />

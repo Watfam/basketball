@@ -1,9 +1,12 @@
-/** Play checks: plain-language problems a coach would want to know about before handing a play out. Pure: frames in, a list out. Nothing here edits the play. */
+/** Play checks: plain-language problems a coach would want to know about before handing a play out. Pure: frames in, a list out. Nothing here edits the play — a `fix`, where one is included, is just a description of the edit the checks sheet can choose to apply. */
 import { distance, type Point } from "./geometry";
 import { BALL_LINE_TYPES, LINE_TYPE_NAME } from "./marks";
 import { interpolateFrame } from "./playback";
 import { resolveDefense } from "./resolve";
-import { COURT_LENGTH, COURT_WIDTH, DEFENDED_HOOP, type Frame } from "./types";
+import { COURT_LENGTH, COURT_WIDTH, DEFENDED_HOOP, type Frame, type LineColor } from "./types";
+
+/** Moves a line's start to where it should have begun, and gives it the color that belongs there. */
+export type PlayFix = { step: number; lineId: string; point: Point; color: LineColor };
 
 export type PlayIssue = {
   /** Index of the step (frame) the problem is on. */
@@ -12,6 +15,8 @@ export type PlayIssue = {
   severity: "warn" | "note";
   code: "off-court" | "inside-arc" | "overlap" | "run-through" | "screen-miss" | "pass-nowhere" | "pass-no-ball" | "ball-moved";
   message: string;
+  /** Present only when the fix is unambiguous enough to apply with one tap. */
+  fix?: PlayFix;
 };
 
 const THREE_PT_RADIUS = 19.75;
@@ -126,7 +131,15 @@ export function checkPlay(frames: Frame[]): PlayIssue[] {
       const around: [string, Point][] = [frame, prev, next].flatMap((f) => (f ? f.offense.map((o): [string, Point] => [o.id, o.pos]) : []));
       const holders = [frame, prev, next].flatMap((f) => (f ? [f.offense.find((o) => o.id === f.ballHolder)!.pos] : []));
       if (holders.every((h) => distance(start, h) > PASS_REACH_FT)) {
-        add({ step, severity: "warn", code: "pass-no-ball", message: `The ${name} on step ${step + 1} does not start at the player with the ball.` });
+        // Whichever of the three candidates it was drawn closest to is almost certainly the one it meant.
+        const holderPos = holders.reduce((best, h) => (distance(start, h) < distance(start, best) ? h : best));
+        add({
+          step,
+          severity: "warn",
+          code: "pass-no-ball",
+          message: `The ${name} on step ${step + 1} does not start at the player with the ball.`,
+          fix: { step, lineId: line.id, point: holderPos, color: "offense" },
+        });
       }
       const got = nearest(end, around);
       if (got && got.d > PASS_REACH_FT) {
