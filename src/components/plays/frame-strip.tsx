@@ -6,7 +6,12 @@ import { usePlayerLabels } from "@/components/plays/player-labels";
 import { Sheet } from "@/components/ui/sheet";
 import { captionFrame } from "@/lib/plays/caption";
 import { FORMATIONS, type Formation } from "@/lib/plays/formations";
+import { clockToFraction } from "@/lib/plays/playback";
 import type { Frame } from "@/lib/plays/types";
+
+/** Pixels per step at minimum, so a short play's steps don't bunch up unreadably close together on a wide screen. */
+const MIN_PX_PER_STEP = 60;
+const MIN_RAIL_PX = 320;
 
 export function FrameStrip({
   frames,
@@ -19,6 +24,7 @@ export function FrameStrip({
   onInsertFormation,
   onPlay,
   onNoteChange,
+  onScrubPreview,
 }: {
   frames: Frame[];
   activeIndex: number;
@@ -30,6 +36,8 @@ export function FrameStrip({
   onInsertFormation: (formation: Formation) => void;
   onPlay: () => void;
   onNoteChange: (note: string) => void;
+  /** Fired continuously while the playhead is dragged (0-1, the same fraction usePlayClock's scrub takes), and with null when the drag ends — the caller shows a live interpolated preview while this is non-null, same engine as watching the play. */
+  onScrubPreview?: (fraction: number | null) => void;
 }) {
   const active = frames[activeIndex];
   const { say } = usePlayerLabels();
@@ -42,6 +50,53 @@ export function FrameStrip({
   const swallowClick = useRef(false);
   const stopScroll = useRef((e: TouchEvent) => e.preventDefault());
   const [drag, setDrag] = useState<{ from: number; target: number } | null>(null);
+  const railRef = useRef<HTMLDivElement>(null);
+  const headDrag = useRef<{ lastClientX: number } | null>(null);
+  const [headFraction, setHeadFraction] = useState<number | null>(null);
+
+  // Each step's real time-proportional position (0-1) along the whole play's nominal timeline — the
+  // same walk-the-segments math the viewer's own scrubber uses (clockToFraction), so a step chip sits
+  // exactly where the playhead lands when it reaches that step.
+  const xFor = (i: number) => clockToFraction({ frameIndex: i, phase: "hold", t: 0 }, frames.length);
+  const railWidth = Math.max(MIN_RAIL_PX, frames.length * MIN_PX_PER_STEP);
+  const dotFraction = headFraction ?? xFor(activeIndex);
+
+  const fractionAt = (clientX: number) => {
+    const rect = railRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0) return 0;
+    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  };
+
+  const onHeadDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    headDrag.current = { lastClientX: e.clientX };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Capture only keeps the drag alive once the finger leaves this strip; not essential.
+    }
+    const f = fractionAt(e.clientX);
+    setHeadFraction(f);
+    onScrubPreview?.(f);
+  };
+  const onHeadMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!headDrag.current) return;
+    headDrag.current.lastClientX = e.clientX;
+    const f = fractionAt(e.clientX);
+    setHeadFraction(f);
+    onScrubPreview?.(f);
+  };
+  const onHeadUp = () => {
+    const d = headDrag.current;
+    if (!d) return;
+    headDrag.current = null;
+    onScrubPreview?.(null);
+    // Snap to whichever step's chip it ended up closest to — the chips are already positioned exactly
+    // proportionally, so reusing their real rendered rects (targetAt) is simpler than redoing the math.
+    const i = targetAt(d.lastClientX, activeIndex);
+    setHeadFraction(null);
+    haptic("tap");
+    onSelect(i);
+  };
 
   const targetAt = (x: number, fallback: number) => {
     const rects = chipRefs.current.map((el) => el?.getBoundingClientRect());
@@ -138,49 +193,69 @@ export function FrameStrip({
       <div className="flex items-center gap-1.5 pb-2">
         {/* Only the growing list of steps scrolls — Add, Formations and Play stay put so they're
             always reachable without scrolling all the way across a long play. */}
-        <div className="rail flex flex-1 gap-1.5 overflow-x-auto py-0.5">
-          {frames.map((_, i) => (
-            <div key={i} className="relative shrink-0">
-              <button
-                ref={(el) => {
-                  chipRefs.current[i] = el;
-                }}
-                type="button"
-                onPointerDown={(e) => onChipDown(e, i)}
-                onPointerMove={onChipMove}
-                onPointerUp={onChipUp}
-                onPointerCancel={onChipUp}
-                onClick={() => {
-                  if (swallowClick.current) {
-                    swallowClick.current = false;
-                    return;
-                  }
-                  haptic("tap");
-                  onSelect(i);
-                  setMenuFor(null);
-                }}
-                aria-current={i === activeIndex ? "true" : undefined}
-                className={`flex h-11 w-11 touch-pan-x select-none items-center justify-center rounded-lg border text-sm font-extrabold transition-transform ${
-                  drag?.from === i ? "scale-110 border-accent bg-accent/20 text-accent shadow-md" : i === activeIndex ? "border-accent bg-accent/10 text-accent" : "border-line bg-surface text-foreground-dim"
-                } ${drag && drag.target === i && drag.from !== i ? "ring-2 ring-accent/50" : ""}`}
-              >
-                {i + 1}
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  haptic("tap");
-                  setFormationsOpen(false);
-                  setMenuOpener(e.currentTarget);
-                  setMenuFor((m) => (m === i ? null : i));
-                }}
-                aria-label={`Step ${i + 1} options`}
-                className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full border border-line-strong bg-surface text-[9px] leading-none text-foreground-mute"
-              >
-                ⋯
-              </button>
+        <div className="rail flex-1 overflow-x-auto py-0.5">
+          <div ref={railRef} className="relative" style={{ width: railWidth, height: "3.75rem" }}>
+            {/* The playhead: a real timeline, not just tappable chips — press anywhere along this strip
+                and drag to scrub, live-previewing the interpolated motion (onScrubPreview) the same way
+                watching the play does. Releasing snaps to whichever step it landed nearest and selects
+                it, same as tapping a chip always has. A separate pointer target from the chips below it
+                (and from their own long-press-to-reorder gesture), so the two gestures can't collide. */}
+            <div
+              className="absolute inset-x-0 top-0 h-4 cursor-grab touch-none active:cursor-grabbing"
+              onPointerDown={onHeadDown}
+              onPointerMove={onHeadMove}
+              onPointerUp={onHeadUp}
+              onPointerCancel={onHeadUp}
+            >
+              <div className="absolute top-[7px] h-0.5 w-full rounded-full bg-line-strong" />
+              <div
+                className="absolute top-1 h-2 w-2 -translate-x-1/2 rounded-full border-2 border-accent bg-background shadow"
+                style={{ left: `${dotFraction * 100}%` }}
+              />
             </div>
-          ))}
+            {frames.map((_, i) => (
+              <div key={i} className="absolute top-4 -translate-x-1/2" style={{ left: `${xFor(i) * 100}%` }}>
+                <button
+                  ref={(el) => {
+                    chipRefs.current[i] = el;
+                  }}
+                  type="button"
+                  onPointerDown={(e) => onChipDown(e, i)}
+                  onPointerMove={onChipMove}
+                  onPointerUp={onChipUp}
+                  onPointerCancel={onChipUp}
+                  onClick={() => {
+                    if (swallowClick.current) {
+                      swallowClick.current = false;
+                      return;
+                    }
+                    haptic("tap");
+                    onSelect(i);
+                    setMenuFor(null);
+                  }}
+                  aria-current={i === activeIndex ? "true" : undefined}
+                  className={`flex h-11 w-11 touch-pan-x select-none items-center justify-center rounded-lg border text-sm font-extrabold transition-transform ${
+                    drag?.from === i ? "scale-110 border-accent bg-accent/20 text-accent shadow-md" : i === activeIndex ? "border-accent bg-accent/10 text-accent" : "border-line bg-surface text-foreground-dim"
+                  } ${drag && drag.target === i && drag.from !== i ? "ring-2 ring-accent/50" : ""}`}
+                >
+                  {i + 1}
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    haptic("tap");
+                    setFormationsOpen(false);
+                    setMenuOpener(e.currentTarget);
+                    setMenuFor((m) => (m === i ? null : i));
+                  }}
+                  aria-label={`Step ${i + 1} options`}
+                  className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full border border-line-strong bg-surface text-[9px] leading-none text-foreground-mute"
+                >
+                  ⋯
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
         <button
           type="button"
