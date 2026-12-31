@@ -31,6 +31,7 @@ import { checkPlay, type PlayFix } from "@/lib/plays/checks";
 import type { Coverage } from "@/lib/plays/coverage";
 import type { Point } from "@/lib/plays/geometry";
 import { duplicateFrameAt, moveFrame, movePlayerAcrossFrames, movePlayerAndFollow, movePlayerWithDefender, nextFrame, removeFrameAt } from "@/lib/plays/frames";
+import { captionFrame } from "@/lib/plays/caption";
 import { formationFrame, type Formation } from "@/lib/plays/formations";
 import { addLabel, removeLabel, updateLabel } from "@/lib/plays/marks";
 import { setLineSlot } from "@/lib/plays/lanes";
@@ -148,7 +149,7 @@ function PlayDesignerInner({
   const snapshot = JSON.stringify({ frames, name, about, category, kind, tagsText, minutesText, court, keysText: diagram ? keysText : "" });
   const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
   const dirty = snapshot !== savedSnapshot;
-  const { openSheet: openLabels, mode: labelMode } = usePlayerLabels();
+  const { openSheet: openLabels, mode: labelMode, say } = usePlayerLabels();
   const [sayOpen, setSayOpen] = useState(false);
   const [sayOpener, setSayOpener] = useState<HTMLElement | null>(null);
   const [checksOpen, setChecksOpen] = useState(false);
@@ -164,6 +165,7 @@ function PlayDesignerInner({
 
   const frame = frames[activeIndex];
   const selectedLine = selectedLineId ? frame.lines.find((l) => l.id === selectedLineId) : undefined;
+  const noteSuggestion = frame ? say(captionFrame(frame, frames[activeIndex - 1], frames[activeIndex + 1])) : "";
   // Step badges appear once a frame has more than one step, or the coach has set timing by hand.
   const stepBadges = (() => {
     if (stepsOf(frame.lines).length < 2 && !hasExplicitTiming(frame.lines)) return undefined;
@@ -1194,7 +1196,9 @@ function PlayDesignerInner({
         )
       )}
 
-      <DrawOptions snap={snap} locked={locked} ghost={ghostOn} follow={defenderFollows} onGhost={() => setGhostOn((v) => !v)} onFollow={() => setDefenderFollows((v) => !v)} multi={multi} lanes={lanesOpen} timeline={timelineOpen} mode={newLineMode} onLanes={toggleLanes} onTimeline={toggleTimeline} onSnap={() => setSnap((v) => !v)} onLock={() => setLocked((v) => !v)} onMulti={toggleMulti} onMode={setNewLineMode} />
+      <div className="wide:hidden">
+        <DrawOptions snap={snap} locked={locked} ghost={ghostOn} follow={defenderFollows} onGhost={() => setGhostOn((v) => !v)} onFollow={() => setDefenderFollows((v) => !v)} multi={multi} lanes={lanesOpen} timeline={timelineOpen} mode={newLineMode} onLanes={toggleLanes} onTimeline={toggleTimeline} onSnap={() => setSnap((v) => !v)} onLock={() => setLocked((v) => !v)} onMulti={toggleMulti} onMode={setNewLineMode} />
+      </div>
 
       </div>
 
@@ -1212,14 +1216,40 @@ function PlayDesignerInner({
         onMoveFrame={moveFrameTo}
         onInsertFormation={insertFormation}
         onPlay={() => setMode("film")}
-        onNoteChange={setNote}
       />
       <Toolbar tool={tool} onSelect={changeTool} inkColor={inkColor} onInkColor={setInkColor} />
+      <div className="hidden wide:block">
+        <DrawOptions snap={snap} locked={locked} ghost={ghostOn} follow={defenderFollows} onGhost={() => setGhostOn((v) => !v)} onFollow={() => setDefenderFollows((v) => !v)} multi={multi} lanes={lanesOpen} timeline={timelineOpen} mode={newLineMode} onLanes={toggleLanes} onTimeline={toggleTimeline} onSnap={() => setSnap((v) => !v)} onLock={() => setLocked((v) => !v)} onMulti={toggleMulti} onMode={setNewLineMode} stacked />
+      </div>
+      </div>
+      </div>
+
+      {/* Full width regardless of layout: the step's caption and the whole-play timeline both benefit from the extra room. */}
+      <div className="flex shrink-0 items-center gap-2 border-t border-line bg-background/95 px-3 py-2">
+        <input
+          value={frame?.note ?? ""}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="Coaching note for this frame…"
+          className="min-w-0 flex-1 rounded-lg border border-line bg-raised px-3 py-1.5 text-sm text-foreground placeholder:text-foreground-mute focus:border-accent focus:outline-none"
+        />
+        {noteSuggestion && noteSuggestion !== frame?.note && (
+          <button
+            type="button"
+            onClick={() => {
+              haptic("tap");
+              setNote(noteSuggestion);
+            }}
+            title={noteSuggestion}
+            className="shrink-0 rounded-full border border-line-strong px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-foreground-dim hover:border-accent hover:text-accent"
+          >
+            Write it
+          </button>
+        )}
+      </div>
+
       {timelineOpen && (
         <PlayTimeline frames={frames} activeIndex={activeIndex} selectedLineId={selectedLineId} onSelect={selectLineAt} onMove={moveLineSlotAt} onClose={() => setTimelineOpen(false)} />
       )}
-      </div>
-      </div>
 
       {labelSheet && (
         <LabelSheet
@@ -1358,6 +1388,7 @@ function DrawOptions({
   onLock,
   onMulti,
   onMode,
+  stacked,
 }: {
   snap: boolean;
   locked: boolean;
@@ -1375,13 +1406,15 @@ function DrawOptions({
   onLock: () => void;
   onMulti: () => void;
   onMode: (m: NewLineMode) => void;
+  /** The rail copy: these wrap onto several lines instead of scrolling sideways, since the column is narrow but tall. */
+  stacked?: boolean;
 }) {
   const toggle = (on: boolean) =>
     `shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide transition-colors ${
       on ? "border-accent bg-accent/10 text-accent" : "border-line-strong text-foreground-mute hover:text-foreground-dim"
     }`;
   return (
-    <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-t border-line px-3 py-1.5">
+    <div className={`flex shrink-0 items-center gap-1.5 border-t border-line px-3 py-1.5 ${stacked ? "flex-wrap" : "overflow-x-auto"}`}>
       <button type="button" aria-pressed={snap} onClick={onSnap} className={toggle(snap)}>
         Snap to spots
       </button>

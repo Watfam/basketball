@@ -2,9 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { haptic } from "@/lib/haptics";
-import { usePlayerLabels } from "@/components/plays/player-labels";
 import { Sheet } from "@/components/ui/sheet";
-import { captionFrame } from "@/lib/plays/caption";
 import { FORMATIONS, type Formation } from "@/lib/plays/formations";
 import type { Frame } from "@/lib/plays/types";
 
@@ -18,7 +16,6 @@ export function FrameStrip({
   onMoveFrame,
   onInsertFormation,
   onPlay,
-  onNoteChange,
 }: {
   frames: Frame[];
   activeIndex: number;
@@ -29,11 +26,7 @@ export function FrameStrip({
   onMoveFrame: (from: number, to: number) => void;
   onInsertFormation: (formation: Formation) => void;
   onPlay: () => void;
-  onNoteChange: (note: string) => void;
 }) {
-  const active = frames[activeIndex];
-  const { say } = usePlayerLabels();
-  const suggestion = active ? say(captionFrame(active, frames[activeIndex - 1], frames[activeIndex + 1])) : "";
   const [menuFor, setMenuFor] = useState<number | null>(null);
   const [menuOpener, setMenuOpener] = useState<HTMLElement | null>(null);
   const [formationsOpen, setFormationsOpen] = useState(false);
@@ -114,27 +107,6 @@ export function FrameStrip({
 
   return (
     <div className="relative shrink-0 border-t border-line bg-background/95 px-3 pt-2 backdrop-blur">
-      <div className="mb-2 flex items-center gap-2">
-        <input
-          value={active?.note ?? ""}
-          onChange={(e) => onNoteChange(e.target.value)}
-          placeholder="Coaching note for this frame…"
-          className="min-w-0 flex-1 rounded-lg border border-line bg-raised px-3 py-1.5 text-sm text-foreground placeholder:text-foreground-mute focus:border-accent focus:outline-none"
-        />
-        {suggestion && suggestion !== active?.note && (
-          <button
-            type="button"
-            onClick={() => {
-              haptic("tap");
-              onNoteChange(suggestion);
-            }}
-            title={suggestion}
-            className="shrink-0 rounded-full border border-line-strong px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-foreground-dim hover:border-accent hover:text-accent"
-          >
-            Write it
-          </button>
-        )}
-      </div>
       <div className="flex items-center gap-1.5 pb-2">
         {/* Only the growing list of steps scrolls — Add, Formations and Play stay put so they're
             always reachable without scrolling all the way across a long play. */}

@@ -85,9 +85,9 @@ export function PlayTimeline({
 
   if (segments.every((s) => s.rows.length === 0)) {
     return (
-      <div className="flex shrink-0 items-center gap-2 border-t border-line bg-raised px-3 py-2 text-xs text-foreground-mute wide:h-full wide:flex-col wide:items-stretch wide:border-t-0 wide:border-l">
+      <div className="flex shrink-0 items-center gap-2 border-t border-line bg-raised px-3 py-2 text-xs text-foreground-mute">
         Draw a cut, pass or screen and it shows up here as a bar.
-        <button type="button" onClick={onClose} className="ml-auto rounded-full border border-line-strong px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide wide:ml-0 wide:self-start">
+        <button type="button" onClick={onClose} className="ml-auto rounded-full border border-line-strong px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide">
           Hide
         </button>
       </div>
@@ -95,7 +95,7 @@ export function PlayTimeline({
   }
 
   return (
-    <div className="flex min-h-0 shrink-0 flex-col border-t border-line bg-raised px-3 py-2 wide:min-h-0 wide:flex-1 wide:shrink wide:border-t-0 wide:border-l">
+    <div className="flex max-h-64 shrink-0 flex-col overflow-y-auto border-t border-line bg-raised px-3 py-2">
       <div className="mb-1 flex items-center gap-2">
         <span className="text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">Full timeline</span>
         <span className="text-[11px] text-foreground-mute">Drag a bar earlier or later</span>

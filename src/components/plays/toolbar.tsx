@@ -268,7 +268,7 @@ export function Toolbar({ tool, onSelect, inkColor, onInkColor }: { tool: Tool; 
           ))}
         </div>
       )}
-      <div className="mx-auto grid w-full max-w-lg grid-cols-5 gap-x-1 gap-y-0 px-1.5 wide:grid-cols-2 wide:gap-1.5 wide:px-3">
+      <div className="mx-auto grid w-full max-w-lg grid-cols-5 gap-x-1 gap-y-0 px-1.5 wide:gap-1.5 wide:px-3">
         {TOOLS.map((t) => {
           const active = tool === t.key;
           return (
@@ -280,7 +280,7 @@ export function Toolbar({ tool, onSelect, inkColor, onInkColor }: { tool: Tool; 
                 onSelect(t.key);
               }}
               aria-pressed={active}
-              className={`flex flex-col items-center gap-0.5 rounded-xl py-1 wide:py-2.5 text-[10px] font-extrabold uppercase tracking-[0.04em] transition-colors ${
+              className={`flex flex-col items-center gap-0.5 rounded-xl py-1 text-[10px] font-extrabold uppercase tracking-[0.04em] transition-colors ${
                 active
                   ? t.key === "erase"
                     ? "bg-danger/10 text-danger"
