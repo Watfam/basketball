@@ -1150,6 +1150,10 @@ function PlayDesignerInner({
           <LineInspector
             line={selectedLine}
             lines={frame.lines}
+            prevStep={frames[activeIndex - 1]}
+            frame={frame}
+            nextStep={frames[activeIndex + 1]}
+            stepNumber={activeIndex + 1}
             onType={(t) => changeLineType(selectedLine.id, t)}
             onStep={(n) => changeLineStep(selectedLine.id, n)}
             onLag={(l) => changeLineLag(selectedLine.id, l)}

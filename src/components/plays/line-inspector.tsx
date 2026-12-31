@@ -2,11 +2,29 @@
 
 import { LINE_COLOR_HEX } from "@/components/plays/play-court";
 import { haptic } from "@/lib/haptics";
+import { distance, type Point } from "@/lib/plays/geometry";
+import { NEAR } from "@/lib/plays/frames";
 import { DEFENSE_LINE_TYPES, LINE_TYPE_NAME } from "@/lib/plays/marks";
 import { effectiveStep, isTimed, stepsOf, type Lag } from "@/lib/plays/sequence";
-import type { DrawnLine, LineType } from "@/lib/plays/types";
+import type { DrawnLine, Frame, LineType } from "@/lib/plays/types";
 
 const OFFENSE_TYPES: LineType[] = ["cut", "dribble", "pass", "screen", "handoff", "shot"];
+
+/**
+ * Which step boundary a line's start actually ties to — a line never records this itself (that's the
+ * whole source of the arrival/departure confusion), so it's read off the geometry: starting where
+ * someone stands RIGHT NOW is the ordinary case, drawn on the step you're leaving, bound for the next
+ * one; starting where they stood last step, instead, means this line was added after the fact to show
+ * how they got here. Offense-only and intentionally simple — a hint for a coach reading the inspector,
+ * not a validator.
+ */
+function lineBoundary(line: DrawnLine, prevStep: Frame | undefined, frame: Frame, nextStep: Frame | undefined): "departure" | "arrival" | "detached" {
+  const near = (offense: Frame["offense"], p: Point) => offense.some((o) => distance(o.pos, p) <= NEAR);
+  const start = line.points[0];
+  if (nextStep && near(frame.offense, start)) return "departure";
+  if (prevStep && near(prevStep.offense, start)) return "arrival";
+  return "detached";
+}
 
 function Chip({ active, onClick, children, label }: { active: boolean; onClick: () => void; children: React.ReactNode; label?: string }) {
   return (
@@ -40,6 +58,10 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 export function LineInspector({
   line,
   lines,
+  prevStep,
+  frame,
+  nextStep,
+  stepNumber,
   onType,
   onStep,
   onLag,
@@ -49,6 +71,11 @@ export function LineInspector({
 }: {
   line: DrawnLine;
   lines: DrawnLine[];
+  /** The step before and after this one, and this step's own 1-based number — enough to say in plain language which boundary this line's start is actually tied to. All optional: the hint just doesn't show without them. */
+  prevStep?: Frame;
+  frame?: Frame;
+  nextStep?: Frame;
+  stepNumber?: number;
   onType: (type: LineType) => void;
   onStep: (step: number | "new") => void;
   onLag: (lag: 0 | Lag) => void;
@@ -63,6 +90,7 @@ export function LineInspector({
   const step = effectiveStep(lines, line);
   const top = Math.max(1, ...steps);
   const lag = line.lag ?? 0;
+  const boundary = frame && stepNumber ? lineBoundary(line, prevStep, frame, nextStep) : "detached";
 
   return (
     <div className="shrink-0 space-y-1 border-t border-line bg-raised px-3 py-2">
@@ -103,6 +131,11 @@ export function LineInspector({
           </button>
         </div>
       </div>
+      {boundary !== "detached" && (
+        <p className="text-[11px] text-foreground-mute">
+          {boundary === "arrival" ? `Already happened — arriving at Step ${stepNumber}.` : `Happens on the way to Step ${(stepNumber ?? 0) + 1}.`}
+        </p>
+      )}
       <Row label="Type">
         {list.map((t) => (
           <Chip key={t} active={line.type === t} onClick={() => onType(t)}>
