@@ -1215,7 +1215,7 @@ function PlayDesignerInner({
 
       </div>
 
-      <div className="flex shrink-0 flex-col wide:w-80 wide:overflow-y-auto wide:border-l wide:border-line">
+      <div className="flex shrink-0 flex-col wide:w-80 wide:overflow-y-auto wide:overscroll-contain wide:border-l wide:border-line">
       <Toolbar tool={tool} onSelect={changeTool} inkColor={inkColor} onInkColor={setInkColor} />
       <div className="hidden wide:block">
         <DrawOptions snap={snap} locked={locked} ghost={ghostOn} follow={defenderFollows} onGhost={() => setGhostOn((v) => !v)} onFollow={() => setDefenderFollows((v) => !v)} multi={multi} lanes={lanesOpen} timeline={timelineOpen} mode={newLineMode} onLanes={toggleLanes} onTimeline={toggleTimeline} onSnap={() => setSnap((v) => !v)} onLock={() => setLocked((v) => !v)} onMulti={toggleMulti} onMode={setNewLineMode} stacked />
@@ -1225,7 +1225,7 @@ function PlayDesignerInner({
 
       {/* Full width regardless of layout: the step's caption and the whole-play timeline both benefit from the extra room.
           Scrolls as one unit so it never forces the court above below its floor — it takes whatever's left instead. */}
-      <div className="flex min-h-0 shrink flex-col overflow-y-auto">
+      <div className="flex min-h-0 shrink flex-col overflow-y-auto overscroll-contain">
       <div className="flex shrink-0 items-center gap-2 border-t border-line bg-background/95 px-3 py-2">
         <input
           value={frame?.note ?? ""}

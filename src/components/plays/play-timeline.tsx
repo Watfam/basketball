@@ -111,7 +111,7 @@ export function PlayTimeline({
   }
 
   return (
-    <div className="flex max-h-80 shrink-0 flex-col overflow-y-auto border-t border-line bg-raised px-3 py-2">
+    <div className="flex max-h-80 shrink-0 flex-col overflow-y-auto overscroll-contain border-t border-line bg-raised px-3 py-2">
       <div className="mb-1 flex items-center gap-2">
         <span className="text-[10px] font-extrabold uppercase tracking-wide text-foreground-mute">Full timeline</span>
         <span className="hidden text-[10px] text-foreground-mute sm:inline">Drag a bar earlier or later</span>
